@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, FileDown, LoaderCircle } from 'lucide-react';
-import { buildAiExport, describeAiExportContents } from '../domain/aiExport';
+import {
+  AI_EXPORT_MAX_CHARACTERS,
+  buildAiExport,
+  describeAiExportContents,
+} from '../domain/aiExport';
 import { exportRouteBasename } from '../domain/gpx';
 import type { PersonalTimeOptions } from '../domain/time';
 import type { PlannedRoute } from '../domain/types';
@@ -23,10 +27,11 @@ export function AiRouteExport({
 }) {
   const { t } = useTranslation();
   const [includeSensitive, setIncludeSensitive] = useState(false);
-  const text = useMemo(
+  const aiExport = useMemo(
     () => buildAiExport(route, { personalTime, includeSensitive, translate: t }),
     [route, personalTime, includeSensitive, t],
   );
+  const text = aiExport.text;
   const contents = useMemo(
     () =>
       describeAiExportContents(route, {
@@ -160,6 +165,13 @@ export function AiRouteExport({
               {t('{{count}} characters', { count: formatNumber(charCount) })}
             </span>
           </div>
+          {aiExport.reduced && (
+            <p className="muted export-copy">
+              {t('Shortened to fit {{count}} characters so it can be pasted into an AI chat.', {
+                count: formatNumber(AI_EXPORT_MAX_CHARACTERS),
+              })}
+            </p>
+          )}
           <Textarea
             id="ai-export-text"
             className="ai-export-text"
