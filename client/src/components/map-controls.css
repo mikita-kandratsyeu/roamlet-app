@@ -346,20 +346,22 @@
   outline: 3px solid #f0b44c;
   outline-offset: 3px;
 }
-.map-north-control .map-compass {
+.map-compass {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
   line-height: 1;
 }
-.map-north-control .map-compass-label {
+.map-compass-label {
   color: var(--foreground);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 .map-compass-needle {
+  width: 24px;
+  height: 24px;
   transform-origin: center;
 }
 .map-compass-north {
