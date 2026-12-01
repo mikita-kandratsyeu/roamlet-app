@@ -1,0 +1,22 @@
+# Roamlet agent guidelines
+
+Keep this file in sync with [.github/copilot-instructions.md](.github/copilot-instructions.md).
+
+- Respond to the user in Russian. Write customization files, code identifiers, and technical names in English.
+- Before editing, read the nearest implementation, its tests, and the relevant [README](README.md) or [architecture](docs/architecture.md) section. Verify APIs, files, and commands in the repository instead of assuming they exist.
+- Preserve the user's uncommitted and staged changes. Do not commit, push, reset, or format unrelated files unless asked. Do not skip Husky with `--no-verify`. Local commit and push hooks run `yarn check:ci` (lint, typecheck, and unit tests).
+- Use the Node.js release in `engines` (currently 26.x) and the Yarn version pinned in `packageManager`. Do not add another package manager's lockfile. Install only when required, with `yarn install --immutable`, after a missing-dependency failure or an approved manifest change. Get approval before adding a dependency.
+- Deliver a complete, focused change. Do not fix unrelated issues or add abstractions, configuration layers, or generic components without a concrete caller.
+- Keep ownership boundaries. `App.tsx` composes screens and existing hooks. Components render UI. Hooks own lifecycle and orchestration. `client/src/domain` owns models, calculations, GPX, and local persistence. `client/src/services` owns transport. `api/` stays a thin entrypoint. `server/` is the shared server implementation used by Vercel and the local Vite middleware. Reuse an existing module before adding one.
+- Keep the product local-first. Manual planning, the library, and GPX must work without OpenRouteService, weather, calendar, or cloud connectors. Do not add accounts, analytics, or a new transmission of user data unless the task explicitly requires that transmission. Connector and calendar actions stay user-initiated.
+- Coordinates are `[longitude, latitude, elevation?]`, distances are metres, and durations are seconds. Do not invent elevations or whole-route ascent and descent from partial heights. Preserve saved geometry, supported sources (`openrouteservice`, legacy `mapbox`, `gpx`, `manual`), and GPX segment boundaries unless the user confirms replacement through the existing confirmation flow.
+- The library and the current draft are separate IndexedDB records. Do not change the database schema, drop stored routes, or rewrite saved snapshots without a compatible migration and tests. A late draft write must not replace newer work.
+- Add or update tests for behavior changes. Run the smallest checks that cover the change, then widen when a shared contract fails. Never disable, skip, or weaken a check to obtain a pass.
+- Update the directly related doc when a command, contract, or user-visible behavior changes. Link to an existing doc instead of copying the README.
+- Report the change, the commands that actually ran, and the remaining limits. Do not describe a guessed cause or an unrun check as verified.
+
+## Where guidance lives
+
+Path-specific rules are in [.cursor/rules](.cursor/rules) and [.github/instructions](.github/instructions). Keep each pair in sync.
+
+Repeatable workflows are skills under [.agents/skills](.agents/skills): `/roamlet-ui`, `/roamlet-bugfix`, and `/roamlet-verification`. Read the matching skill before editing. A skill does not replace running the checks it names.
