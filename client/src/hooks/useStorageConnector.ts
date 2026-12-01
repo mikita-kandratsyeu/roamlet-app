@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { exportBackup, importBackup, type ConflictMode, type RouteBackup } from '../domain/backup';
-import { markBackupSaved } from '../domain/backupReminder';
+import { BACKUP_REMINDER_TOAST, markBackupSaved } from '../domain/backupReminder';
 import { decryptBackup, encryptBackup } from '../domain/encryptedBackup';
 import { listRoutes } from '../domain/storage';
 import { saveGitHubRepository } from '../domain/connectorPreferences';
@@ -166,6 +167,7 @@ export function useStorageConnector() {
         const entry = await storage.uploadBackup(payload, signal);
         if (current()) {
           markBackupSaved();
+          toast.dismiss(BACKUP_REMINDER_TOAST);
           setConnectionIssue(null);
           setBackups((entries) => [entry, ...entries.filter((item) => item.id !== entry.id)]);
           setSuccess('uploaded');

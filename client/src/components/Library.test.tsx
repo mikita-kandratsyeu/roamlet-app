@@ -570,12 +570,13 @@ it('downloads a versioned JSON library export using a revoked local Blob URL', a
   vi.unstubAllGlobals();
 });
 
-it('reminds the user to back up the library and hides the reminder after snooze', async () => {
+it('reminds the user to back up the library with a warning and hides it after dismiss', async () => {
   await openLibrary();
-  expect(screen.getByRole('button', { name: 'Remind me later' })).toBeVisible();
-  expect(screen.getByText(/only in this browser/)).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Remind me later' }));
-  expect(screen.queryByRole('button', { name: 'Remind me later' })).not.toBeInTheDocument();
+  const notice = await screen.findByText(/only in this browser/);
+  const item = notice.closest('[data-sonner-toast]');
+  expect(item).toHaveAttribute('data-type', 'warning');
+  fireEvent.click(within(item as HTMLElement).getByRole('button', { name: 'Dismiss notification' }));
+  await waitFor(() => expect(screen.queryByText(/only in this browser/)).not.toBeInTheDocument());
 });
 
 it('announces isolated invalid records while keeping the valid library available', async () => {

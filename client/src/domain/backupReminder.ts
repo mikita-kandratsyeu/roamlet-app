@@ -1,4 +1,5 @@
 export const BACKUP_REMINDER_KEY = 'roamlet:library-backup-reminder:v1';
+export const BACKUP_REMINDER_TOAST = 'library-backup-reminder';
 /** Remind again a month after the last JSON or cloud backup. */
 export const BACKUP_REMIND_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 /** Hide the reminder for two weeks after the user dismisses it. */

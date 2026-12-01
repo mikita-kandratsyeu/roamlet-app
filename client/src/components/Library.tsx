@@ -49,7 +49,12 @@ import {
   type RouteBackup,
   type ConflictMode,
 } from '../domain/backup';
-import { backupReminderDue, markBackupSaved, snoozeBackupReminder } from '../domain/backupReminder';
+import {
+  BACKUP_REMINDER_TOAST,
+  backupReminderDue,
+  markBackupSaved,
+  snoozeBackupReminder,
+} from '../domain/backupReminder';
 import { thumbnailPaths } from './routeThumbnail';
 import { Dialog } from './Dialog';
 import { ROUTE_COMPARISON_COLORS } from './RouteComparison';
@@ -211,10 +216,20 @@ export function Library({
     );
   }
   const [loading, setLoading] = useState(true);
-  const [remindBackup, setRemindBackup] = useState(false);
   useEffect(() => {
-    setRemindBackup(!loading && routes.length > 0 && backupReminderDue());
-  }, [loading, routes.length]);
+    if (loading || routes.length === 0 || !backupReminderDue()) return;
+    toast.warning(
+      t(
+        'Routes in this library are only in this browser. Download a backup so clearing site data does not erase them.',
+      ),
+      {
+        id: BACKUP_REMINDER_TOAST,
+        duration: Infinity,
+        closeButton: true,
+        onDismiss: () => snoozeBackupReminder(),
+      },
+    );
+  }, [loading, routes.length, t]);
   const [busy, setBusy] = useState(false);
   const actionLocked = useRef(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -643,25 +658,6 @@ export function Library({
               role="group"
               aria-label={t('Library backup')}
             >
-              {remindBackup && (
-                <div className="library-backup-reminder">
-                  <p>
-                    {t(
-                      'Routes in this library are only in this browser. Download a backup so clearing site data does not erase them.',
-                    )}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      snoozeBackupReminder();
-                      setRemindBackup(false);
-                    }}
-                  >
-                    {t('Remind me later')}
-                  </Button>
-                </div>
-              )}
               <Button
                 variant="outline"
                 disabled={loading || busy || loadFailed || !routes.length}
@@ -676,7 +672,7 @@ export function Library({
                       document.body.append(link);
                       link.click();
                       markBackupSaved();
-                      setRemindBackup(false);
+                      toast.dismiss(BACKUP_REMINDER_TOAST);
                     } finally {
                       link.remove();
                       setTimeout(() => URL.revokeObjectURL(url), 0);

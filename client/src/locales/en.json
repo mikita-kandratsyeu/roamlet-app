@@ -1064,7 +1064,6 @@
   "Saved routes, GPX and coordinate-based manual drawing remain available. Map loading and automatic routing need internet.": "Saved routes, GPX and manual drawing by coordinates are available. Loading the map and automatic routing need internet.",
   "Download backup": "Download backup",
   "Routes in this library are only in this browser. Download a backup so clearing site data does not erase them.": "Routes in this library are only in this browser. Download a backup so clearing site data does not erase them.",
-  "Remind me later": "Remind me later",
   "Restore from backup": "Restore from backup",
   "Planning routes": "Planning routes",
   "Choose cycling or hiking and add points on the map or enter coordinates. Automatic routing follows roads and paths using OpenRouteService and needs internet. No separate map or routing account is needed.": "Choose cycling or hiking and add points on the map or enter coordinates. Automatic routing follows roads and paths using OpenRouteService and needs internet. No separate map or routing account is needed.",
