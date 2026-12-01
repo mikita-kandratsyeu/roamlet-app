@@ -70,7 +70,7 @@ test('expanded weather keeps only the disclosure separator in both themes and la
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       for (const theme of ['', 'dark']) {
-        for (const title of ['Weather at start', 'Погода на старте']) {
+        for (const title of ['Weather along the route', 'Погода по маршруту']) {
           await page.setContent(`<style>${css}</style>
             <div class="${theme}">
               <details class="planner-details" style="--border: #888" open>

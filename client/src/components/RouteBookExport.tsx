@@ -11,6 +11,7 @@ import {
   validPauseMinutes,
 } from '../domain/schedule';
 import { estimatePersonalTime, type PersonalTimeOptions } from '../domain/time';
+import { deviceTimeZone, formatUtcOffset } from '../domain/zonedTime';
 import type { PlannedRoute } from '../domain/types';
 import { formatNumber } from '../i18n';
 import { Button } from './ui/button';
@@ -142,6 +143,7 @@ export function RouteBookExport({
       )?.matches ?? route.waypoints.map(() => null),
     [route.segments, route.waypoints],
   );
+  const timeZone = deviceTimeZone();
   const schedule = useMemo(
     () =>
       movingSeconds === null || !route.waypoints.length
@@ -153,8 +155,10 @@ export function RouteBookExport({
               departureLocal: route.departureLocal,
             },
             movingSeconds,
+            undefined,
+            timeZone,
           ),
-    [movingSeconds, route.departureLocal, route.segments, route.waypoints],
+    [movingSeconds, route.departureLocal, route.segments, route.waypoints, timeZone],
   );
   const climbs = useMemo(() => {
     const analysis = analyzeClimbs(route);
@@ -186,10 +190,18 @@ export function RouteBookExport({
     )}`;
   }
 
-  const clockTime = useCallback((value: string | null | undefined) => {
-    if (!value) return null;
-    return <time dateTime={value}>{clock.format(new Date(`${value}:00Z`))}</time>;
-  }, [clock]);
+  const clockTime = useCallback(
+    (value: string | null | undefined, offset?: number | null) => {
+      if (!value) return null;
+      return (
+        <time dateTime={value}>
+          {clock.format(new Date(`${value}:00Z`))}
+          {offset != null ? ` ${formatUtcOffset(offset)}` : ''}
+        </time>
+      );
+    },
+    [clock],
+  );
 
   const heroMetrics = useMemo(() => {
     const items: Array<{ key: string; label: string; value: ReactNode }> = [
@@ -260,14 +272,14 @@ export function RouteBookExport({
       items.push({
         key: 'departure',
         label: t('Departure'),
-        value: clockTime(route.departureLocal),
+        value: clockTime(route.departureLocal, schedule?.departureOffsetMinutes),
       });
     }
     if (timesReady && schedule?.finishLocal) {
       items.push({
         key: 'finish',
         label: t('Finish'),
-        value: clockTime(schedule.finishLocal),
+        value: clockTime(schedule.finishLocal, schedule.finishOffsetMinutes),
       });
     }
     return items;
@@ -279,7 +291,7 @@ export function RouteBookExport({
     pauseMinutes,
     clockTime,
     route.departureLocal,
-    schedule?.finishLocal,
+    schedule,
     timesReady,
     t,
   ]);
@@ -479,17 +491,27 @@ export function RouteBookExport({
                             ? t('This track has a gap; arrival times across it are unavailable.')
                             : schedule.unavailable === 'pause'
                               ? t('Enter whole pause minutes from 0 to 10080.')
-                              : t('The arrival date is outside the supported calendar range.')}
+                              : schedule.unavailable === 'missing-time'
+                                ? t(
+                                    'This departure is skipped when clocks go forward. Choose a time that exists.',
+                                  )
+                                : schedule.unavailable === 'ambiguous-time'
+                                  ? t(
+                                      'This departure happens twice when clocks go back. Choose a different time.',
+                                    )
+                                  : t('The arrival date is outside the supported calendar range.')}
                 </p>
               )}
             {timesReady && (
               <p className="roadbook-elevation-note">
                 {personal
                   ? t(
-                      'Arrival times follow the personal moving estimate and the pauses saved on stops. Local clock only. Daylight-saving changes are not applied.',
+                      'Arrival times follow the personal moving estimate and the pauses saved on stops. Times use {{timezone}} and shift with daylight saving.',
+                      { timezone: timeZone ?? t('this device') },
                     )
                   : t(
-                      'Arrival times follow the original moving estimate and the pauses saved on stops. Local clock only. Daylight-saving changes are not applied.',
+                      'Arrival times follow the original moving estimate and the pauses saved on stops. Times use {{timezone}} and shift with daylight saving.',
+                      { timezone: timeZone ?? t('this device') },
                     )}
               </p>
             )}
@@ -574,7 +596,7 @@ export function RouteBookExport({
                               <div>
                                 <dt>{t('Arrival')}</dt>
                                 <dd>
-                                  {clockTime(timed.arrivalLocal)}
+                                  {clockTime(timed.arrivalLocal, timed.arrivalOffsetMinutes)}
                                   {timed.dayOffset !== null && timed.dayOffset > 0 && (
                                     <span className="roadbook-stop-day">
                                       {t('Day +{{count}}', { count: timed.dayOffset })}
@@ -586,7 +608,9 @@ export function RouteBookExport({
                             {timed?.departureLocal && !!waypoint.pauseMinutes && (
                               <div>
                                 <dt>{t('Departure after pause')}</dt>
-                                <dd>{clockTime(timed.departureLocal)}</dd>
+                                <dd>
+                                  {clockTime(timed.departureLocal, timed.departureOffsetMinutes)}
+                                </dd>
                               </div>
                             )}
                           </dl>

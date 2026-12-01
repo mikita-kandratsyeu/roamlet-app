@@ -10,28 +10,53 @@ import {
   WEATHER_FRESH_MS,
   type WeatherForecast,
 } from '../domain/weather';
-import { requestWeather } from '../services/weather';
+import { requestWeatherForecasts } from '../services/weather';
+
+export interface CachedForecast {
+  location: string;
+  forecast: WeatherForecast;
+}
 
 type WeatherState = {
   key: string;
   status: 'idle' | 'loading' | 'success' | 'error';
-  forecast: WeatherForecast | null;
+  forecasts: CachedForecast[];
   error: 'offline' | 'request' | null;
   cached: boolean;
   signal?: AbortSignal;
 };
+
+function uniqueCoordinates(coordinates: Coordinate[]): Coordinate[] {
+  const seen = new Set<string>();
+  return coordinates.filter((coordinate) => {
+    const key = weatherLocationKey(coordinate);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function cachedForecasts(coordinates: Coordinate[]): CachedForecast[] {
+  return coordinates.flatMap((coordinate) => {
+    const location = weatherLocationKey(coordinate);
+    const forecast = readWeatherCache(location);
+    return forecast ? [{ location, forecast }] : [];
+  });
+}
+
 export function useWeather(
-  coordinate: Coordinate | undefined,
+  coordinates: Coordinate[],
   departure: string | undefined,
   contextKey: string,
 ) {
-  const location = coordinate ? weatherLocationKey(coordinate) : '';
-  const key = JSON.stringify([contextKey, location, departure]);
-  const available = Boolean(coordinate && validDepartureLocal(departure));
+  const points = uniqueCoordinates(coordinates);
+  const locationKey = points.map(weatherLocationKey).join('|');
+  const key = JSON.stringify([contextKey, locationKey, departure]);
+  const available = points.length > 0 && validDepartureLocal(departure);
   const [state, setState] = useState<WeatherState>({
     key,
     status: 'idle',
-    forecast: null,
+    forecasts: [],
     error: null,
     cached: false,
   });
@@ -46,20 +71,23 @@ export function useWeather(
   );
 
   async function load(refresh = false) {
-    if (!coordinate || !available) return;
+    if (!available) return;
     controller.current?.abort();
     const current = ++revision.current;
     const abort = new AbortController();
     controller.current = abort;
-    const cached = readWeatherCache(location);
-    const forecast = state.key === key ? (state.forecast ?? cached) : cached;
+    const cached = cachedForecasts(points);
+    const previous = state.key === key && state.forecasts.length > 0 ? state.forecasts : cached;
+    const fresh =
+      cached.length === points.length &&
+      cached.every((entry) => Date.now() - entry.forecast.fetchedAt < WEATHER_FRESH_MS);
     if (navigator.onLine === false) {
       setState({
         key,
-        status: forecast ? 'success' : 'error',
-        forecast,
+        status: previous.length ? 'success' : 'error',
+        forecasts: previous,
         error: 'offline',
-        cached: Boolean(forecast),
+        cached: previous.length > 0,
       });
       toast.error(i18n.t('You are offline. Only a previously loaded forecast can be shown.'), {
         dismissible: true,
@@ -67,26 +95,37 @@ export function useWeather(
       });
       return;
     }
-    if (!refresh && cached && Date.now() - cached.fetchedAt < WEATHER_FRESH_MS) {
-      setState({ key, status: 'success', forecast: cached, error: null, cached: true });
+    if (!refresh && fresh) {
+      setState({ key, status: 'success', forecasts: cached, error: null, cached: true });
       return;
     }
     setState({
       key,
       status: 'loading',
-      forecast,
+      forecasts: previous,
       error: null,
-      cached: Boolean(forecast),
+      cached: previous.length > 0,
       signal: abort.signal,
     });
     try {
-      const result = await requestWeather(coordinate, abort.signal);
+      const result = await requestWeatherForecasts(points, abort.signal);
       if (current !== revision.current || abort.signal.aborted) return;
-      writeWeatherCache(location, result);
-      setState({ key, status: 'success', forecast: result, error: null, cached: false });
+      const forecasts = points.map((coordinate, index) => {
+        const location = weatherLocationKey(coordinate);
+        const forecast = result[index];
+        writeWeatherCache(location, forecast);
+        return { location, forecast };
+      });
+      setState({ key, status: 'success', forecasts, error: null, cached: false });
     } catch {
       if (current !== revision.current || abort.signal.aborted) return;
-      setState({ key, status: 'error', forecast, error: 'request', cached: Boolean(forecast) });
+      setState({
+        key,
+        status: previous.length ? 'success' : 'error',
+        forecasts: previous,
+        error: 'request',
+        cached: previous.length > 0,
+      });
       toast.error(
         i18n.t('Weather could not be loaded. Try again. Any displayed forecast is a cached copy.'),
         { dismissible: true, closeButton: true },
@@ -97,10 +136,10 @@ export function useWeather(
   return {
     available,
     load,
-    forecast: sameRequest ? state.forecast : null,
+    forecasts: sameRequest ? state.forecasts : [],
     loading: sameRequest && state.status === 'loading' && !state.signal?.aborted,
     error: sameRequest ? state.error : null,
     cached: sameRequest && state.cached,
-    stale: !sameRequest && state.forecast !== null,
+    stale: !sameRequest && state.forecasts.length > 0,
   };
 }

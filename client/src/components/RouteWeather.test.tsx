@@ -8,12 +8,14 @@ import {
   readWeatherCache,
   writeWeatherCache,
   validForecast,
+  weatherHourLimit,
   weatherHours,
   weatherLocationKey,
   WEATHER_CACHE_KEY,
   WEATHER_FRESH_MS,
   type WeatherForecast,
 } from '../domain/weather';
+import { requestWeatherForecasts } from '../services/weather';
 import i18n from '../i18n';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
@@ -99,6 +101,15 @@ describe('weather data and cache', () => {
     expect(weatherHours(forecast(), '2026-12-02T08:30')).toEqual([]);
     expect(weatherHours(forecast(), '2026-02-30T08:30')).toEqual([]);
     expect(weatherHours(forecast(), '2026-11-02T15:30')).toHaveLength(1);
+    expect(weatherHourLimit(null)).toBe(6);
+    expect(weatherHourLimit(10 * 3600)).toBe(11);
+    expect(weatherHourLimit(48 * 3600)).toBe(24);
+    const long = forecast();
+    long.hours = Array.from({ length: 20 }, (_, index) => ({
+      ...long.hours[0],
+      time: `2026-11-02T${String(index).padStart(2, '0')}:00`,
+    }));
+    expect(weatherHours(long, '2026-11-02T08:30', 11)).toHaveLength(11);
   });
   it('accepts missing observations but rejects invalid values, timestamps and timezones', () => {
     const data = forecast();
@@ -151,6 +162,22 @@ describe('weather transport', () => {
     expect(url.searchParams.get('forecast_days')).toBe('16');
     expect(options.credentials).toBe('omit');
     expect(options.referrerPolicy).toBe('no-referrer');
+  });
+  it('requests every sample point in one call and keeps their order', async () => {
+    const second = response();
+    second.timezone = 'Europe/Paris';
+    const fetch = mockFetch([response(), second]);
+    const result = await requestWeatherForecasts(
+      [
+        [11.4, 47.26],
+        [11.4, 47.46],
+      ],
+      new AbortController().signal,
+    );
+    expect(result.map((item) => item.timezone)).toEqual(['Europe/Vienna', 'Europe/Paris']);
+    const url = fetch.mock.calls[0][0] as URL;
+    expect(url.searchParams.get('longitude')).toBe('11.4,11.4');
+    expect(url.searchParams.get('latitude')).toBe('47.26,47.46');
   });
   it('rejects incomplete responses and incorrect units instead of showing invented data', async () => {
     const data = response();
@@ -388,6 +415,42 @@ describe('weather interaction', () => {
       expect(toast.error).not.toHaveBeenCalled();
     },
   );
+  it('shows the estimated conditions at points along a long route', async () => {
+    const fetch = vi.fn().mockImplementation(async (url: URL) => {
+      const latitudes = url.searchParams.get('latitude')!.split(',');
+      return {
+        ok: true,
+        json: async () =>
+          latitudes.map((_, index) => {
+            const body = response();
+            const temperature = index === latitudes.length - 1 ? 3 : 12;
+            const hourly = body.hourly as unknown as Record<string, number[]>;
+            hourly.temperature_2m = hourly.temperature_2m.map(() => temperature);
+            return body;
+          }),
+      };
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(
+      <RouteWeather
+        {...props}
+        movingSeconds={7200}
+        timeZone="Europe/Vienna"
+        segments={[
+          [
+            [11.4, 47.26],
+            [11.4, 47.46],
+          ],
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Load forecast' }));
+    const along = await screen.findByRole('list', { name: 'Along the route' });
+    expect(within(along).getAllByRole('listitem').length).toBeGreaterThan(1);
+    expect(along).toHaveTextContent('3 °C');
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(String(fetch.mock.calls[0][0])).toContain('latitude=47.26');
+  });
   it('localizes failure notifications in Russian without inline duplicates', async () => {
     await i18n.changeLanguage('ru');
     const fetch = mockFetch();
@@ -408,7 +471,7 @@ describe('weather interaction', () => {
     await act(async () => {
       await i18n.changeLanguage('ru');
     });
-    const region = screen.getByRole('region', { name: 'Погода на старте' });
+    const region = screen.getByRole('region', { name: 'Погода по маршруту' });
     expect(within(region).getByRole('button', { name: 'Обновить прогноз' })).toBeEnabled();
     expect(within(region).getByText('Осадки').nextElementSibling).toHaveTextContent('0,5 мм');
   });

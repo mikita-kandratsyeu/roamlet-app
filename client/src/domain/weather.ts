@@ -23,12 +23,22 @@ const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000;
 export function weatherLocationKey(coordinate: Coordinate): string {
   return JSON.stringify(coordinate.slice(0, 2));
 }
-export function weatherHours(forecast: WeatherForecast, departure: string): WeatherHour[] {
+export function weatherHourLimit(movingSeconds: number | null | undefined): number {
+  if (typeof movingSeconds !== 'number' || !Number.isFinite(movingSeconds) || movingSeconds < 0)
+    return 6;
+  return Math.min(24, Math.max(6, Math.floor(movingSeconds / 3600) + 1));
+}
+export function weatherHours(
+  forecast: WeatherForecast,
+  departure: string,
+  limit = 6,
+): WeatherHour[] {
   if (!validDepartureLocal(departure)) return [];
-  // Provider timestamps are wall clocks in the start location, never the device timezone.
+  // Provider timestamps are wall clocks in the forecast timezone, matched to the typed departure hour.
   const hour = `${departure.slice(0, 13)}:00`;
   const index = forecast.hours.findIndex((entry) => entry.time === hour);
-  return index < 0 ? [] : forecast.hours.slice(index, index + 6);
+  const count = Number.isFinite(limit) ? Math.min(24, Math.max(1, Math.floor(limit))) : 6;
+  return index < 0 ? [] : forecast.hours.slice(index, index + count);
 }
 export function validForecast(value: unknown): value is WeatherForecast {
   if (

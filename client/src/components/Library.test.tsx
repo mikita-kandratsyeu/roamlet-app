@@ -95,7 +95,9 @@ it('loads with search focus, route count, activity and distance, and reopens the
   expect(routeNames()[0]).toContain('Woodland walk');
   const savedRoutes = screen.getByRole('list', { name: 'Saved routes' });
   expect(within(savedRoutes).getAllByRole('listitem')).toHaveLength(2);
-  expect(within(savedRoutes).getByRole('button', { name: 'More actions for Alpine loop' })).toBeVisible();
+  expect(
+    within(savedRoutes).getByRole('button', { name: 'More actions for Alpine loop' }),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: /Alpine loop Cycling.*8\.0 km/ }));
   expect(onOpen).toHaveBeenCalledWith(alpine);
   expect(screen.getByRole('region', { name: 'Saved routes' })).toHaveAccessibleDescription(
@@ -352,7 +354,9 @@ it('focuses the safe deletion choice, keeps or deletes explicitly and falls back
   vi.mocked(listRoutes).mockResolvedValue([woodland]);
   fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Delete route' }));
   await waitFor(() =>
-    expect(screen.queryByRole('button', { name: 'More actions for Alpine loop' })).not.toBeInTheDocument(),
+    expect(
+      screen.queryByRole('button', { name: 'More actions for Alpine loop' }),
+    ).not.toBeInTheDocument(),
   );
   expect(deleteRoute).toHaveBeenCalledWith('a');
   expect(screen.getByRole('textbox', { name: 'Search saved routes' })).toHaveFocus();
@@ -365,7 +369,9 @@ it('keeps failed edits available with an error and returns focus to the name fie
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   const message = translateMessage('Could not update your library.');
   await waitFor(() =>
-    expect(document.querySelector('[data-sonner-toast][data-type="error"]')).toHaveTextContent(message),
+    expect(document.querySelector('[data-sonner-toast][data-type="error"]')).toHaveTextContent(
+      message,
+    ),
   );
   expect(screen.getByRole('dialog')).not.toHaveTextContent(message);
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'Route name' })).toHaveFocus());
@@ -508,9 +514,14 @@ it('previews backup counts with safe copy default and imports only after confirm
     expect(importBackup).toHaveBeenCalledWith(expect.objectContaining({ version: 1 }), 'copy'),
   );
   expect(
-    (await screen.findByText(i18next.t('Imported {{count}} routes; skipped {{skipped}}.', {
-      count: 2, skipped: 0,
-    }))).closest('[data-sonner-toast]'),
+    (
+      await screen.findByText(
+        i18next.t('Imported {{count}} routes; skipped {{skipped}}.', {
+          count: 2,
+          skipped: 0,
+        }),
+      )
+    ).closest('[data-sonner-toast]'),
   ).toHaveAttribute('data-type', 'success');
   expect(onOpen).not.toHaveBeenCalled();
 });
@@ -541,9 +552,12 @@ it('downloads a versioned JSON library export using a revoked local Blob URL', a
   fireEvent.click(screen.getByRole('button', { name: 'Download backup' }));
   expect(create).toHaveBeenCalledWith(expect.any(Blob));
   expect(click).toHaveBeenCalledOnce();
-  expect(toast.promise).toHaveBeenCalledWith(expect.any(Promise), expect.objectContaining({
-    loading: 'Preparing library backup…',
-  }));
+  expect(toast.promise).toHaveBeenCalledWith(
+    expect.any(Promise),
+    expect.objectContaining({
+      loading: 'Preparing library backup…',
+    }),
+  );
   expect(
     (await screen.findByText('Library backup download started.')).closest('[data-sonner-toast]'),
   ).toHaveAttribute('data-type', 'success');
@@ -554,6 +568,14 @@ it('downloads a versioned JSON library export using a revoked local Blob URL', a
   await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:library'));
   click.mockRestore();
   vi.unstubAllGlobals();
+});
+
+it('reminds the user to back up the library and hides the reminder after snooze', async () => {
+  await openLibrary();
+  expect(screen.getByRole('button', { name: 'Remind me later' })).toBeVisible();
+  expect(screen.getByText(/only in this browser/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Remind me later' }));
+  expect(screen.queryByRole('button', { name: 'Remind me later' })).not.toBeInTheDocument();
 });
 
 it('announces isolated invalid records while keeping the valid library available', async () => {
@@ -590,46 +612,63 @@ it.each([
   ['delete', 'Route deleted.'],
   ['duplicate', 'Route duplicated.'],
   ['import', 'Imported {{count}} routes; skipped {{skipped}}.'],
-] as const)('keeps the %s promise loading and locked through refresh, with one success toast', async (action, success) => {
-  const { onClose } = await openLibrary();
-  vi.mocked(duplicateRoute).mockResolvedValue({ ...alpine, id: 'copy' });
-  vi.mocked(importBackup).mockResolvedValue({ imported: 1, skipped: 0, copied: 1, replaced: 0 });
-  let finishRefresh!: (routes: PlannedRoute[]) => void;
-  vi.mocked(listRoutes).mockImplementationOnce(() => new Promise((resolve) => {
-    finishRefresh = resolve;
-  }));
-  await startPromiseAction(action);
-  const loading = await screen.findByText('Updating your library…');
-  expect(loading.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'loading');
-  await waitFor(() => expect(listRoutes).toHaveBeenCalledTimes(2));
-  expect(document.querySelector('.library-progress')).toBeNull();
-  expect(document.querySelector('.library-actions .animate-spin')).toBeNull();
-  const dialog = screen.queryByRole('dialog');
-  if (dialog) {
-    const confirm = within(dialog).getByRole('button', {
-      name: action === 'save' ? 'Save changes' : action === 'delete' ? 'Delete route' : 'Import routes',
-    });
-    expect(confirm).toBeDisabled();
-    fireEvent.click(confirm);
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    expect(dialog).toBeInTheDocument();
-  } else {
-    expect(screen.getByRole('button', { name: 'Back to map' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'More actions for Alpine loop' })).toBeDisabled();
-  }
-  expect(onClose).not.toHaveBeenCalled();
-  expect(toast.promise).toHaveBeenCalledOnce();
-  finishRefresh([alpine, woodland]);
-  const message = i18next.t(success, { count: 1, skipped: 0 });
-  await waitFor(() => expect(screen.getByText(message).closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'success'));
-  expect(screen.getAllByText(message)).toHaveLength(1);
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  expect(toast.success).not.toHaveBeenCalled();
-  expect(toast.error).not.toHaveBeenCalled();
-});
+] as const)(
+  'keeps the %s promise loading and locked through refresh, with one success toast',
+  async (action, success) => {
+    const { onClose } = await openLibrary();
+    vi.mocked(duplicateRoute).mockResolvedValue({ ...alpine, id: 'copy' });
+    vi.mocked(importBackup).mockResolvedValue({ imported: 1, skipped: 0, copied: 1, replaced: 0 });
+    let finishRefresh!: (routes: PlannedRoute[]) => void;
+    vi.mocked(listRoutes).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    await startPromiseAction(action);
+    const loading = await screen.findByText('Updating your library…');
+    expect(loading.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'loading');
+    await waitFor(() => expect(listRoutes).toHaveBeenCalledTimes(2));
+    expect(document.querySelector('.library-progress')).toBeNull();
+    expect(document.querySelector('.library-actions .animate-spin')).toBeNull();
+    const dialog = screen.queryByRole('dialog');
+    if (dialog) {
+      const confirm = within(dialog).getByRole('button', {
+        name:
+          action === 'save'
+            ? 'Save changes'
+            : action === 'delete'
+              ? 'Delete route'
+              : 'Import routes',
+      });
+      expect(confirm).toBeDisabled();
+      fireEvent.click(confirm);
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+      expect(dialog).toBeInTheDocument();
+    } else {
+      expect(screen.getByRole('button', { name: 'Back to map' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'More actions for Alpine loop' })).toBeDisabled();
+    }
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toast.promise).toHaveBeenCalledOnce();
+    finishRefresh([alpine, woodland]);
+    const message = i18next.t(success, { count: 1, skipped: 0 });
+    await waitFor(() =>
+      expect(screen.getByText(message).closest('[data-sonner-toast]')).toHaveAttribute(
+        'data-type',
+        'success',
+      ),
+    );
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  },
+);
 
 it.each(['save', 'delete', 'duplicate', 'import'] as const)(
-  'reports a rejected %s promise only in Sonner and preserves retry controls', async (action) => {
+  'reports a rejected %s promise only in Sonner and preserves retry controls',
+  async (action) => {
     await openLibrary();
     const error = new Error('Storage is unavailable');
     vi.mocked(saveRoute).mockRejectedValue(error);
@@ -637,7 +676,11 @@ it.each(['save', 'delete', 'duplicate', 'import'] as const)(
     vi.mocked(duplicateRoute).mockRejectedValue(error);
     vi.mocked(importBackup).mockRejectedValue(error);
     await startPromiseAction(action);
-    await waitFor(() => expect(document.querySelector('[data-sonner-toast][data-type="error"]')).toHaveTextContent(error.message));
+    await waitFor(() =>
+      expect(document.querySelector('[data-sonner-toast][data-type="error"]')).toHaveTextContent(
+        error.message,
+      ),
+    );
     expect(toast.promise).toHaveBeenCalledOnce();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
@@ -647,9 +690,16 @@ it.each(['save', 'delete', 'duplicate', 'import'] as const)(
     if (action !== 'duplicate') {
       expect(dialog).not.toHaveTextContent(error.message);
       expect(screen.getAllByText(error.message)).toHaveLength(1);
-      expect(within(dialog!).getByRole('button', {
-        name: action === 'save' ? 'Save changes' : action === 'delete' ? 'Delete route' : 'Import routes',
-      })).toBeEnabled();
+      expect(
+        within(dialog!).getByRole('button', {
+          name:
+            action === 'save'
+              ? 'Save changes'
+              : action === 'delete'
+                ? 'Delete route'
+                : 'Import routes',
+        }),
+      ).toBeEnabled();
     }
   },
 );
@@ -659,7 +709,11 @@ it('reports a failed refresh as a promise error, without an import success or cl
   vi.mocked(importBackup).mockResolvedValue({ imported: 1, skipped: 0, copied: 1, replaced: 0 });
   vi.mocked(listRoutes).mockRejectedValueOnce(new Error('Refresh failed'));
   await startPromiseAction('import');
-  await waitFor(() => expect(document.querySelector('[data-sonner-toast][data-type="error"]')).toHaveTextContent('Refresh failed'));
+  await waitFor(() =>
+    expect(document.querySelector('[data-sonner-toast][data-type="error"]')).toHaveTextContent(
+      'Refresh failed',
+    ),
+  );
   expect(screen.getByRole('dialog')).not.toHaveTextContent('Refresh failed');
   expect(screen.getAllByText('Refresh failed')).toHaveLength(1);
   expect(screen.getByRole('button', { name: 'Cancel import' })).toHaveFocus();
@@ -675,12 +729,19 @@ it('reports export failures once and releases its lock without refreshing routes
     throw new Error('Download failed');
   });
   const revoke = vi.fn();
-  vi.stubGlobal('URL', Object.assign(URL, {
-    createObjectURL: vi.fn(() => 'blob:failed-download'),
-    revokeObjectURL: revoke,
-  }));
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => 'blob:failed-download'),
+      revokeObjectURL: revoke,
+    }),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Download backup' }));
-  await waitFor(() => expect(document.querySelector('[data-sonner-toast][data-type="error"]')).toHaveTextContent('Download failed'));
+  await waitFor(() =>
+    expect(document.querySelector('[data-sonner-toast][data-type="error"]')).toHaveTextContent(
+      'Download failed',
+    ),
+  );
   expect(toast.promise).toHaveBeenCalledOnce();
   expect(toast.success).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
@@ -747,7 +808,9 @@ it('keeps named keyboard-operated filter menus and groups the star with route ac
     'icon-button',
     'library-favorite-action',
   );
-  expect(within(actions).getByRole('button', { name: 'More actions for Alpine loop' })).toBeVisible();
+  expect(
+    within(actions).getByRole('button', { name: 'More actions for Alpine loop' }),
+  ).toBeVisible();
 });
 
 it('renders a separate screen and overlays editing/deletion without placing dialogs in screen flow', async () => {
@@ -885,8 +948,12 @@ it('keeps complete long route names/tags/details accessible in consistently rese
   const card = longBody.closest('.library-route') as HTMLElement;
   const actions = within(card).getByRole('group');
   const user = userEvent.setup();
-  await user.click(within(actions).getByRole('button', { name: `More actions for ${longName.trim()}` }));
-  expect(screen.getByRole('menuitem', { name: `Edit ${longName.trim()}` })).toHaveTextContent('Edit');
+  await user.click(
+    within(actions).getByRole('button', { name: `More actions for ${longName.trim()}` }),
+  );
+  expect(screen.getByRole('menuitem', { name: `Edit ${longName.trim()}` })).toHaveTextContent(
+    'Edit',
+  );
   expect(screen.getByRole('menuitem', { name: `Duplicate ${longName.trim()}` })).toHaveTextContent(
     'Copy',
   );
@@ -900,7 +967,9 @@ it('keeps complete long route names/tags/details accessible in consistently rese
     target: { value: 'hidden-tag' },
   });
   expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-  await user.click(within(list).getByRole('button', { name: `More actions for ${longName.trim()}` }));
+  await user.click(
+    within(list).getByRole('button', { name: `More actions for ${longName.trim()}` }),
+  );
   await user.click(screen.getByRole('menuitem', { name: `Edit ${longName.trim()}` }));
   expect(screen.getByRole('textbox', { name: 'Tags' })).toHaveValue(longTags.join(', '));
 });
@@ -935,7 +1004,8 @@ it('selects 2–5 routes using keyboard-accessible checkboxes and enforces the m
   const { onOpen } = await openLibrary(onCompare);
   expect(screen.queryByRole('heading', { name: 'Route comparison' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Compare routes' })).not.toBeInTheDocument();
-  const select = (name: string) => screen.getByRole('checkbox', { name: `Select ${name} for comparison` });
+  const select = (name: string) =>
+    screen.getByRole('checkbox', { name: `Select ${name} for comparison` });
   select(alpine.name).focus();
   await user.keyboard(' ');
   expect(select(alpine.name)).toBeChecked();

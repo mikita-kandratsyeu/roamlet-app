@@ -39,6 +39,7 @@ import { estimatePersonalTime } from './domain/time';
 import { draftWriter, loadDraft, type DraftRecord } from './domain/drafts';
 import { loadPreferences, savePreferences } from './domain/preferences';
 import { optionalLazy } from './components/OptionalPanel';
+import { deviceTimeZone } from './domain/zonedTime';
 import { ClimbAnalysis } from './components/ClimbAnalysis';
 import { RouteSchedule } from './components/RouteSchedule';
 import { RouteWeather } from './components/RouteWeather';
@@ -212,7 +213,8 @@ export default function App() {
   const stopLimit = planningMode === 'manual' ? MANUAL_STOP_LIMIT : AUTOMATIC_POINT_LIMIT;
   const canAddStop = planningMode !== 'loop' && waypoints.length < stopLimit;
   const canReverseStops = planningMode !== 'loop' && waypoints.length > 1;
-  const stopActionCount = Number(canAddStop) + Number(canReverseStops) + Number(waypoints.length > 0);
+  const stopActionCount =
+    Number(canAddStop) + Number(canReverseStops) + Number(waypoints.length > 0);
   const showStopActionLabels = stopActionCount < 3;
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -260,8 +262,10 @@ export default function App() {
       setSelectedWaypointId(null);
   }, [waypoints, selectedWaypointId]);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const [connectionsOpen, setConnectionsOpen] = useState(
-    () => ['github', 'google-drive', 'google-calendar'].includes(new URLSearchParams(window.location.search).get('connectors') || ''),
+  const [connectionsOpen, setConnectionsOpen] = useState(() =>
+    ['github', 'google-drive', 'google-calendar'].includes(
+      new URLSearchParams(window.location.search).get('connectors') || '',
+    ),
   );
   const secondaryScreenOpen = libraryOpen || connectionsOpen;
   const [comparisonRoutes, setComparisonRoutes] = useState<PlannedRoute[]>([]);
@@ -319,21 +323,44 @@ export default function App() {
   latestSnapshot.current = editor.snapshot;
   const [online, setOnline] = useState(navigator.onLine);
   const offlineAutomatic = !online && planningMode !== 'manual';
-  const detour = useManualDetour(waypoints,
-    mode === 'manual' && planningMode === 'point' && !offlineAutomatic && !busy && !routeStale && !libraryOpen);
+  const detour = useManualDetour(
+    waypoints,
+    mode === 'manual' &&
+      planningMode === 'point' &&
+      !offlineAutomatic &&
+      !busy &&
+      !routeStale &&
+      !libraryOpen,
+  );
   const drawingDetour = !!detour.active;
   const detourSectionIndex = detour.active?.index;
   const detourFitSegments = useMemo(() => {
     if (detourSectionIndex === undefined) return undefined;
-    const section = routeSectionSegments(result?.segments ?? emptySegments, waypoints, detourSectionIndex);
-    return section.length ? section : [[waypoints[detourSectionIndex].coordinate, waypoints[detourSectionIndex + 1].coordinate]];
+    const section = routeSectionSegments(
+      result?.segments ?? emptySegments,
+      waypoints,
+      detourSectionIndex,
+    );
+    return section.length
+      ? section
+      : [[waypoints[detourSectionIndex].coordinate, waypoints[detourSectionIndex + 1].coordinate]];
   }, [detourSectionIndex, result?.segments, waypoints]);
-  const detourSegments = useMemo(() => detour.active ? [detour.active.points.map((point) => point.coordinate)] : null,
-    [detour.active]);
-  const detourLocks = useMemo(() => detour.active
-    ? [detour.active.points[0].id, detour.active.points.at(-1)!.id] : undefined, [detour.active]);
-  const detourBackground = useMemo(() => drawingDetour && result
-    ? [{ segments: result.segments, color: '#949494', dashed: false }] : undefined, [drawingDetour, result]);
+  const detourSegments = useMemo(
+    () => (detour.active ? [detour.active.points.map((point) => point.coordinate)] : null),
+    [detour.active],
+  );
+  const detourLocks = useMemo(
+    () =>
+      detour.active ? [detour.active.points[0].id, detour.active.points.at(-1)!.id] : undefined,
+    [detour.active],
+  );
+  const detourBackground = useMemo(
+    () =>
+      drawingDetour && result
+        ? [{ segments: result.segments, color: '#949494', dashed: false }]
+        : undefined,
+    [drawingDetour, result],
+  );
   const wasDrawingDetour = useRef(false);
   useEffect(() => {
     if (wasDrawingDetour.current && !drawingDetour) setPanelHidden(false);
@@ -497,7 +524,10 @@ export default function App() {
     editor.routingAllowed,
   ]);
   function travelHistory(direction: 'undo' | 'redo') {
-    if (drawingDetour) { detour[direction](); return; }
+    if (drawingDetour) {
+      detour[direction]();
+      return;
+    }
     if (direction === 'undo' ? !editor.canUndo : !editor.canRedo) return;
     const changesGeometry =
       direction === 'undo' ? editor.undoChangesGeometry : editor.redoChangesGeometry;
@@ -628,7 +658,9 @@ export default function App() {
     setSelectedWaypointId(null);
     setSearchTarget(null);
     setFitToken((token) => token + 1);
-    requestAnimationFrame(() => document.querySelector<HTMLCanvasElement>('.maplibregl-canvas')?.focus());
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLCanvasElement>('.maplibregl-canvas')?.focus(),
+    );
   }
   function finishDetour(apply: boolean) {
     const index = detour.active?.index;
@@ -638,11 +670,16 @@ export default function App() {
         const points = detour.apply();
         if (!points) return;
         changeWaypoints(points);
-      } catch (error) { fail(errorMessage(error)); return; }
+      } catch (error) {
+        fail(errorMessage(error));
+        return;
+      }
     }
     detour.cancel();
     setPanelHidden(false);
-    requestAnimationFrame(() => document.querySelectorAll<HTMLButtonElement>('.leg-mode .planner-choice')[index]?.focus());
+    requestAnimationFrame(() =>
+      document.querySelectorAll<HTMLButtonElement>('.leg-mode .planner-choice')[index]?.focus(),
+    );
   }
   function changeRoutingOptions(next: typeof routingOptions) {
     if (mode !== 'manual' || planningMode === 'manual' || offlineAutomatic) return;
@@ -810,11 +847,15 @@ export default function App() {
         editor.setSavedRouteId(route.id);
       setSaveOpen(false);
     };
-    await toast.promise(operation, {
-      loading: t('Saving…'),
-      success: t('Route saved on this device. Your next adventure is ready.'),
-      error: (error) => translateMessage(errorMessage(error)),
-    }).unwrap().catch(() => undefined).finally(() => setSaving(false));
+    await toast
+      .promise(operation, {
+        loading: t('Saving…'),
+        success: t('Route saved on this device. Your next adventure is ready.'),
+        error: (error) => translateMessage(errorMessage(error)),
+      })
+      .unwrap()
+      .catch(() => undefined)
+      .finally(() => setSaving(false));
   }
   function download(route: PlannedRoute, filename: string) {
     const blob = new Blob([exportGpx(route)], { type: 'application/gpx+xml' });
@@ -1044,20 +1085,29 @@ export default function App() {
   }, [result, planningMode, waypoints]);
   const canUseRoute = isRouteResultCurrent(editor.snapshot) && !busy && !routeStale;
   const speedKmh = speeds[activity];
-  const personalTime = useMemo(() => result ? estimatePersonalTime(result, {
-    speedKmh, stopsMinutes, fitness, surface,
-  }) : null, [result, speedKmh, stopsMinutes, fitness, surface]);
+  const personalTime = useMemo(
+    () =>
+      result
+        ? estimatePersonalTime(result, {
+            speedKmh,
+            stopsMinutes,
+            fitness,
+            surface,
+          })
+        : null,
+    [result, speedKmh, stopsMinutes, fitness, surface],
+  );
   const plannerStatus = busy
     ? routeStale && result
       ? t('Previous route shown while recalculating. Saving and export are paused.')
       : t('Unsaved changes')
     : routeStale && result
-        ? t('Previous route shown. Recalculate successfully before saving or exporting.')
-        : dirty
-          ? t('Unsaved changes')
-          : result
-            ? t('Saved route, ready to explore')
-            : t('Start with two points on the map');
+      ? t('Previous route shown. Recalculate successfully before saving or exporting.')
+      : dirty
+        ? t('Unsaved changes')
+        : result
+          ? t('Saved route, ready to explore')
+          : t('Start with two points on the map');
   const retryRouting = () => {
     if (planningMode === 'loop') void generateLoops();
     else {
@@ -1232,14 +1282,27 @@ export default function App() {
           )}
           <PlannerPanel
             title={name || t('New route')}
-            summary={result
-              ? routeStale ? t(busy ? 'Updating route…' : 'Route needs recalculation') : <>
-                  {formatDistance(result.stats.distance)}{' · '}
-                  <span title={t(personalTime ? 'Total time with stops' : 'Original time estimate')}>
-                    {personalTime ? formatTimeRange(personalTime.totalRange) : formatDuration(result.stats.duration)}
-                  </span>
-                </>
-              : collapsed ? t('Start with two points on the map') : undefined}
+            summary={
+              result ? (
+                routeStale ? (
+                  t(busy ? 'Updating route…' : 'Route needs recalculation')
+                ) : (
+                  <>
+                    {formatDistance(result.stats.distance)}
+                    {' · '}
+                    <span
+                      title={t(personalTime ? 'Total time with stops' : 'Original time estimate')}
+                    >
+                      {personalTime
+                        ? formatTimeRange(personalTime.totalRange)
+                        : formatDuration(result.stats.duration)}
+                    </span>
+                  </>
+                )
+              ) : collapsed ? (
+                t('Start with two points on the map')
+              ) : undefined
+            }
             collapsed={collapsed}
             onCollapsedChange={setCollapsed}
             inert={drawingDetour}
@@ -1277,11 +1340,17 @@ export default function App() {
               </div>
             </div>
             <div id="planner-scroll" className="planner-scroll">
-              <div className={`planner-route-status ${routeStale && result ? 'is-stale' : ''}`}
-                role="status" aria-atomic="true">
+              <div
+                className={`planner-route-status ${routeStale && result ? 'is-stale' : ''}`}
+                role="status"
+                aria-atomic="true"
+              >
                 <div className="planner-route-status-copy">
-                  {routeStale && result ? <Info size={16} aria-hidden="true" />
-                    : result && !dirty ? <Check size={16} aria-hidden="true" /> : null}
+                  {routeStale && result ? (
+                    <Info size={16} aria-hidden="true" />
+                  ) : result && !dirty ? (
+                    <Check size={16} aria-hidden="true" />
+                  ) : null}
                   <div>
                     {(busy || dirty) && !(routeStale && result) ? (
                       <Badge
@@ -1292,7 +1361,9 @@ export default function App() {
                         <span className="planner-unsaved-dot" aria-hidden="true" />
                         {t('Not saved')}
                       </Badge>
-                    ) : <p>{plannerStatus}</p>}
+                    ) : (
+                      <p>{plannerStatus}</p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1587,8 +1658,12 @@ export default function App() {
                                 value={point.legMode ?? 'automatic'}
                                 options={sectionChoices}
                                 disabled={offlineAutomatic}
-                                action={{ label: 'Draw a detour', onSelect: () => startDetour(index),
-                                  disabled: busy || routeStale || waypoints.length >= AUTOMATIC_POINT_LIMIT }}
+                                action={{
+                                  label: 'Draw a detour',
+                                  onSelect: () => startDetour(index),
+                                  disabled:
+                                    busy || routeStale || waypoints.length >= AUTOMATIC_POINT_LIMIT,
+                                }}
                                 onChange={(legMode) =>
                                   changeWaypoints(
                                     waypoints.map((candidate) =>
@@ -1879,9 +1954,11 @@ export default function App() {
                   stopsMinutes={stopsMinutes}
                   fitness={fitness}
                   surface={surface}
-                  emptyHint={planningMode === 'loop'
-                    ? t('Choose a start and find round trips to see route details.')
-                    : undefined}
+                  emptyHint={
+                    planningMode === 'loop'
+                      ? t('Choose a start and find round trips to see route details.')
+                      : undefined
+                  }
                 />
               )}
               <PlannerTools
@@ -1913,33 +1990,53 @@ export default function App() {
               {routeStale && result ? null : result ? (
                 <>
                   <PlannerDetails key={`climbs:${editor.identity.id}`} title={t('Climb analysis')}>
-                    <ClimbAnalysis route={result} onHighlight={setClimbSegments} showHeading={false} />
+                    <ClimbAnalysis
+                      route={result}
+                      onHighlight={setClimbSegments}
+                      showHeading={false}
+                    />
                   </PlannerDetails>
-                  <PlannerDetails key={`schedule:${editor.identity.id}`} title={t('Route schedule')}>
-                  <RouteSchedule
-                    showHeading={false}
-                    calendar={{ routeId: editor.identity.id, name, description,
-                      canPublish: !dirty && !!editor.snapshot.savedRouteId, online }}
-                    route={result}
-                    waypoints={editor.scheduleWaypoints}
-                    departureLocal={editor.departureLocal}
-                    movingSeconds={personalTime?.moving ?? null}
-                    movingAtRangeTop={personalTime?.warnings.includes('missing-elevation') ?? false}
-                    geometryCurrent={canUseRoute}
-                    contextKey={editor.identity.id}
-                    onDepartureLocal={(value) => {
-                      editor.setDepartureLocal(value);
-                      setDirty(true);
-                    }}
-                    onWaypointPause={(id, value) => {
-                      editor.setWaypointPause(id, value);
-                      setDirty(true);
-                    }}
-                  />
+                  <PlannerDetails
+                    key={`schedule:${editor.identity.id}`}
+                    title={t('Route schedule')}
+                  >
+                    <RouteSchedule
+                      showHeading={false}
+                      calendar={{
+                        routeId: editor.identity.id,
+                        name,
+                        description,
+                        canPublish: !dirty && !!editor.snapshot.savedRouteId,
+                        online,
+                      }}
+                      route={result}
+                      waypoints={editor.scheduleWaypoints}
+                      departureLocal={editor.departureLocal}
+                      movingSeconds={personalTime?.moving ?? null}
+                      movingAtRangeTop={
+                        personalTime?.warnings.includes('missing-elevation') ?? false
+                      }
+                      geometryCurrent={canUseRoute}
+                      contextKey={editor.identity.id}
+                      onDepartureLocal={(value) => {
+                        editor.setDepartureLocal(value);
+                        setDirty(true);
+                      }}
+                      onWaypointPause={(id, value) => {
+                        editor.setWaypointPause(id, value);
+                        setDirty(true);
+                      }}
+                      timeZone={deviceTimeZone()}
+                    />
                   </PlannerDetails>
-                  <PlannerDetails key={`weather:${editor.identity.id}`} title={t('Weather at start')}>
+                  <PlannerDetails
+                    key={`weather:${editor.identity.id}`}
+                    title={t('Weather along the route')}
+                  >
                     <RouteWeather
-                      coordinate={result.segments.find((segment) => segment.length > 0)?.[0]}
+                      segments={result.segments}
+                      movingSeconds={personalTime?.moving ?? null}
+                      timeZone={deviceTimeZone()}
                       departureLocal={editor.departureLocal}
                       contextKey={editor.identity.id}
                     />
@@ -1996,9 +2093,11 @@ export default function App() {
                       title={t(importing ? 'Importing GPX…' : 'Import GPX')}
                       onSelect={() => fileInput.current?.click()}
                     >
-                      {importing
-                        ? <LoaderCircle className="spin" aria-hidden="true" />
-                        : <FileUp aria-hidden="true" />}
+                      {importing ? (
+                        <LoaderCircle className="spin" aria-hidden="true" />
+                      ) : (
+                        <FileUp aria-hidden="true" />
+                      )}
                       {t('Import GPX')}
                     </DropdownMenuItem>
                     {importing && (
@@ -2010,7 +2109,11 @@ export default function App() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              {importing && <span className="sr-only" role="status">{t('Importing GPX…')}</span>}
+              {importing && (
+                <span className="sr-only" role="status">
+                  {t('Importing GPX…')}
+                </span>
+              )}
             </footer>
           </PlannerPanel>
           <RouteMap
@@ -2024,28 +2127,54 @@ export default function App() {
             waypoints={detour.active?.points ?? mapWaypoints}
             lockedWaypointIds={detourLocks}
             comparisonLayers={detourBackground}
-            editingToolbar={detour.active ? <ManualDetourToolbar section={detour.active.index + 1}
-              canApply={detour.canApply} canAdd={detour.canAdd}
-              onApply={() => finishDetour(true)} onCancel={() => finishDetour(false)} /> : undefined}
+            editingToolbar={
+              detour.active ? (
+                <ManualDetourToolbar
+                  section={detour.active.index + 1}
+                  canApply={detour.canApply}
+                  canAdd={detour.canAdd}
+                  onApply={() => finishDetour(true)}
+                  onCancel={() => finishDetour(false)}
+                />
+              ) : undefined
+            }
             selectedWaypointId={drawingDetour ? null : selectedWaypointId}
             focusWaypointToken={focusWaypointToken}
             onSelectWaypoint={drawingDetour ? undefined : selectWaypoint}
             onReplaceWaypoint={drawingDetour ? undefined : replaceWaypoint}
-            onRemoveWaypoint={drawingDetour ? detour.remove : (id) => changeWaypoints(waypoints.filter((point) => point.id !== id))}
-            onStartWaypoint={drawingDetour ? undefined : (id) => {
-              const point = waypoints.find((candidate) => candidate.id === id);
-              if (point && waypoints[0]?.id !== id)
-                changeWaypoints(reorderWaypoints(waypoints, waypoints.indexOf(point), 0));
-            }}
+            onRemoveWaypoint={
+              drawingDetour
+                ? detour.remove
+                : (id) => changeWaypoints(waypoints.filter((point) => point.id !== id))
+            }
+            onStartWaypoint={
+              drawingDetour
+                ? undefined
+                : (id) => {
+                    const point = waypoints.find((candidate) => candidate.id === id);
+                    if (point && waypoints[0]?.id !== id)
+                      changeWaypoints(reorderWaypoints(waypoints, waypoints.indexOf(point), 0));
+                  }
+            }
             elevationCoordinate={drawingDetour ? null : elevationCoordinate}
-            slopeElevationSource={drawingDetour ? undefined
-              : result?.source === 'gpx' ? 'gpx'
-                : result?.source !== 'manual' && result?.source !== 'mapbox'
-                  ? result?.elevationSource : undefined}
+            slopeElevationSource={
+              drawingDetour
+                ? undefined
+                : result?.source === 'gpx'
+                  ? 'gpx'
+                  : result?.source !== 'manual' && result?.source !== 'mapbox'
+                    ? result?.elevationSource
+                    : undefined
+            }
             highlightSegments={drawingDetour ? emptySegments : climbSegments}
             routeStale={routeStale}
-            directSegments={detourSegments ?? (result?.source === 'manual' ? result.segments : result?.directSegments)}
-            alternativeSegments={drawingDetour ? [] : alternatives.map((alternative) => alternative.segments)}
+            directSegments={
+              detourSegments ??
+              (result?.source === 'manual' ? result.segments : result?.directSegments)
+            }
+            alternativeSegments={
+              drawingDetour ? [] : alternatives.map((alternative) => alternative.segments)
+            }
             selectedAlternativeIndex={selectedAlternative}
             editable={
               mode === 'manual' &&
@@ -2055,53 +2184,62 @@ export default function App() {
             }
             manualDrawing={drawingDetour || (mode === 'manual' && planningMode === 'manual')}
             onToggleManualDrawing={
-              drawingDetour ? undefined : mode === 'manual'
-                ? () => changePlanningMode(planningMode === 'manual' ? automaticMode : 'manual')
-                : result?.source === 'manual'
-                  ? editSnapshot
-                  : undefined
+              drawingDetour
+                ? undefined
+                : mode === 'manual'
+                  ? () => changePlanningMode(planningMode === 'manual' ? automaticMode : 'manual')
+                  : result?.source === 'manual'
+                    ? editSnapshot
+                    : undefined
             }
             onUndo={() => travelHistory('undo')}
             onRedo={() => travelHistory('redo')}
             canUndo={drawingDetour ? detour.canUndo : editor.canUndo}
             canRedo={drawingDetour ? detour.canRedo : editor.canRedo}
             onInsert={
-              drawingDetour ? (detour.canAdd ? detour.insert : undefined) : mode === 'manual' && planningMode !== 'loop' && !routeStale
-                ? (coordinate, index) => {
-                    if (waypoints.length >= stopLimit) {
-                      fail(
-                        planningMode === 'manual'
-                          ? 'A manual route supports up to 1,000 points. Remove a point before adding another.'
-                          : 'A route supports up to 50 stops. Remove a stop before adding another.',
+              drawingDetour
+                ? detour.canAdd
+                  ? detour.insert
+                  : undefined
+                : mode === 'manual' && planningMode !== 'loop' && !routeStale
+                  ? (coordinate, index) => {
+                      if (waypoints.length >= stopLimit) {
+                        fail(
+                          planningMode === 'manual'
+                            ? 'A manual route supports up to 1,000 points. Remove a point before adding another.'
+                            : 'A route supports up to 50 stops. Remove a stop before adding another.',
+                        );
+                        return;
+                      }
+                      changeWaypoints(
+                        insertWaypoint(waypoints, index, {
+                          id: crypto.randomUUID(),
+                          name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
+                          coordinate,
+                        }),
                       );
-                      return;
                     }
-                    changeWaypoints(
-                      insertWaypoint(waypoints, index, {
-                        id: crypto.randomUUID(),
-                        name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
-                        coordinate,
-                      }),
-                    );
-                  }
-                : undefined
+                  : undefined
             }
             fitToken={fitToken}
             fitSegments={detourFitSegments}
             fitMaxZoom={drawingDetour ? 18 : undefined}
             onAdd={drawingDetour ? detour.add : (coordinate) => addLocation(coordinate)}
-            onMove={drawingDetour ? detour.move : (id, coordinate) =>
-              changeWaypoints(
-                waypoints.map((w) =>
-                  w.id === id
-                    ? {
-                        ...w,
-                        coordinate,
-                        name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
-                      }
-                    : w,
-                ),
-              )
+            onMove={
+              drawingDetour
+                ? detour.move
+                : (id, coordinate) =>
+                    changeWaypoints(
+                      waypoints.map((w) =>
+                        w.id === id
+                          ? {
+                              ...w,
+                              coordinate,
+                              name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
+                            }
+                          : w,
+                      ),
+                    )
             }
             onError={(text) => fail(text, 'map')}
           />
@@ -2118,9 +2256,7 @@ export default function App() {
           }}
         />
       </div>
-      {connectionsOpen && (
-        <StorageConnections open onClose={() => setConnectionsOpen(false)} />
-      )}
+      {connectionsOpen && <StorageConnections open onClose={() => setConnectionsOpen(false)} />}
       {libraryOpen && (
         <Library
           onClose={closeLibrary}
@@ -2148,7 +2284,9 @@ export default function App() {
       {disclaimer.storageError && (
         <Notification
           title={t('Notification')}
-          message={t('Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.')}
+          message={t(
+            'Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.',
+          )}
           variant="warning"
           onDismiss={disclaimer.dismissStorageError}
         />

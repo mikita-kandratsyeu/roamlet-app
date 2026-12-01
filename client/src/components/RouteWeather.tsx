@@ -1,8 +1,19 @@
 import { CloudRain, Droplets, Wind } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useMemo } from 'react';
 import { useWeather } from '../hooks/useWeather';
-import { weatherHours, WEATHER_FRESH_MS } from '../domain/weather';
+import {
+  weatherHourLimit,
+  weatherHours,
+  weatherLocationKey,
+  WEATHER_FRESH_MS,
+  type WeatherForecast,
+  type WeatherHour,
+} from '../domain/weather';
+import { weatherSamples } from '../domain/weatherRoute';
+import { zonedHour } from '../domain/zonedTime';
 import type { Coordinate } from '../domain/types';
+import { formatDistance } from '../domain/format';
 import { formatNumber } from '../i18n';
 import { Button } from './ui/button';
 import { CompassIcon } from './CompassIcon';
@@ -32,19 +43,58 @@ function WindCompass({ direction }: { direction: number | null }) {
     </span>
   );
 }
+function hourAt(forecast: WeatherForecast, atLocal: string, timeZone?: string): WeatherHour | null {
+  const key =
+    timeZone && timeZone !== forecast.timezone
+      ? zonedHour(atLocal, timeZone, forecast.timezone)
+      : `${atLocal.slice(0, 13)}:00`;
+  if (!key) return null;
+  return forecast.hours.find((hour) => hour.time === key) ?? null;
+}
+
 export function RouteWeather({
   coordinate,
+  segments,
+  movingSeconds = null,
+  timeZone,
   departureLocal,
   contextKey,
 }: {
   coordinate?: Coordinate;
+  segments?: Coordinate[][];
+  movingSeconds?: number | null;
+  timeZone?: string;
   departureLocal?: string;
   contextKey: string;
 }) {
   const { t, i18n } = useTranslation();
-  const weather = useWeather(coordinate, departureLocal, contextKey);
-  const forecast = weather.forecast;
-  const hours = forecast && departureLocal ? weatherHours(forecast, departureLocal) : [];
+  const trackKey = JSON.stringify(
+    segments?.some((segment) => segment.length > 0) ? segments : coordinate ? [[coordinate]] : [],
+  );
+  const samples = useMemo(
+    () =>
+      weatherSamples(
+        JSON.parse(trackKey) as Coordinate[][],
+        departureLocal,
+        movingSeconds,
+        timeZone,
+      ),
+    [trackKey, departureLocal, movingSeconds, timeZone],
+  );
+  const weather = useWeather(
+    samples.map((sample) => sample.coordinate),
+    departureLocal,
+    contextKey,
+  );
+  const forecast = samples[0]
+    ? weather.forecasts.find(
+        (entry) => entry.location === weatherLocationKey(samples[0].coordinate),
+      )?.forecast
+    : undefined;
+  const hours =
+    forecast && departureLocal
+      ? weatherHours(forecast, departureLocal, weatherHourLimit(movingSeconds))
+      : [];
   const first = hours[0];
   const language = i18n.resolvedLanguage || 'en';
   const value = (number: number | null, unit: string) =>
@@ -61,17 +111,17 @@ export function RouteWeather({
   return (
     <section
       className="route-weather"
-      aria-label={t('Weather at start')}
+      aria-label={t('Weather along the route')}
       aria-busy={weather.loading}
     >
       <p className="fine-print">
         {t(
-          'Loading sends only the start coordinates to Open-Meteo. Forecasts are cached on this device for up to 24 hours.',
+          'Loading sends up to five points along the route, longitude and latitude only, to Open-Meteo. Forecasts are cached on this device for up to 24 hours.',
         )}
       </p>
       <p className="fine-print">
         {t(
-          'Departure is interpreted as local time at the start, not your device time. The forecast does not change route timing or geometry.',
+          'The hourly list at the start uses the departure clock in the forecast timezone. Points farther along use the estimated arrival and do not include stops. The forecast does not change route timing or geometry.',
         )}
       </p>
       {!weather.available && (
@@ -181,6 +231,45 @@ export function RouteWeather({
                   </div>
                 </dl>
               </div>
+              {samples.length > 1 && (
+                <>
+                  <h3>{t('Along the route')}</h3>
+                  <p className="fine-print">
+                    {t(
+                      'Conditions at points along the route use the estimated arrival time, without stops. This is not a forecast for every place on the ride.',
+                    )}
+                  </p>
+                  <ol className="route-weather-route" aria-label={t('Along the route')}>
+                    {samples.map((sample) => {
+                      const point = weather.forecasts.find(
+                        (entry) => entry.location === weatherLocationKey(sample.coordinate),
+                      )?.forecast;
+                      const hour = point ? hourAt(point, sample.atLocal, timeZone) : null;
+                      return (
+                        <li key={`${sample.distanceMetres}:${sample.coordinate.join(',')}`}>
+                          <p>
+                            {t('{{distance}} from the start', {
+                              distance: formatDistance(sample.distanceMetres),
+                            })}
+                          </p>
+                          <time dateTime={sample.atLocal}>{localTime(sample.atLocal)}</time>
+                          {hour ? (
+                            <p>
+                              {value(hour.temperature, '°C')}
+                              {' · '}
+                              {value(hour.probability, '%')}
+                              {' · '}
+                              {value(hour.wind, t('km/h'))}
+                            </p>
+                          ) : (
+                            <p>{t('No forecast for this point.')}</p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </>
+              )}
               <h3>{t('Hourly forecast at start')}</h3>
               <ol className="route-weather-hours">
                 {hours.map((hour) => (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { exportBackup, importBackup, type ConflictMode, type RouteBackup } from '../domain/backup';
+import { markBackupSaved } from '../domain/backupReminder';
 import { decryptBackup, encryptBackup } from '../domain/encryptedBackup';
 import { listRoutes } from '../domain/storage';
 import { saveGitHubRepository } from '../domain/connectorPreferences';
@@ -164,6 +165,7 @@ export function useStorageConnector() {
         if (!current()) return;
         const entry = await storage.uploadBackup(payload, signal);
         if (current()) {
+          markBackupSaved();
           setConnectionIssue(null);
           setBackups((entries) => [entry, ...entries.filter((item) => item.id !== entry.id)]);
           setSuccess('uploaded');
