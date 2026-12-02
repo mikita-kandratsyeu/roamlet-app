@@ -1,0 +1,75 @@
+@media screen {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root {
+      --glass-surface: color-mix(in srgb, var(--surface) 91%, transparent);
+      --glass-floating: color-mix(in srgb, var(--surface) 84%, transparent);
+      --glass-filter: blur(18px) saturate(145%);
+      --glass-shine: linear-gradient(155deg, rgb(255 255 255 / 30%), transparent 58%);
+      --glass-wash: radial-gradient(
+        ellipse at 20% 0%,
+        color-mix(in srgb, var(--primary) 13%, transparent),
+        transparent 62%
+      );
+    }
+
+    :root.dark {
+      --glass-surface: color-mix(in srgb, var(--surface) 94%, transparent);
+      --glass-floating: color-mix(in srgb, var(--surface) 90%, transparent);
+      --glass-shine: linear-gradient(155deg, rgb(255 255 255 / 6%), transparent 55%);
+    }
+
+    :root
+      body
+      :is(
+        .app-header,
+        .planner,
+        .route-chat,
+        .library-screen-header,
+        .comparison-screen-panel,
+        .dialog.roamlet-dialog,
+        .header-menu-panel,
+        .map-tools-panel,
+        [data-slot='dropdown-menu-content'],
+        [data-slot='dropdown-menu-sub-content'],
+        [data-slot='select-content']
+      ),
+    body .workspace .map-style-picker.map-top-label {
+      background-color: var(--glass-surface);
+      background-image: var(--glass-shine);
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+    }
+
+    :root body :is(.library-screen, .comparison-screen[data-slot='dialog-content']) {
+      background-image: var(--glass-wash);
+    }
+
+    :root
+      body
+      :is(
+        .route-library .library-route:not([data-comparison-selected='true']),
+        .connector-card,
+        .comparison-screen-card
+      ) {
+      background-color: var(--glass-surface);
+      background-image: var(--glass-shine);
+    }
+
+    :root body .workspace .map-region .map-control:not([aria-pressed='true']):not(:hover),
+    :root body .workspace .map-bottom-toolbar .map-hint {
+      background-color: var(--glass-floating);
+      background-image: var(--glass-shine);
+    }
+
+    @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+      :root,
+      :root.dark {
+        --glass-surface: var(--surface);
+        --glass-floating: var(--surface);
+        --glass-filter: none;
+        --glass-shine: none;
+        --glass-wash: none;
+      }
+    }
+  }
+}

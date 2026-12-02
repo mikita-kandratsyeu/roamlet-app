@@ -4,12 +4,16 @@
 }
 
 .dialog.roamlet-dialog.compact.onboarding-dialog {
+  --glass-surface: var(--glass-floating);
   width: min(820px, calc(100vw - 32px));
   max-width: none;
   padding: clamp(16px, 3vw, 26px);
   gap: 14px;
-  border-radius: 24px;
-  box-shadow: 0 24px 96px color-mix(in srgb, black 35%, transparent);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 24%),
+    0 22px 68px rgb(0 0 0 / 26%),
+    0 4px 16px rgb(0 0 0 / 10%);
 }
 
 .onboarding-dialog .dialog-header {
@@ -31,11 +35,13 @@
   height: clamp(180px, 46dvh, 346px);
   isolation: isolate;
   overflow: hidden;
-  border-radius: 17px;
+  border-radius: 22px;
   color: var(--art-accent);
   background:
-    radial-gradient(ellipse at 68% 20%, #326c52, transparent 72%),
-    linear-gradient(155deg, #214b3c, #0a241f 78%);
+    radial-gradient(ellipse at 84% 95%, #205c65, transparent 60%),
+    radial-gradient(ellipse at 38% 10%, #408066, transparent 65%),
+    linear-gradient(155deg, #234e3d, #0b2927 78%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 23%);
 }
 
 .onboarding-art > svg {
@@ -100,6 +106,9 @@
 
 .onboarding-art-brand {
   inset: 16px auto auto 16px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #102c26;
   color: #e9fff0;
   letter-spacing: 0.035em;
 }
@@ -109,10 +118,28 @@
   max-width: calc(100% - 28px);
   padding: 6px 12px 6px 6px;
   border: 1px solid color-mix(in srgb, currentColor 29%, transparent);
-  border-radius: 13px;
-  background: #112b24e8;
-  box-shadow: 0 8px 26px #091e19;
+  border-radius: 16px;
+  background: #112b24;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 14%),
+    0 6px 18px rgb(9 30 25 / 52%);
   animation: onboarding-reveal 350ms ease-out 70ms both;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .onboarding-art-brand,
+  .onboarding-art-preview {
+    background-color: color-mix(in srgb, #112b24 79%, transparent);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+  }
+
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    .onboarding-art-brand,
+    .onboarding-art-preview {
+      background-color: #112b24;
+    }
+  }
 }
 
 .onboarding-art-icon {
@@ -171,7 +198,7 @@
 .onboarding-copy h3 {
   margin-block: 6px 10px;
   color: var(--foreground);
-  font-size: clamp(25px, 4.2vw, 39px);
+  font-size: clamp(25px, 4.3vw, 42px);
   font-weight: 800;
   letter-spacing: -0.045em;
   line-height: 1.1;
@@ -253,7 +280,12 @@
   padding: 6px 7px 6px 17px;
   border: 1px solid color-mix(in srgb, var(--primary-foreground) 12%, transparent);
   background-color: var(--primary);
-  background-image: linear-gradient(145deg, transparent, rgb(0 0 0 / 8%));
+  background-image: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 9%),
+    transparent 48%,
+    rgb(0 0 0 / 8%)
+  );
   box-shadow: 0 3px 9px color-mix(in srgb, var(--primary) 24%, transparent);
   text-align: start;
 }
@@ -290,7 +322,7 @@
 
   .onboarding-step-actions {
     flex-wrap: nowrap;
-    margin-inline-start: 0;
+    justify-content: flex-end;
   }
 
   .onboarding-actions .onboarding-skip {
@@ -298,8 +330,7 @@
   }
 
   .onboarding-actions .onboarding-primary {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex-shrink: 1;
     gap: 8px;
     padding-inline-start: 14px;
   }

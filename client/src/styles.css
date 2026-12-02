@@ -1,6 +1,7 @@
 @import './components/ui/shadcn.css';
 @import './motion.css';
 @import './newyear.css';
+@import './glass.css';
 
 /* Application layout and shared interaction surfaces. */
 :root {

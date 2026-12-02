@@ -68,6 +68,48 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
 });
 
+test('glass surfaces follow the theme and become solid with reduced transparency', async ({
+  page,
+}, testInfo) => {
+  const header = page.locator('.app-header');
+  const planner = page.getByRole('complementary', { name: 'Route planner' });
+  const menuButton = page.getByRole('button', { name: 'Menu', exact: true });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
+    await expect(header).toHaveCSS('backdrop-filter', /blur/);
+    await expect(planner).toHaveCSS('backdrop-filter', /blur/);
+    await expect(page.locator('.map-style-picker')).toHaveCSS('backdrop-filter', /blur/);
+    await menuButton.click();
+    const menu = page.getByRole('menu');
+    await expect(menu).toHaveCSS('backdrop-filter', /blur/);
+    await page.screenshot({
+      path: testInfo.outputPath(`glass-${colorScheme}.png`),
+      animations: 'disabled',
+    });
+    await menu.getByRole('menuitem', { name: 'Help and data sources' }).click();
+    const help = page.getByRole('dialog', { name: 'Help and data sources' });
+    await expect(help).toHaveCSS('backdrop-filter', /blur/);
+    await help.getByRole('button', { name: 'Close dialog' }).click();
+    await page.getByRole('button', { name: 'More map tools' }).click();
+    const tools = page.getByRole('dialog', { name: 'Map controls' });
+    await expect(tools).toHaveCSS('backdrop-filter', /blur/);
+    const report = tools.getByRole('link', { name: /Report a map issue/ });
+    await report.scrollIntoViewIfNeeded();
+    await expect(report).toBeInViewport();
+    await page.keyboard.press('Escape');
+  }
+
+  const browserSession = await page.context().newCDPSession(page);
+  await browserSession.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+  });
+  await expect(planner).toHaveCSS('backdrop-filter', 'none');
+  await expect(planner).toHaveCSS('background-image', 'none');
+  await menuButton.click();
+  await expect(page.getByRole('menu')).toHaveCSS('backdrop-filter', 'none');
+});
+
 test('theme icons stay in one accessible row on narrow and desktop screens', async ({
   page,
 }, testInfo) => {

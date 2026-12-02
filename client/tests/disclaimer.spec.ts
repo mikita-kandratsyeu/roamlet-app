@@ -239,6 +239,13 @@ test('Russian dark tour fits a narrow, short viewport and respects reduced motio
   const next = tour.getByRole('button', { name: 'Далее' });
   await expect(tour.locator('.onboarding-route')).toHaveCSS('animation-name', 'none');
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  const actions = tour.locator('.onboarding-step-actions');
+  const [actionsBounds, nextBounds] = await Promise.all([
+    actions.boundingBox(),
+    next.boundingBox(),
+  ]);
+  expect(nextBounds!.width).toBeLessThan(actionsBounds!.width * 0.65);
+  expect(nextBounds!.x + nextBounds!.width).toBeCloseTo(actionsBounds!.x + actionsBounds!.width);
   await next.click();
   await next.click();
   await next.click();
@@ -265,7 +272,7 @@ test('Russian dark tour fits a narrow, short viewport and respects reduced motio
     0,
   );
   expect(startBounds!.x).toBeGreaterThanOrEqual(backBounds!.x + backBounds!.width);
-  expect(startBounds!.width).toBeGreaterThan(backBounds!.width * 3);
+  expect(startBounds!.x + startBounds!.width).toBeCloseTo(actionsBounds!.x + actionsBounds!.width);
   await page.screenshot({ path: testInfo.outputPath('onboarding-buttons.png') });
   await tour.getByRole('button', { name: 'Закрыть диалог' }).click();
   await expect(tour).toHaveCount(0);
