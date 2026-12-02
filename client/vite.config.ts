@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { loadEnv } from 'vite';
 const calendarApiModule = new URL('../server/google-calendar-middleware.mjs', import.meta.url).href;
 const { localGoogleCalendarApi } = await import(/* @vite-ignore */ calendarApiModule);
+const aiApiModule = new URL('../server/ai-assistant.mjs', import.meta.url).href;
+const { localAiAssistantApi } = await import(/* @vite-ignore */ aiApiModule);
 const localApiModule = new URL('../scripts/local-routing-api.mjs', import.meta.url).href;
 const { localRoutingApi } = await import(/* @vite-ignore */ localApiModule);
 import react from '@vitejs/plugin-react';
@@ -11,6 +14,7 @@ export default defineConfig({
     tailwindcss(),
     localRoutingApi(),
     localGoogleCalendarApi(),
+    localAiAssistantApi(loadEnv),
     {
       name: 'versioned-offline-shell',
       apply: 'build',

@@ -1,0 +1,73 @@
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { PlannedRoute } from '../domain/types';
+import i18n from '../i18n';
+import { AiRouteReview } from './AiRouteReview';
+
+const route: PlannedRoute = {
+  id: 'test-route',
+  name: 'Private route',
+  description: 'Local notes',
+  activity: 'hiking',
+  source: 'gpx',
+  segments: [
+    [
+      [11, 47],
+      [12, 48],
+    ],
+  ],
+  waypoints: [],
+  stats: { distance: 2000, duration: 1800 },
+  createdAt: '2026-12-02',
+  updatedAt: '2026-12-02',
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it('cancels a pending review when route geometry changes even with identical summary fields', async () => {
+  await i18n.changeLanguage('en');
+  let resolveResponse!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => {
+    resolveResponse = resolve;
+  });
+  const fetcher = vi.fn<typeof fetch>(() => response);
+  vi.stubGlobal('fetch', fetcher);
+  const props = {
+    connection: { provider: 'openai' as const, model: 'gpt-4.1-mini', key: 'synthetic' },
+    route,
+    movingSeconds: 1800,
+    stopsMinutes: 2,
+    online: true,
+  };
+  const { rerender } = render(<AiRouteReview {...props} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Review route plan' }));
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  const request = fetcher.mock.calls[0]?.[1];
+  expect(request?.signal?.aborted).toBe(false);
+
+  rerender(
+    <AiRouteReview
+      {...props}
+      route={{
+        ...route,
+        segments: [
+          [
+            [11, 47],
+            [12, 49],
+          ],
+        ],
+      }}
+    />,
+  );
+  expect(request?.signal?.aborted).toBe(true);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await act(async () => resolveResponse(Response.json({ text: 'Stale recommendation' })));
+  await user.click(screen.getByRole('button', { name: 'Review route plan' }));
+  expect(screen.queryByText('Stale recommendation')).not.toBeInTheDocument();
+  expect(fetcher).toHaveBeenCalledOnce();
+});

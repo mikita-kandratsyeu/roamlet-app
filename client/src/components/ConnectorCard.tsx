@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from './ui/button';
 import { LoaderCircle, RefreshCw, Unplug } from 'lucide-react';
 export type ConnectorStatus =
@@ -25,7 +25,7 @@ export function ConnectorCard({
   retrying = false,
 }: {
   name: string;
-  icon: string;
+  icon: ReactNode;
   description: string;
   status: ConnectorStatus;
   connected: boolean;
@@ -50,13 +50,17 @@ export function ConnectorCard({
   return (
     <article className="connector-card" role="listitem">
       <div className="connector-card-heading">
-        <img
-          src={icon}
-          width="48"
-          height="48"
-          alt=""
-          className={`connector-brand-mark${name === 'GitHub' ? ' github-brand-mark' : ''}`}
-        />
+        {typeof icon === 'string' ? (
+          <img
+            src={icon}
+            width="48"
+            height="48"
+            alt=""
+            className={`connector-brand-mark${name === 'GitHub' ? ' github-brand-mark' : ''}`}
+          />
+        ) : (
+          icon
+        )}
         <div>
           <h3>{name}</h3>
           <span

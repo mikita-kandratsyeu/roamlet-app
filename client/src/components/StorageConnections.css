@@ -148,6 +148,36 @@
   font-size: var(--font-size-label);
   font-weight: 600;
 }
+.roamlet-dialog .storage-connections .connector-remember-option {
+  flex-direction: row;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.storage-connections .connector-remember-option input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+.roamlet-dialog .storage-connections .connector-remember-option:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+.roamlet-dialog .storage-connections .connector-remember-option:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.roamlet-dialog .storage-connections .connector-remember-option:has(input:disabled) {
+  cursor: default;
+}
 .connections-screen button {
   min-height: 44px;
   height: auto;

@@ -27,6 +27,9 @@ import { useRoutingToast } from './hooks/useRoutingToast';
 import { useManualDetour } from './hooks/useManualDetour';
 import { ManualDetourToolbar } from './components/ManualDetourToolbar';
 import { PlannerTools } from './components/PlannerTools';
+import { AiConnection } from './components/AiConnection';
+import { AiRouteReview } from './components/AiRouteReview';
+import { useAiConnection } from './hooks/useAiConnection';
 import { PlannerPanel } from './components/PlannerPanel';
 import { PlannerDetails } from './components/PlannerDetails';
 import { PlannerChoice } from './components/PlannerChoice';
@@ -322,6 +325,11 @@ export default function App() {
   const latestSnapshot = useRef(editor.snapshot);
   latestSnapshot.current = editor.snapshot;
   const [online, setOnline] = useState(navigator.onLine);
+  const {
+    connection: aiConnection,
+    changeConnection: setAiConnection,
+    restoreError: aiRestoreError,
+  } = useAiConnection(online);
   const offlineAutomatic = !online && planningMode !== 'manual';
   const detour = useManualDetour(
     waypoints,
@@ -1139,6 +1147,13 @@ export default function App() {
       }}
     >
       <Toaster />
+      {aiRestoreError && (
+        <Notification
+          title={t('AI assistant connection settings')}
+          variant="error"
+          message={t(aiRestoreError)}
+        />
+      )}
       <GlobalErrorHandlers />
       {notice && notice.kind !== 'routing' && (
         <Notification
@@ -1987,6 +2002,16 @@ export default function App() {
                   if (waypoints.length || result) setDirty(true);
                 }}
               />
+              {aiConnection && !secondaryScreenOpen && (
+                <AiRouteReview
+                  key={editor.identity.id}
+                  connection={aiConnection}
+                  route={canUseRoute ? result : null}
+                  movingSeconds={personalTime?.moving ?? result?.stats.duration ?? null}
+                  stopsMinutes={stopsMinutes}
+                  online={online}
+                />
+              )}
               {routeStale && result ? null : result ? (
                 <>
                   <PlannerDetails key={`climbs:${editor.identity.id}`} title={t('Climb analysis')}>
@@ -2256,7 +2281,15 @@ export default function App() {
           }}
         />
       </div>
-      {connectionsOpen && <StorageConnections open onClose={() => setConnectionsOpen(false)} />}
+      {connectionsOpen && (
+        <StorageConnections
+          open
+          onClose={() => setConnectionsOpen(false)}
+          assistant={
+            <AiConnection connection={aiConnection} onChange={setAiConnection} online={online} />
+          }
+        />
+      )}
       {libraryOpen && (
         <Library
           onClose={closeLibrary}

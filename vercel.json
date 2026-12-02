@@ -8,7 +8,8 @@
     "api/route.mjs": { "maxDuration": 60 },
     "api/routing-config.mjs": { "maxDuration": 30 },
     "api/github.mjs": { "maxDuration": 60 },
-    "api/google-drive.mjs": { "maxDuration": 60 }
+    "api/google-drive.mjs": { "maxDuration": 60 },
+    "api/ai-assistant.mjs": { "maxDuration": 30 }
   },
   "headers": [
     {

@@ -1,0 +1,310 @@
+import { useId, useRef, useState } from 'react';
+import { BotMessageSquare } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { useAiRequest } from '../hooks/useAiRequest';
+import {
+  AI_PROVIDERS,
+  forgetAiConnection,
+  requestAi,
+  type AiConnectionState,
+  type AiCredentials,
+  type AiProvider,
+} from '../services/connectors/aiAssistant';
+import { ConnectorCard } from './ConnectorCard';
+import { Dialog } from './Dialog';
+import { Notification } from './Notification';
+import { PlannerChoice } from './PlannerChoice';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+
+const providerOptions = [
+  { value: 'openai', label: AI_PROVIDERS.openai.label },
+  { value: 'openrouter', label: AI_PROVIDERS.openrouter.label },
+] satisfies ReadonlyArray<{ value: AiProvider; label: string }>;
+
+export function AiConnection({
+  connection,
+  onChange,
+  online,
+}: {
+  connection: AiConnectionState | null;
+  onChange: (connection: AiConnectionState | null) => void;
+  online: boolean;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [dialog, setDialog] = useState<'settings' | 'disconnect' | null>(null);
+  const cancelDisconnect = useRef<HTMLButtonElement>(null);
+  const disconnect = useAiRequest<void>();
+  const remembered = !!connection && 'expiresAt' in connection;
+  const close = () => setDialog(null);
+  const disconnected = () => {
+    onChange(null);
+    close();
+  };
+  return (
+    <section className="connections-group" aria-labelledby={id}>
+      <h2 id={id}>{t('Planning assistant')}</h2>
+      <div className="connections-list" role="list" aria-labelledby={id}>
+        <ConnectorCard
+          name={t('AI assistant')}
+          icon={
+            <span
+              className="inline-grid size-12 shrink-0 place-items-center rounded-[10px] border border-primary/20 bg-primary/10 text-primary"
+              aria-hidden="true"
+            >
+              <BotMessageSquare size={26} strokeWidth={1.75} />
+            </span>
+          }
+          description="Review a route plan with your own API key."
+          status={connection ? 'connected' : 'disconnected'}
+          connected={!!connection}
+          account={
+            connection
+              ? `${AI_PROVIDERS[connection.provider].label} · ${connection.model}`
+              : undefined
+          }
+          busy={false}
+          onManage={() => setDialog('settings')}
+          onDisconnect={() => {
+            disconnect.reset();
+            setDialog('disconnect');
+          }}
+        />
+      </div>
+      {dialog === 'settings' && (
+        <AiSettingsDialog
+          connection={connection}
+          online={online}
+          onClose={close}
+          onConnect={(credentials) => {
+            onChange(credentials);
+            close();
+          }}
+        />
+      )}
+      {dialog === 'disconnect' && connection && (
+        <Dialog
+          title={
+            remembered
+              ? t('Disconnect the AI assistant?')
+              : t('Disconnect the AI assistant for this tab?')
+          }
+          description={t('Disconnecting clears the API key. Local routes are not affected.')}
+          compact
+          initialFocusRef={cancelDisconnect}
+          dismissible={disconnect.state.status !== 'pending'}
+          onClose={close}
+        >
+          {disconnect.state.status === 'error' ? (
+            <Notification
+              title={t('AI assistant connection settings')}
+              variant="error"
+              message={t(disconnect.state.message)}
+            />
+          ) : (
+            remembered &&
+            !online && (
+              <Notification
+                title={t('AI assistant connection settings')}
+                variant="warning"
+                message={t('An internet connection is required to use the AI assistant.')}
+              />
+            )
+          )}
+          <div className="button-row dialog-actions">
+            <Button
+              ref={cancelDisconnect}
+              variant="outline"
+              onClick={close}
+              disabled={disconnect.state.status === 'pending'}
+            >
+              {t('Cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={(remembered && !online) || disconnect.state.status === 'pending'}
+              aria-busy={disconnect.state.status === 'pending'}
+              onClick={() => {
+                if (remembered) void disconnect.run(forgetAiConnection, disconnected);
+                else disconnected();
+              }}
+            >
+              {t('Disconnect')}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </section>
+  );
+}
+
+function AiSettingsDialog({
+  connection,
+  online,
+  onClose,
+  onConnect,
+}: {
+  connection: AiConnectionState | null;
+  online: boolean;
+  onClose: () => void;
+  onConnect: (connection: AiConnectionState) => void;
+}) {
+  const { t } = useTranslation();
+  const formId = useId();
+  const [editing, setEditing] = useState(!connection);
+  const [provider, setProvider] = useState<AiProvider>(connection?.provider ?? 'openai');
+  const { state, run, cancel, reset } = useAiRequest<AiConnectionState>();
+  const busy = state.status === 'pending';
+  const close = () => {
+    cancel();
+    onClose();
+  };
+  return (
+    <Dialog
+      title={t('AI assistant connection settings')}
+      description={t('Connect an OpenAI-compatible provider to review route plans.')}
+      onClose={close}
+      footer={
+        editing && (
+          <div className="button-row dialog-actions connector-modal-footer">
+            <Button type="submit" form={formId} disabled={!online || busy} aria-busy={busy}>
+              {t(busy ? 'Checking connection' : 'Verify and enable')}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <div className="storage-connections">
+        {connection && (
+          <section className="connector-connection-summary" aria-label={t('Connection overview')}>
+            <div>
+              <span className="connector-note">{AI_PROVIDERS[connection.provider].label}</span>
+              <strong>{connection.model}</strong>
+            </div>
+            {!editing && (
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                {t('Change AI settings')}
+              </Button>
+            )}
+          </section>
+        )}
+        {editing && (
+          <form
+            id={formId}
+            method="post"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!online || busy) return;
+              const form = new FormData(event.currentTarget);
+              const credentials: AiCredentials = {
+                provider,
+                model: String(form.get('model') ?? '').trim(),
+                key: String(form.get('key') ?? '').trim(),
+              };
+              const remember = form.get('remember') === 'on';
+              void run(async (signal) => {
+                if (!credentials.model || !credentials.key) throw new Error('missing-credentials');
+                return requestAi(
+                  credentials,
+                  { action: 'check', ...(remember && { remember: true }) },
+                  signal,
+                );
+              }, onConnect);
+            }}
+          >
+            <div className="connector-choice-field">
+              <span>{t('AI provider')}</span>
+              <PlannerChoice
+                label={t('AI provider')}
+                value={provider}
+                options={providerOptions}
+                disabled={busy}
+                onChange={(next) => {
+                  if (next !== provider) {
+                    reset();
+                    setProvider(next);
+                  }
+                }}
+              />
+            </div>
+            <Label key={`model-${provider}`} htmlFor={`${formId}-model`}>
+              {t('Model ID')}
+              <Input
+                id={`${formId}-model`}
+                name="model"
+                defaultValue={
+                  connection?.provider === provider
+                    ? connection.model
+                    : AI_PROVIDERS[provider].defaultModel
+                }
+                maxLength={128}
+                required
+                disabled={busy}
+                spellCheck={false}
+              />
+            </Label>
+            <Label key={`key-${provider}`} htmlFor={`${formId}-key`}>
+              {t('API key')}
+              <Input
+                id={`${formId}-key`}
+                name="key"
+                type="password"
+                autoComplete="off"
+                maxLength={512}
+                required
+                disabled={busy}
+              />
+            </Label>
+            <Label className="connector-remember-option">
+              <input
+                type="checkbox"
+                name="remember"
+                defaultChecked={!!connection && 'expiresAt' in connection}
+                disabled={busy}
+              />
+              <span>{t('Remember for 24 hours')}</span>
+            </Label>
+            <p className="connector-note">
+              {t('Verification may use your API quota and sends no route data.')}
+            </p>
+            {state.status === 'error' ? (
+              <Notification
+                title={t('AI assistant connection settings')}
+                variant="error"
+                message={t(state.message)}
+              />
+            ) : (
+              !online && (
+                <Notification
+                  title={t('AI assistant connection settings')}
+                  variant="warning"
+                  message={t('An internet connection is required to use the AI assistant.')}
+                />
+              )
+            )}
+          </form>
+        )}
+        <details>
+          <summary>{t('Privacy and limits')}</summary>
+          <p>{t('Roamlet sends your API key only to the selected provider.')}</p>
+          <p>
+            {t('The API key is kept only until this tab reloads unless you choose to remember it.')}
+          </p>
+          <p>
+            {t(
+              'Remembering stores the key in an encrypted cookie for up to 24 hours. Disconnecting clears it from this browser.',
+            )}
+          </p>
+          <p>
+            {t(
+              'OpenRouter may forward the route summary to the service that runs the selected model.',
+            )}
+          </p>
+        </details>
+      </div>
+    </Dialog>
+  );
+}

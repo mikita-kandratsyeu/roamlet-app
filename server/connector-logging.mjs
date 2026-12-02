@@ -10,6 +10,8 @@ const CODES = new Set([
   'not-found',
   'permission',
   'quota',
+  'remember-unavailable',
+  'session-expired',
   'timeout',
   'too-large',
   'unavailable',

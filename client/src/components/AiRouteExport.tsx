@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy, FileDown, LoaderCircle } from 'lucide-react';
+import { BotMessageSquare, Check, Copy, FileDown, LoaderCircle } from 'lucide-react';
 import {
   AI_EXPORT_MAX_CHARACTERS,
   buildAiExport,
@@ -160,7 +160,10 @@ export function AiRouteExport({
         </div>
         <div className="ai-export-preview">
           <div className="ai-export-preview-heading">
-            <Label htmlFor="ai-export-text">{t('Request preview')}</Label>
+            <Label className="ai-export-preview-title" htmlFor="ai-export-text">
+              <BotMessageSquare size={18} aria-hidden="true" />
+              {t('Request preview')}
+            </Label>
             <span className="ai-export-size muted">
               {t('{{count}} characters', { count: formatNumber(charCount) })}
             </span>

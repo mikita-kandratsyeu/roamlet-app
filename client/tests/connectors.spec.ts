@@ -25,6 +25,279 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto('/');
   await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
 });
+test('AI review is opt-in and sends only the previewed route summary', async ({
+  page,
+  context,
+}) => {
+  const requests: unknown[] = [];
+  let acceptedKey = false;
+  let rejectReview = true;
+  const activeToast = page.locator('[data-sonner-toast][data-removed="false"]');
+  const errorToast = activeToast.and(page.locator('[data-type="error"]'));
+  const warningToast = activeToast.and(page.locator('[data-type="warning"]'));
+  await page.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/github?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/ai-assistant', async (route) => {
+    const request = route.request();
+    const data = request.postDataJSON();
+    expect(request.headers().authorization).toBe(`Bearer synthetic-${data.provider}-key`);
+    requests.push(data);
+    if (!acceptedKey) await route.fulfill({ status: 401, json: { error: { code: 'auth' } } });
+    else if (rejectReview && data.action === 'review') {
+      rejectReview = false;
+      await route.fulfill({ status: 504, json: { error: { code: 'timeout' } } });
+    } else
+      await route.fulfill({
+        json:
+          data.action === 'check' ? { connected: true } : { text: 'Allow more time for breaks.' },
+      });
+  });
+  const review = page.getByRole('button', { name: 'Review route plan', exact: true });
+  await page.getByLabel('Import GPX file').setInputFiles({
+    name: 'private-route.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+      '<gpx version="1.1"><trk><name>Private route</name><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>',
+    ),
+  });
+  await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
+  await expect(review).toHaveCount(0);
+  expect(requests).toHaveLength(0);
+
+  await openConnections(page);
+  const card = page
+    .getByRole('list', { name: 'Planning assistant', exact: true })
+    .getByRole('listitem');
+  await card.getByRole('button', { name: 'Set up connection' }).click();
+  const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  await expect(setup.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+  await expect(setup.getByLabel('Model ID')).toHaveValue('gpt-6-luna');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(errorToast).toHaveText(/Enter a model ID and API key/);
+  expect(requests).toHaveLength(0);
+  await errorToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(errorToast).toHaveCount(1);
+  await expect(errorToast).toContainText('The provider rejected the API key.');
+  await expect(setup.getByRole('alert')).toHaveCount(0);
+  await errorToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect(setup).toBeVisible();
+  await setup.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(card.getByRole('status')).toHaveText('Not connected');
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await expect(review).toHaveCount(0);
+  await openConnections(page);
+  await card.getByRole('button', { name: 'Set up connection' }).click();
+  await setup.getByLabel('API key').fill('discard-this-draft-key');
+  await setup.getByRole('button', { name: 'AI provider' }).click();
+  await page.getByRole('menuitemradio', { name: 'OpenRouter' }).click();
+  await expect(setup.getByLabel('API key')).toBeEmpty();
+  await expect(setup.getByLabel('Model ID')).toHaveValue('openai/gpt-6-luna');
+  await setup.getByText('Privacy and limits', { exact: true }).click();
+  await expect(setup.getByText(/OpenRouter may forward the route summary/)).toBeVisible();
+  await setup.getByLabel('API key').fill('synthetic-openrouter-key');
+  acceptedKey = true;
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(card.getByRole('status')).toHaveText('Connected');
+  expect(requests).toEqual([
+    { provider: 'openai', model: 'gpt-6-luna', action: 'check' },
+    { provider: 'openrouter', model: 'openai/gpt-6-luna', action: 'check' },
+  ]);
+  await card.getByRole('button', { name: 'Manage connection' }).click();
+  const overview = setup.getByRole('region', { name: 'Connection overview' });
+  await expect(overview).toContainText('OpenRouter');
+  await expect(overview).toContainText('openai/gpt-6-luna');
+  await setup.getByRole('button', { name: 'Change AI settings' }).click();
+  await expect(setup.getByLabel('API key')).toBeEmpty();
+  await setup.getByRole('button', { name: 'Close dialog' }).click();
+
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  const actionRow = await review.boundingBox();
+  const plannerContent = await page.locator('.planner-scroll').boundingBox();
+  expect(actionRow!.width).toBeGreaterThan(plannerContent!.width * 0.85);
+  await review.click();
+  const preview = page.getByRole('dialog', { name: 'Review route plan' });
+  const metrics = preview.getByRole('region', { name: 'Request preview' });
+  await expect(metrics.getByText('Estimated moving time')).toBeVisible();
+  await expect(metrics.getByText(/\bkm$/)).toBeVisible();
+  await expect(metrics.getByText(/\bmin\b/).first()).toBeVisible();
+  await expect(preview.getByText('Elevation gain')).toHaveCount(0);
+  await expect(preview.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await expect(preview.getByRole('button', { name: 'Send to OpenRouter' })).toBeInViewport();
+  expect(
+    await preview
+      .locator('.dialog-body')
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
+  await context.setOffline(true);
+  await expect(preview.getByRole('button', { name: 'Send to OpenRouter' })).toBeDisabled();
+  await expect(warningToast).toContainText('An internet connection is required');
+  expect(requests).toHaveLength(2);
+  await context.setOffline(false);
+  await expect(warningToast).toHaveCount(0);
+  await preview.getByRole('button', { name: 'Send to OpenRouter' }).click();
+  await expect(errorToast).toHaveCount(1);
+  await expect(errorToast).toContainText('The AI provider timed out.');
+  await expect(preview.getByRole('alert')).toHaveCount(0);
+  await errorToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect(preview).toBeVisible();
+  expect(requests).toHaveLength(3);
+  await preview.getByRole('button', { name: 'Send to OpenRouter' }).click();
+  await expect(preview.getByRole('status', { name: 'AI recommendations' })).toContainText(
+    'Allow more time for breaks.',
+  );
+  await expect(metrics).toHaveCount(0);
+  expect(requests[3]).toEqual(requests[2]);
+  expect(requests[2]).toEqual({
+    provider: 'openrouter',
+    model: 'openai/gpt-6-luna',
+    action: 'review',
+    language: 'en',
+    summary: {
+      activity: expect.stringMatching(/^(cycling|hiking)$/),
+      distanceMetres: expect.any(Number),
+      movingSeconds: expect.any(Number),
+      pauseSeconds: 0,
+    },
+  });
+  await preview.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(review).toBeFocused();
+
+  await openConnections(page);
+  await card.getByRole('button', { name: 'Disconnect AI assistant' }).click();
+  await page
+    .getByRole('dialog', { name: 'Disconnect the AI assistant for this tab?' })
+    .getByRole('button', { name: 'Disconnect', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await expect(review).toHaveCount(0);
+  expect(requests).toHaveLength(4);
+
+  await openConnections(page);
+  await card.getByRole('button', { name: 'Set up connection' }).click();
+  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(card.getByRole('status')).toHaveText('Connected');
+  await page.reload();
+  await page.getByRole('button', { name: 'Restore draft', exact: true }).click();
+  await openConnections(page);
+  await expect(card.getByRole('status')).toHaveText('Not connected');
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await expect(review).toHaveCount(0);
+  expect(requests).toHaveLength(5);
+});
+test('remembered AI connection restores without the key in browser JavaScript and can be disconnected', async ({
+  page,
+  context,
+}) => {
+  await page.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/github?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  const calls: string[] = [];
+  const expiresAt = Date.now() + 86_400_000;
+  const sessionId = 'a'.repeat(32);
+  await page.route('**/api/ai-assistant', async (route) => {
+    const request = route.request();
+    const data = request.postDataJSON();
+    const authorization = request.headers().authorization;
+    calls.push(data.action);
+    if (data.action === 'check') {
+      expect(data.remember).toBe(true);
+      expect(authorization).toBe('Bearer synthetic-remember-key');
+      const url = new URL(request.url()).origin;
+      await context.addCookies([
+        { name: 'roamlet-ai-session', value: 'encrypted-opaque-placeholder', url, httpOnly: true },
+        { name: 'roamlet-ai-remembered', value: '1', url },
+      ]);
+      await route.fulfill({ json: { connected: true, expiresAt, sessionId } });
+      return;
+    }
+    expect(authorization).toBeUndefined();
+    expect((await request.allHeaders()).cookie).toContain(
+      'roamlet-ai-session=encrypted-opaque-placeholder',
+    );
+    if (data.action === 'session')
+      await route.fulfill({
+        json: { connected: true, provider: 'openai', model: 'gpt-6-luna', expiresAt, sessionId },
+      });
+    else if (data.action === 'review') {
+      expect(data.sessionId).toBe(sessionId);
+      await route.fulfill({ json: { text: 'Session restored.' } });
+    } else {
+      expect(data.action).toBe('disconnect');
+      await context.clearCookies({ name: /^roamlet-ai-/ });
+      await route.fulfill({ json: { connected: false } });
+    }
+  });
+  await openConnections(page);
+  const card = page
+    .getByRole('list', { name: 'Planning assistant', exact: true })
+    .getByRole('listitem');
+  await card.getByRole('button', { name: 'Set up connection' }).click();
+  const settings = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  const remember = settings.getByRole('checkbox', { name: 'Remember for 24 hours' });
+  const rememberLabel = settings.getByText('Remember for 24 hours', { exact: true });
+  await expect(remember).not.toBeChecked();
+  const rememberRow = settings.locator('label').filter({ has: remember });
+  const uncheckedBorder = await rememberRow.evaluate(
+    (element) => getComputedStyle(element).borderColor,
+  );
+  const checkboxBox = (await remember.boundingBox())!;
+  const labelBox = (await rememberLabel.boundingBox())!;
+  expect(labelBox.x).toBeGreaterThan(checkboxBox.x + checkboxBox.width);
+  expect(
+    Math.abs(labelBox.y + labelBox.height / 2 - (checkboxBox.y + checkboxBox.height / 2)),
+  ).toBeLessThan(2);
+  await rememberLabel.click();
+  await expect(remember).toBeChecked();
+  await expect(rememberRow).not.toHaveCSS('border-color', uncheckedBorder);
+  await settings.getByLabel('API key').fill('synthetic-remember-key');
+  await settings.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(card.getByRole('status')).toHaveText('Connected');
+  expect(calls).toEqual(['check']);
+  await page.reload();
+  const review = page.getByRole('button', { name: 'Review route plan', exact: true });
+  await expect(review).toBeVisible();
+  expect(calls.slice(1)).toContain('session');
+  expect(calls.filter((action) => action !== 'session')).toEqual(['check']);
+  const readableStorage = await page.evaluate(
+    () => `${document.cookie} ${JSON.stringify(localStorage)} ${JSON.stringify(sessionStorage)}`,
+  );
+  expect(readableStorage).not.toMatch(/synthetic-remember-key|encrypted-opaque-placeholder/);
+  await page.getByLabel('Import GPX file').setInputFiles({
+    name: 'route.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+      '<gpx version="1.1"><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>',
+    ),
+  });
+  await review.click();
+  const preview = page.getByRole('dialog', { name: 'Review route plan' });
+  await preview.getByRole('button', { name: 'Send to OpenAI' }).click();
+  await expect(preview.getByText('Session restored.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await openConnections(page);
+  await card.getByRole('button', { name: 'Disconnect AI assistant' }).click();
+  await page
+    .getByRole('dialog', { name: 'Disconnect the AI assistant?' })
+    .getByRole('button', { name: 'Disconnect', exact: true })
+    .click();
+  await expect(card.getByRole('status')).toHaveText('Not connected');
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await expect(review).toHaveCount(0);
+  expect(calls.filter((action) => action !== 'session')).toEqual(['check', 'review', 'disconnect']);
+  expect((await context.cookies()).filter(({ name }) => name.startsWith('roamlet-ai-'))).toEqual(
+    [],
+  );
+});
 test('GitHub App modal backs up encrypted routes through same-origin functions and restores explicitly', async ({
   page,
 }, testInfo) => {

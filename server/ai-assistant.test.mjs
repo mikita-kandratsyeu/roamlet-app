@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { test } from 'node:test';
+import { createAiAssistantHandler } from './ai-assistant.mjs';
+
+const base = { provider: 'openai', model: 'gpt-6-luna' };
+const check = { ...base, action: 'check' };
+const review = {
+  ...base,
+  action: 'review',
+  language: 'ru',
+  summary: { activity: 'hiking', distanceMetres: 2000, movingSeconds: 1800, pauseSeconds: 120 },
+};
+const key = 'synthetic-test-key';
+
+async function request(handler, body, overrides = {}) {
+  const req = {
+    method: 'POST',
+    headers: {
+      host: 'roamlet.test',
+      origin: 'https://roamlet.test',
+      'x-forwarded-proto': 'https',
+      'x-roamlet-request': '1',
+      'content-type': 'application/json',
+      authorization: `Bearer ${key}`,
+      ...overrides,
+    },
+    body,
+  };
+  const res = new EventEmitter();
+  const headers = {};
+  let json;
+  res.setHeader = (name, value) => {
+    headers[name] = value;
+  };
+  res.end = (value) => {
+    json = JSON.parse(value);
+  };
+  await handler(req, res);
+  return { status: res.statusCode, headers, body: json };
+}
+
+test('AI check sends no route and reviews forward only the approved summary', async () => {
+  const upstream = [];
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    fetcher: async (url, options) => {
+      assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers.Authorization, `Bearer ${key}`);
+      upstream.push(JSON.parse(options.body));
+      return Response.json({ choices: [{ message: { content: 'Synthetic recommendation' } }] });
+    },
+  });
+  const verified = await request(handler, check);
+  assert.deepEqual(verified.body, { connected: true });
+  assert.equal(verified.headers['Cache-Control'], 'no-store');
+  assert.deepEqual(upstream[0].messages, [{ role: 'user', content: 'Reply with OK.' }]);
+  assert.equal(upstream[0].reasoning_effort, 'none');
+  const assessed = await request(handler, review);
+  assert.deepEqual(assessed.body, { text: 'Synthetic recommendation' });
+  assert.equal(upstream[1].store, false);
+  assert.equal(upstream[1].reasoning_effort, 'none');
+  assert.match(upstream[1].messages[0].content, /Russian/);
+  assert.deepEqual(JSON.parse(upstream[1].messages[1].content.split('\n')[1]), review.summary);
+  const custom = await request(handler, { ...check, model: 'gpt-4.1-mini' });
+  assert.deepEqual(custom.body, { connected: true });
+  assert.equal(upstream[2].model, 'gpt-4.1-mini');
+  assert.equal(upstream[2].reasoning_effort, undefined);
+});
+
+test('OpenRouter accepts namespaced model IDs and only uses its fixed endpoint', async () => {
+  let response = Response.json({ choices: [{ message: { content: 'OK' } }] });
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (url, options) => {
+      assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers.Authorization, 'Bearer synthetic-openrouter-key');
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.model, 'openai/gpt-6-luna');
+      assert.equal(payload.max_tokens, 128);
+      assert.deepEqual(payload.reasoning, { effort: 'none' });
+      assert.equal(payload.store, undefined);
+      assert.deepEqual(payload.messages, [{ role: 'user', content: 'Reply with OK.' }]);
+      return response;
+    },
+  });
+  const input = { action: 'check', provider: 'openrouter', model: 'openai/gpt-6-luna' };
+  const headers = { authorization: 'Bearer synthetic-openrouter-key' };
+  assert.deepEqual((await request(handler, input, headers)).body, { connected: true });
+  response = new Response('Provider details must not be forwarded', { status: 402 });
+  const result = await request(handler, input, headers);
+  assert.equal(result.status, 429);
+  assert.equal(result.body.error.code, 'quota');
+});
+
+test('AI proxy rejects cross-origin requests and extra route or endpoint data before contacting a provider', async () => {
+  let upstream = 0;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: () => {
+      upstream++;
+    },
+  });
+  assert.equal((await request(handler, check, { origin: 'https://other.test' })).status, 403);
+  assert.equal((await request(handler, check, { origin: undefined })).status, 403);
+  assert.equal((await request(handler, { ...check, provider: 'https://other.test' })).status, 400);
+  assert.equal((await request(handler, { ...check, provider: 'openrouter' })).status, 400);
+  assert.equal((await request(handler, { ...check, url: 'https://other.test' })).status, 400);
+  assert.equal((await request(handler, { ...check, summary: review.summary })).status, 400);
+  assert.equal(
+    (await request(handler, { ...review, summary: { ...review.summary, geometry: [] } })).status,
+    400,
+  );
+  assert.equal((await request(handler, 'x'.repeat(16_385))).status, 413);
+  assert.equal(upstream, 0);
+});
+
+test('AI proxy reports known failure categories without exposing credentials or provider bodies', async () => {
+  const logs = [];
+  let response;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: (entry) => logs.push(entry),
+    fetcher: async () => response,
+  });
+
+  for (const [upstreamStatus, status, code] of [
+    [401, 401, 'auth'],
+    [404, 422, 'not-found'],
+    [429, 429, 'quota'],
+  ]) {
+    response = new Response(key, { status: upstreamStatus });
+    const result = await request(handler, review);
+    assert.equal(result.status, status);
+    assert.equal(result.body.error.code, code);
+    assert.ok(!JSON.stringify(result).includes(key));
+  }
+  response = new Response('a'.repeat(32_769));
+  assert.equal((await request(handler, review)).status, 502);
+  assert.ok(!JSON.stringify(logs).includes(key));
+  assert.deepEqual(
+    logs.map((entry) => entry.code),
+    ['auth', 'not-found', 'quota', 'unavailable'],
+  );
+});
+
+test('a disabled deployment does not forward user keys to the provider', async () => {
+  const handler = createAiAssistantHandler({
+    enabled: () => false,
+    logger: () => {},
+    fetcher: () => assert.fail('Unexpected provider call'),
+  });
+  const result = await request(handler, check);
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error.code, 'configuration');
+});
+
+test('remembered sessions keep the key encrypted, restore metadata without OpenAI, and expire', async () => {
+  let now = 1_800_000_000_000;
+  const upstream = [];
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    sessionKey: () => Buffer.alloc(32, 27),
+    now: () => now,
+    logger: () => {},
+    fetcher: async (_url, options) => {
+      upstream.push(options.headers.Authorization);
+      return Response.json({ choices: [{ message: { content: 'OK' } }] });
+    },
+  });
+  const checked = await request(handler, { ...check, remember: true });
+  const expiresAt = now + 86_400_000;
+  const { sessionId } = checked.body;
+  assert.match(sessionId, /^[a-f0-9]{32}$/);
+  assert.deepEqual(checked.body, { connected: true, expiresAt, sessionId });
+  const [session, hint] = checked.headers['Set-Cookie'];
+  assert.match(
+    session,
+    /^__Host-roamlet-ai-session=[\w-]+; Path=\/; Max-Age=86400; SameSite=Strict; Secure; HttpOnly$/,
+  );
+  assert.match(hint, /^roamlet-ai-remembered=1;/);
+  assert.ok(!JSON.stringify(checked).includes(key));
+  const cookie = session.split(';')[0];
+  const headers = { cookie, authorization: undefined };
+  const restored = await request(handler, { action: 'session' }, headers);
+  assert.deepEqual(restored.body, { connected: true, ...base, expiresAt, sessionId });
+  assert.equal(restored.headers['Set-Cookie'], undefined);
+  assert.equal(upstream.length, 1);
+  const savedReview = { ...review, sessionId };
+  const tampered = cookie.replace(/=./, (head) => (head === '=a' ? '=b' : '=a'));
+  assert.equal(
+    (await request(handler, savedReview, { ...headers, cookie: tampered })).body.error.code,
+    'session-expired',
+  );
+  assert.equal(
+    (
+      await request(handler, savedReview, {
+        ...headers,
+        origin: 'https://elsewhere.test',
+        host: 'elsewhere.test',
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (await request(handler, { ...savedReview, model: 'gpt-4.1-mini' }, headers)).status,
+    401,
+  );
+  assert.equal(
+    (await request(handler, { ...savedReview, sessionId: 'f'.repeat(32) }, headers)).status,
+    401,
+  );
+  assert.deepEqual((await request(handler, savedReview, headers)).body, { text: 'OK' });
+  assert.deepEqual(upstream, [`Bearer ${key}`, `Bearer ${key}`]);
+  const disconnected = await request(handler, { action: 'disconnect' }, headers);
+  assert.deepEqual(disconnected.body, { connected: false });
+  assert.ok(disconnected.headers['Set-Cookie'].every((value) => value.includes('Max-Age=0')));
+  now = expiresAt;
+  assert.deepEqual((await request(handler, { action: 'session' }, headers)).body, {
+    connected: false,
+  });
+  assert.equal((await request(handler, savedReview, headers)).status, 401);
+  assert.equal(upstream.length, 2);
+});
+
+test('remembering with missing encryption configuration fails before contacting a provider', async () => {
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    sessionKey: () => null,
+    logger: () => {},
+    fetcher: () => assert.fail('Unexpected provider call'),
+  });
+  const result = await request(handler, { ...check, remember: true });
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error.code, 'remember-unavailable');
+});
+
+test('AI deadline includes a stalled response body', async () => {
+  let cancelled = false;
+  const keepAlive = setInterval(() => {}, 1000);
+  try {
+    const handler = createAiAssistantHandler({
+      enabled: () => true,
+      timeout: 10,
+      logger: () => {},
+      fetcher: async () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        ),
+    });
+    const result = await request(handler, review);
+    assert.equal(result.status, 504);
+    assert.equal(result.body.error.code, 'timeout');
+    assert.equal(cancelled, true);
+  } finally {
+    clearInterval(keepAlive);
+  }
+});

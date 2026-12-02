@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Plug } from 'lucide-react';
 import './Library.css';
@@ -21,7 +21,15 @@ import { GitHubConnectionDialog, connectorErrors } from './GitHubConnectionDialo
 import { ConnectorCard, type ConnectorStatus } from './ConnectorCard';
 import './StorageConnections.css';
 
-export function StorageConnections({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function StorageConnections({
+  open,
+  onClose,
+  assistant,
+}: {
+  open: boolean;
+  onClose: () => void;
+  assistant?: ReactNode;
+}) {
   const { t } = useTranslation();
   const storage = useStorageConnector();
   const googleStorage = useStorageConnector();
@@ -257,6 +265,7 @@ export function StorageConnections({ open, onClose }: { open: boolean; onClose: 
               <GoogleCalendarConnection google={calendar} />
             </div>
           </section>
+          {assistant}
         </div>
       </div>
       {errorMessage && (

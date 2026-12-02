@@ -1,0 +1,175 @@
+import type { Activity } from '../../domain/types';
+
+export const AI_PROVIDERS = {
+  openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
+  openrouter: { label: 'OpenRouter', defaultModel: 'openai/gpt-6-luna' },
+} as const;
+
+export type AiProvider = keyof typeof AI_PROVIDERS;
+export type AiCredentials = { provider: AiProvider; model: string; key: string };
+export type RememberedAiConnection = {
+  provider: AiProvider;
+  model: string;
+  expiresAt: number;
+  sessionId: string;
+};
+export type AiConnectionState = AiCredentials | RememberedAiConnection;
+export type AiRouteSummary = {
+  activity: Activity;
+  distanceMetres: number;
+  movingSeconds: number;
+  pauseSeconds: number;
+  ascentMetres?: number;
+};
+export type AiOperation =
+  | { action: 'check'; remember?: true }
+  | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary };
+
+export function aiErrorMessage(error: unknown) {
+  const code = error instanceof Error ? error.message : '';
+  switch (code) {
+    case 'auth':
+      return 'The provider rejected the API key.';
+    case 'not-found':
+      return 'The model is unavailable for this request.';
+    case 'quota':
+      return 'The provider quota or rate limit was reached.';
+    case 'timeout':
+      return 'The AI provider timed out.';
+    case 'configuration':
+      return 'AI assistant is not enabled on this deployment.';
+    case 'remember-unavailable':
+      return 'This deployment cannot remember AI sessions. Uncheck the option and try again.';
+    case 'session-expired':
+      return 'The remembered AI session has ended. Reconnect the assistant.';
+    case 'missing-credentials':
+      return 'Enter a model ID and API key.';
+    case 'invalid-data':
+      return 'Check the API key, model or route summary.';
+    default:
+      return 'The AI request failed. Try again.';
+  }
+}
+
+async function postAi(
+  body: object,
+  signal: AbortSignal,
+  options: { key?: string; cookies?: boolean } = {},
+) {
+  const response = await fetch('/api/ai-assistant', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Roamlet-Request': '1',
+      ...(options.key !== undefined && { Authorization: `Bearer ${options.key}` }),
+    },
+    cache: 'no-store',
+    credentials: options.cookies ? 'same-origin' : 'omit',
+    redirect: 'error',
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (response.status === 429) throw new Error('quota');
+  const data: unknown = await response.json();
+  if (typeof data !== 'object' || data === null) throw new Error('unavailable');
+  if (!response.ok) {
+    const error = 'error' in data ? data.error : null;
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+    throw new Error(typeof code === 'string' ? code : 'unavailable');
+  }
+  return data;
+}
+
+export async function requestAi(
+  credentials: AiCredentials,
+  operation: Extract<AiOperation, { action: 'check' }>,
+  signal: AbortSignal,
+): Promise<AiConnectionState>;
+export async function requestAi(
+  credentials: AiConnectionState,
+  operation: Extract<AiOperation, { action: 'review' }>,
+  signal: AbortSignal,
+): Promise<string>;
+export async function requestAi(
+  connection: AiConnectionState,
+  operation: AiOperation,
+  signal: AbortSignal,
+): Promise<AiConnectionState | string> {
+  const { provider, model } = connection;
+  const key = 'key' in connection ? connection.key : undefined;
+  const data = await postAi(
+    {
+      provider,
+      model,
+      ...operation,
+      ...('sessionId' in connection && { sessionId: connection.sessionId }),
+    },
+    signal,
+    {
+      key,
+      cookies: key === undefined || operation.action === 'check',
+    },
+  );
+  if (operation.action === 'check' && 'connected' in data && data.connected === true) {
+    if (!operation.remember) return connection;
+    if (!hasRememberedAiHint()) throw new Error('remember-unavailable');
+    const lease = readLease(data);
+    if (lease) return { provider, model, ...lease };
+  }
+  if (
+    operation.action === 'review' &&
+    'text' in data &&
+    typeof data.text === 'string' &&
+    data.text.trim() &&
+    data.text.length <= 3000
+  )
+    return data.text;
+  throw new Error('unavailable');
+}
+
+function readLease(data: object) {
+  const now = Date.now();
+  if (
+    !('expiresAt' in data) ||
+    typeof data.expiresAt !== 'number' ||
+    !Number.isSafeInteger(data.expiresAt) ||
+    data.expiresAt <= now ||
+    data.expiresAt - now > 86_400_000 + 60_000 ||
+    !('sessionId' in data) ||
+    typeof data.sessionId !== 'string' ||
+    !/^[a-f0-9]{32}$/.test(data.sessionId)
+  )
+    return null;
+  return { expiresAt: data.expiresAt, sessionId: data.sessionId };
+}
+
+export function hasRememberedAiHint() {
+  return document.cookie.split(';').some((cookie) => cookie.trim() === 'roamlet-ai-remembered=1');
+}
+
+export async function restoreAiConnection(
+  signal: AbortSignal,
+): Promise<RememberedAiConnection | null> {
+  const data = await postAi({ action: 'session' }, signal, { cookies: true });
+  if ('connected' in data && data.connected === false) return null;
+  const lease = readLease(data);
+  if (
+    lease &&
+    'connected' in data &&
+    data.connected === true &&
+    'provider' in data &&
+    (data.provider === 'openai' || data.provider === 'openrouter') &&
+    'model' in data &&
+    typeof data.model === 'string' &&
+    data.model.length > 0 &&
+    data.model.length <= 128
+  ) {
+    return { provider: data.provider, model: data.model, ...lease };
+  }
+  throw new Error('unavailable');
+}
+
+export async function forgetAiConnection(signal: AbortSignal) {
+  const data = await postAi({ action: 'disconnect' }, signal, { cookies: true });
+  if (!('connected' in data) || data.connected !== false) throw new Error('unavailable');
+}
