@@ -147,6 +147,13 @@ test('route chat leaves the map available and retains messages when collapsed', 
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(setup).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to map' }).click();
+  const sheetHeaderMetrics = (element: Element) => ({
+    height: element.getBoundingClientRect().height,
+    handleWidth: getComputedStyle(element, '::before').width,
+  });
+  const plannerHeader = testInfo.project.use.isMobile
+    ? await page.locator('#route-planner .mobile-sheet-header').evaluate(sheetHeaderMetrics)
+    : null;
   await trigger.click();
   const chat = page.getByRole('complementary', { name: 'Route chat' });
   const map = page.getByRole('region', { name: 'Interactive route map' });
@@ -158,9 +165,14 @@ test('route chat leaves the map available and retains messages when collapsed', 
   if (!mapBox || !chatBox) throw new Error('Map and chat should both have layout boxes');
   if (testInfo.project.use.isMobile) {
     expect(mapBox.y + mapBox.height).toBeLessThanOrEqual(chatBox.y + 1);
+    const header = chat.locator('.route-chat-header');
+    expect(await header.evaluate(sheetHeaderMetrics)).toEqual(plannerHeader);
+    await expect(header.getByRole('button', { name: 'Collapse route chat' })).toContainText(
+      'Route chat',
+    );
     await chat.getByRole('button', { name: 'Expand route chat' }).click();
     await expect(map).toBeInViewport();
-    await chat.getByRole('button', { name: 'Expand route chat' }).click();
+    await chat.getByRole('button', { name: 'Restore route chat view' }).click();
   } else {
     expect(mapBox.x + mapBox.width).toBeLessThanOrEqual(chatBox.x + 1);
   }

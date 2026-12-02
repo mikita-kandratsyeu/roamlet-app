@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowDownToLine,
   ArrowUp,
-  ArrowUpFromLine,
   Bot,
   ChevronDown,
   MapPin,
+  Maximize2,
+  Minimize2,
   Route,
   Square,
   Trash2,
@@ -121,6 +121,10 @@ export function AiRouteChat({
     chat.refresh();
     onClearMap();
   }
+  function close() {
+    setExpanded(false);
+    onClose();
+  }
   return (
     <aside
       id="ai-route-chat"
@@ -129,19 +133,51 @@ export function AiRouteChat({
       hidden={!open}
       data-expanded={expanded}
     >
-      <header className="route-chat-header">
+      <header className="route-chat-header mobile-sheet-header">
         <span className="route-chat-avatar" aria-hidden="true">
           <Bot size={19} />
         </span>
         <div className="route-chat-title">
-          <h2 ref={heading} id="route-chat-heading" tabIndex={-1}>
-            {t('Route chat')}
+          <h2 ref={heading} id="route-chat-heading" tabIndex={-1} aria-label={t('Route chat')}>
+            <span className="route-chat-desktop-title">{t('Route chat')}</span>
+            <Button
+              className="mobile-sheet-toggle route-chat-mobile-toggle"
+              type="button"
+              variant="ghost"
+              aria-label={t('Collapse route chat')}
+              onClick={close}
+            >
+              <span className="sheet-identity">
+                <strong>{t('Route chat')}</strong>
+                <small>{provider}</small>
+              </span>
+              <span className="mobile-sheet-collapse-icon" aria-hidden="true">
+                <ChevronDown size={18} />
+              </span>
+            </Button>
           </h2>
           <span>
             {provider} · {t('AI assistant')}
           </span>
         </div>
         <Button
+          className="route-chat-expand mobile-sheet-resize icon-button"
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-pressed={expanded}
+          aria-label={t(expanded ? 'Restore route chat view' : 'Expand route chat')}
+          title={t(expanded ? 'Restore route chat view' : 'Expand route chat')}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? (
+            <Minimize2 size={18} aria-hidden="true" />
+          ) : (
+            <Maximize2 size={18} aria-hidden="true" />
+          )}
+        </Button>
+        <Button
+          className="mobile-sheet-resize"
           type="button"
           variant="ghost"
           size="icon"
@@ -153,29 +189,12 @@ export function AiRouteChat({
           <Trash2 aria-hidden="true" />
         </Button>
         <Button
-          className="route-chat-expand"
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-pressed={expanded}
-          aria-label={t('Expand route chat')}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? (
-            <ArrowDownToLine aria-hidden="true" />
-          ) : (
-            <ArrowUpFromLine aria-hidden="true" />
-          )}
-        </Button>
-        <Button
+          className="route-chat-desktop-close"
           type="button"
           variant="ghost"
           size="icon"
           aria-label={t('Collapse route chat')}
-          onClick={() => {
-            setExpanded(false);
-            onClose();
-          }}
+          onClick={close}
         >
           <X aria-hidden="true" />
         </Button>
