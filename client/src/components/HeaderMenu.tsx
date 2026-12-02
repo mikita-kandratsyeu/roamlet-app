@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Menu,
@@ -12,6 +12,7 @@ import {
   Sun,
   Plug,
   Download,
+  MessageCircle,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import {
@@ -39,6 +40,7 @@ interface Props {
   onConnections: () => void;
   onPwa: () => void;
   pwaInstalled: boolean;
+  routeChat?: { open: boolean; onToggle: () => void; trigger: RefObject<HTMLButtonElement | null> };
 }
 
 export function HeaderMenu({
@@ -48,6 +50,7 @@ export function HeaderMenu({
   onConnections,
   onPwa,
   pwaInstalled,
+  routeChat,
 }: Props) {
   const { t, i18n } = useTranslation();
   const { theme, look, setTheme, setLook } = useTheme();
@@ -153,6 +156,24 @@ export function HeaderMenu({
           {t('Route')}
         </span>
       </Button>
+      {routeChat && (
+        <Button
+          ref={routeChat.trigger}
+          variant="ghost"
+          className="header-menu-trigger header-chat-trigger"
+          aria-label={t('Route chat')}
+          title={t('Route chat')}
+          aria-expanded={routeChat.open}
+          aria-controls="ai-route-chat"
+          onClick={() => {
+            setOpen(false);
+            routeChat.onToggle();
+          }}
+        >
+          <MessageCircle size={19} aria-hidden="true" />
+          <span>{t('Route chat')}</span>
+        </Button>
+      )}
       <DropdownMenu
         open={open}
         onOpenChange={(value) => {
@@ -229,17 +250,11 @@ export function HeaderMenu({
               <span>{t('New route')}</span>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            className="header-menu-item"
-            onSelect={() => activate(onLibrary)}
-          >
+          <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onLibrary)}>
             <Library size={18} aria-hidden="true" />
             <span>{t('My routes')}</span>
           </DropdownMenuItem>
-          <DropdownMenuItem
-            className="header-menu-item"
-            onSelect={() => activate(onConnections)}
-          >
+          <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onConnections)}>
             <Plug size={18} aria-hidden="true" />
             <span>{t('Connections')}</span>
           </DropdownMenuItem>
@@ -291,11 +306,13 @@ export function HeaderMenu({
                 if (isTheme(value)) activate(() => setTheme(value));
               }}
             >
-              {([
-                ['light', 'Light', Sun],
-                ['dark', 'Dark', Moon],
-                ['system', 'System', Monitor],
-              ] as const).map(([value, label, Icon]) => (
+              {(
+                [
+                  ['light', 'Light', Sun],
+                  ['dark', 'Dark', Moon],
+                  ['system', 'System', Monitor],
+                ] as const
+              ).map(([value, label, Icon]) => (
                 <DropdownMenuRadioItem
                   key={value}
                   className="header-menu-item header-menu-theme-option"
@@ -336,18 +353,13 @@ export function HeaderMenu({
           >
             <ViceMark active={look === 'vice'} />
             <span>{t('Vice look')}</span>
-            {look === 'vice' && (
-              <Check className="preference-check" size={18} aria-hidden="true" />
-            )}
+            {look === 'vice' && <Check className="preference-check" size={18} aria-hidden="true" />}
           </DropdownMenuCheckboxItem>
           <p className="header-menu-note">
             {t('Keeps your light or dark theme and swaps the color palette.')}
           </p>
           <DropdownMenuSeparator className="header-menu-separator" />
-          <DropdownMenuItem
-            className="header-menu-item"
-            onSelect={() => activate(onHelp)}
-          >
+          <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onHelp)}>
             <CircleHelp size={18} aria-hidden="true" />
             <span>{t('Help and data sources')}</span>
           </DropdownMenuItem>

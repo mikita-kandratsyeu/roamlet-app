@@ -334,6 +334,27 @@ textarea::placeholder {
 .header-menu-trigger[aria-expanded='true'] {
   background: var(--muted);
 }
+.header-chat-trigger {
+  width: auto;
+  min-width: 44px;
+  border: 1px solid var(--border);
+  padding-inline: 12px;
+  font-weight: 600;
+}
+.header-chat-trigger[aria-expanded='true'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+@media (max-width: 700px) {
+  .header-chat-trigger {
+    width: 44px;
+    padding-inline: 0;
+  }
+  .header-chat-trigger span {
+    display: none;
+  }
+}
 .header-action-label-short {
   display: none;
 }

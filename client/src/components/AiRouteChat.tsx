@@ -1,19 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDownToLine, ArrowUpFromLine, MapPin, X } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpFromLine,
+  Bot,
+  ChevronDown,
+  MapPin,
+  Route,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
 import { buildAiRouteContext, type AiReviewTiming } from '../domain/aiReview';
 import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
 import { useAiRouteChat } from '../hooks/useAiRouteChat';
+import { translateMessage } from '../i18n';
 import {
   AI_PROVIDERS,
   type AiChatTarget,
   type AiConnectionState,
 } from '../services/connectors/aiAssistant';
 import { AiRouteSummaryPreview } from './AiRouteReview';
+import { Dialog } from './Dialog';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
 import './AiRouteChat.css';
+
+const CHAT_ERROR_TOAST = 'route-chat-error';
 
 export function AiRouteChat({
   connection,
@@ -24,6 +40,7 @@ export function AiRouteChat({
   online,
   open,
   onClose,
+  onClearMap,
   onShowOnMap,
 }: {
   connection: AiConnectionState;
@@ -34,11 +51,14 @@ export function AiRouteChat({
   online: boolean;
   open: boolean;
   onClose: () => void;
+  onClearMap: () => void;
   onShowOnMap: (segments: Coordinate[][]) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const cancelClear = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const context = useMemo(
@@ -59,6 +79,14 @@ export function AiRouteChat({
     if (open) heading.current?.focus({ preventScroll: true });
   }, [open]);
   const { turns, pending } = chat;
+  const error = !chat.stale && chat.state.status === 'error' ? chat.state : null;
+  useEffect(() => {
+    if (error)
+      toast.error(translateMessage(error.message), { id: CHAT_ERROR_TOAST, position: 'top-right' });
+    return () => {
+      toast.dismiss(CHAT_ERROR_TOAST);
+    };
+  }, [error]);
   useEffect(() => {
     const list = scroll.current;
     if (open && list) list.scrollTop = list.scrollHeight;
@@ -85,6 +113,14 @@ export function AiRouteChat({
   }
 
   const canCompose = Boolean(summary && online && !chat.stale && !pending);
+  const disclosure = t(
+    'Sending shares your message, the previous exchange and the route summary with {{provider}}. Avoid personal details. Verify AI advice independently.',
+    { provider },
+  );
+  function clear() {
+    chat.refresh();
+    onClearMap();
+  }
   return (
     <aside
       id="ai-route-chat"
@@ -94,9 +130,28 @@ export function AiRouteChat({
       data-expanded={expanded}
     >
       <header className="route-chat-header">
-        <h2 ref={heading} id="route-chat-heading" tabIndex={-1}>
-          {t('Route chat')}
-        </h2>
+        <span className="route-chat-avatar" aria-hidden="true">
+          <Bot size={19} />
+        </span>
+        <div className="route-chat-title">
+          <h2 ref={heading} id="route-chat-heading" tabIndex={-1}>
+            {t('Route chat')}
+          </h2>
+          <span>
+            {provider} · {t('AI assistant')}
+          </span>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('Clear chat')}
+          title={t('Clear chat')}
+          disabled={!turns.length && !chat.draft && !chat.stale}
+          onClick={() => setConfirmClear(true)}
+        >
+          <Trash2 aria-hidden="true" />
+        </Button>
         <Button
           className="route-chat-expand"
           type="button"
@@ -125,6 +180,18 @@ export function AiRouteChat({
           <X aria-hidden="true" />
         </Button>
       </header>
+      {summary && (
+        <details className="route-chat-context">
+          <summary>
+            <Route size={16} aria-hidden="true" />
+            {t('Route context')}
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
+          <div className="route-chat-context-body">
+            <AiRouteSummaryPreview summary={summary} />
+          </div>
+        </details>
+      )}
       <div
         className="route-chat-scroll"
         ref={scroll}
@@ -132,17 +199,10 @@ export function AiRouteChat({
         role="region"
         aria-label={t('Route chat messages')}
       >
-        {summary && (
-          <details className="route-chat-context">
-            <summary>
-              {t('Route context')} · {provider}
-            </summary>
-            <AiRouteSummaryPreview summary={summary} />
-          </details>
-        )}
         {!summary && <p>{t('Prepare a current route to use route chat.')}</p>}
         {summary && !turns.length && !pending && !chat.stale && (
           <div className="route-chat-suggestions">
+            <p>{t('What would you like to know about this route?')}</p>
             {[
               t('How much extra time should I allow?'),
               t('Where is the largest sustained climb?'),
@@ -169,10 +229,15 @@ export function AiRouteChat({
                 <span className="sr-only">{t('Your question')}: </span>
                 {question}
               </p>
-              <p className="route-chat-answer">
-                <span className="sr-only">{t('AI assistant')}: </span>
-                {answer.text}
-              </p>
+              <div className="route-chat-reply">
+                <span className="route-chat-avatar" aria-hidden="true">
+                  <Bot size={16} />
+                </span>
+                <p className="route-chat-answer">
+                  <span className="sr-only">{t('AI assistant')}: </span>
+                  {answer.text}
+                </p>
+              </div>
               {answer.target && canShow(answer.target) && (
                 <Button
                   type="button"
@@ -188,9 +253,14 @@ export function AiRouteChat({
           ))}
         </div>
         {pending && (
-          <div role="status">
+          <div role="status" className="route-chat-turn">
             <p className="route-chat-question">{chat.draft.trim()}</p>
-            <p>{t('AI is replying…')}</p>
+            <div className="route-chat-reply">
+              <span className="route-chat-avatar" aria-hidden="true">
+                <Bot size={16} />
+              </span>
+              <p className="route-chat-answer">{t('AI is replying…')}</p>
+            </div>
           </div>
         )}
       </div>
@@ -209,43 +279,84 @@ export function AiRouteChat({
             <p>
               {t('The route context changed. Start a new conversation to use the current route.')}
             </p>
-            <Button type="button" variant="outline" onClick={chat.refresh} disabled={!summary}>
+            <Button type="button" variant="outline" onClick={clear} disabled={!summary}>
               {t('Update route context')}
             </Button>
           </div>
         )}
-        {!chat.stale && chat.state.status === 'error' && (
-          <p role="alert">{t(chat.state.message)}</p>
-        )}
-        <small id="route-chat-disclosure">
-          {t(
-            'Sending shares your message, the previous exchange and the route summary with {{provider}}. Avoid personal details. Verify AI advice independently.',
-            { provider },
+        <div className="route-chat-composer">
+          <Textarea
+            ref={input}
+            rows={1}
+            aria-label={t('Your question')}
+            aria-describedby="route-chat-disclosure"
+            placeholder={t('Ask about this route…')}
+            maxLength={CHAT_QUESTION_LIMIT}
+            value={chat.draft}
+            onChange={(event) => chat.setDraft(event.target.value)}
+            disabled={!canCompose}
+          />
+          {pending ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={t('Stop response')}
+              title={t('Stop response')}
+              onClick={chat.stop}
+            >
+              <Square aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="icon"
+              aria-label={error ? t('Try again') : t('Send to {{provider}}', { provider })}
+              title={error ? t('Try again') : t('Send to {{provider}}', { provider })}
+              disabled={!canCompose || !chat.draft.trim()}
+            >
+              <ArrowUp aria-hidden="true" />
+            </Button>
           )}
-        </small>
-        <Textarea
-          ref={input}
-          rows={2}
-          aria-label={t('Your question')}
-          aria-describedby="route-chat-disclosure"
-          placeholder={t('Ask about this route…')}
-          maxLength={CHAT_QUESTION_LIMIT}
-          value={chat.draft}
-          onChange={(event) => chat.setDraft(event.target.value)}
-          disabled={!canCompose}
-        />
-        {pending ? (
-          <Button type="button" variant="outline" onClick={chat.stop}>
-            {t('Stop response')}
-          </Button>
-        ) : (
-          <Button type="submit" disabled={!canCompose || !chat.draft.trim()}>
-            {chat.state.status === 'error'
-              ? t('Try again')
-              : t('Send to {{provider}}', { provider })}
-          </Button>
-        )}
+        </div>
+        <details className="route-chat-privacy">
+          <summary>{t('Sent to {{provider}} · Privacy and limits', { provider })}</summary>
+          <small>{disclosure}</small>
+        </details>
+        <span className="sr-only" id="route-chat-disclosure">
+          {disclosure}
+        </span>
       </form>
+      {open && confirmClear && (
+        <Dialog
+          title={t('Clear chat?')}
+          description={t(
+            'This removes the conversation and draft from this tab. The route will not change.',
+          )}
+          compact
+          initialFocusRef={cancelClear}
+          returnFocusRef={heading}
+          onClose={() => setConfirmClear(false)}
+          footer={
+            <div className="button-row dialog-actions">
+              <Button ref={cancelClear} variant="outline" onClick={() => setConfirmClear(false)}>
+                {t('Cancel')}
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  clear();
+                  setConfirmClear(false);
+                }}
+              >
+                {t('Clear chat')}
+              </Button>
+            </div>
+          }
+        >
+          {null}
+        </Dialog>
+      )}
     </aside>
   );
 }

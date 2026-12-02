@@ -150,6 +150,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   await trigger.click();
   const chat = page.getByRole('complementary', { name: 'Route chat' });
   const map = page.getByRole('region', { name: 'Interactive route map' });
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(chat.getByRole('heading')).toBeFocused();
   await expect(map).toBeInViewport();
   const mapBox = await map.boundingBox();
@@ -165,12 +166,27 @@ test('route chat leaves the map available and retains messages when collapsed', 
   }
   expect(requests).toHaveLength(0);
   await chat.getByRole('button', { name: 'How much extra time should I allow?' }).click();
-  await chat.getByRole('button', { name: 'Send to OpenAI' }).click();
+  const question = chat.getByRole('textbox', { name: 'Your question' });
+  const send = chat.getByRole('button', { name: 'Send to OpenAI' });
+  const questionBox = await question.boundingBox();
+  const sendBox = await send.boundingBox();
+  if (!questionBox || !sendBox) throw new Error('Composer controls should both have layout boxes');
+  expect(sendBox.height).toBeGreaterThanOrEqual(44);
+  expect(sendBox.y).toBeLessThan(questionBox.y + questionBox.height);
+  expect(sendBox.x).toBeGreaterThanOrEqual(questionBox.x + questionBox.width);
+  await send.click();
   await expect(chat.getByRole('log')).toContainText('Allow a buffer for breaks.');
   await chat.getByRole('button', { name: 'Collapse route chat' }).click();
   await expect(trigger).toBeFocused();
   await trigger.click();
   await expect(chat.getByRole('log')).toContainText('Allow a buffer for breaks.');
+  await chat.getByRole('button', { name: 'Clear chat' }).click();
+  await page
+    .getByRole('dialog', { name: 'Clear chat?' })
+    .getByRole('button', { name: 'Clear chat' })
+    .click();
+  await expect(chat.getByRole('log')).toBeEmpty();
+  await expect(map).toBeInViewport();
   expect(requests).toHaveLength(1);
 });
 

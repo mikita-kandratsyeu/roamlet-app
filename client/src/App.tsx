@@ -74,7 +74,6 @@ import {
   Ruler,
   WifiOff,
   MoreHorizontal,
-  MessageCircle,
 } from 'lucide-react';
 import type { Activity, Coordinate, PlannedRoute, RoutingResult, Waypoint } from './domain/types';
 import { exportGpx } from './domain/gpx';
@@ -1226,23 +1225,6 @@ export default function App() {
             </span>
           </a>
           <nav ref={mainNavigation} aria-label={t('Main navigation')}>
-            {aiConnection && (
-              <Button
-                ref={aiChatTrigger}
-                variant="ghost"
-                size="icon"
-                aria-label={t('Route chat')}
-                title={t('Route chat')}
-                aria-controls="ai-route-chat"
-                aria-expanded={showAiChat}
-                onClick={() => {
-                  setAiChatOpen(!showAiChat);
-                  if (showAiChat) setAiChatFocus(null);
-                }}
-              >
-                <MessageCircle aria-hidden="true" />
-              </Button>
-            )}
             <HeaderMenu
               onNewRoute={() => guard(newRoute)}
               onLibrary={openLibrary}
@@ -1250,6 +1232,18 @@ export default function App() {
               onHelp={() => setHelpOpen(true)}
               onPwa={() => setPwaOpen(true)}
               pwaInstalled={pwa.installed}
+              routeChat={
+                aiConnection
+                  ? {
+                      open: showAiChat,
+                      trigger: aiChatTrigger,
+                      onToggle: () => {
+                        setAiChatOpen(!showAiChat);
+                        if (showAiChat) setAiChatFocus(null);
+                      },
+                    }
+                  : undefined
+              }
             />
           </nav>
         </header>
@@ -2235,7 +2229,9 @@ export default function App() {
                     ? result?.elevationSource
                     : undefined
             }
-            highlightSegments={drawingDetour ? emptySegments : (chatFocus?.segments ?? climbSegments)}
+            highlightSegments={
+              drawingDetour ? emptySegments : (chatFocus?.segments ?? climbSegments)
+            }
             routeStale={routeStale}
             directSegments={
               detourSegments ??
@@ -2321,6 +2317,7 @@ export default function App() {
               stopsMinutes={stopsMinutes}
               online={online}
               open={showAiChat}
+              onClearMap={() => setAiChatFocus(null)}
               onClose={() => {
                 setAiChatOpen(false);
                 setAiChatFocus(null);

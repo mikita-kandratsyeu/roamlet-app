@@ -1,10 +1,11 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { calculateStats } from '../domain/stats';
 import type { Coordinate, PlannedRoute } from '../domain/types';
 import i18n from '../i18n';
 import { AiRouteChat } from './AiRouteChat';
+import { Toaster } from './ui/sonner';
 
 const segment: Coordinate[] = [
   [11, 47, 100],
@@ -31,6 +32,7 @@ const props = {
   online: true,
   open: true,
   onClose: vi.fn(),
+  onClearMap: vi.fn(),
   onShowOnMap: vi.fn(),
 };
 
@@ -68,6 +70,47 @@ it('sends only the previewed facts and bounded follow-up, and focuses local geom
     { role: 'assistant', content: answer.text },
     { role: 'user', content: 'How steep?' },
   ]);
+});
+
+it('shows request errors in Sonner and keeps the question available to retry', async () => {
+  await i18n.changeLanguage('en');
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ error: { code: 'timeout' } }, { status: 504 }))
+    .mockResolvedValueOnce(Response.json({ answer: { text: 'Allow extra time.', target: null } }));
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <>
+      <Toaster />
+      <AiRouteChat {...props} />
+    </>,
+  );
+  const user = userEvent.setup();
+  const input = screen.getByRole('textbox', { name: 'Your question' });
+  await user.type(input, 'How long?');
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  expect(
+    (await screen.findByText('The AI provider timed out.')).closest('[data-sonner-toast]'),
+  ).not.toBeNull();
+  expect(input).toHaveValue('How long?');
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  const answer = await screen.findByText('Allow extra time.');
+  expect(answer).toBeVisible();
+  await user.type(input, 'An unsent draft');
+  await user.click(screen.getByRole('button', { name: 'Clear chat' }));
+  const confirmation = screen.getByRole('dialog', { name: 'Clear chat?' });
+  await user.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+  expect(answer).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Clear chat' }));
+  await user.click(
+    within(screen.getByRole('dialog', { name: 'Clear chat?' })).getByRole('button', {
+      name: 'Clear chat',
+    }),
+  );
+  expect(answer).not.toBeInTheDocument();
+  expect(input).toHaveValue('');
+  expect(props.onClearMap).toHaveBeenCalledOnce();
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
 it('aborts a stale request, ignores its late answer, and requires an explicit context update', async () => {
