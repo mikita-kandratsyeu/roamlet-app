@@ -61,8 +61,9 @@ test('time scenarios work offline without an AI connection or changes to the pla
   };
   await open();
   const scenarios = page.getByRole('dialog', { name: 'Compare time scenarios' });
-  const pauses = scenarios.getByRole('textbox', { name: 'Stops (minutes)' });
+  const pauses = scenarios.getByRole('textbox', { name: 'Alternative pauses (minutes)' });
   await expect(pauses).toHaveValue('0');
+  await expect(scenarios.getByText(/Both plans are identical/)).toBeVisible();
   await pauses.fill('20');
   await expect(scenarios.getByText('Upper estimate: 20 min longer')).toBeVisible();
   await expect(scenarios.getByRole('button', { name: 'Explain comparison with AI' })).toHaveCount(

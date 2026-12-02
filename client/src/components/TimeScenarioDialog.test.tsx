@@ -51,7 +51,7 @@ it('compares total pauses locally offline without changing the current plan', as
     />,
   );
   const user = userEvent.setup();
-  const pauses = screen.getByRole('textbox', { name: 'Stops (minutes)' });
+  const pauses = screen.getByRole('textbox', { name: 'Alternative pauses (minutes)' });
   await user.clear(pauses);
   await user.type(pauses, '25');
   expect(screen.getByText('Upper estimate: 15 min longer')).toBeInTheDocument();
@@ -84,12 +84,16 @@ it('only sends the two displayed time ranges on request and removes stale explan
     />,
   );
   const user = userEvent.setup();
-  const pace = screen.getByRole('textbox', { name: 'Walking pace (min/km)' });
+  const pace = screen.getByRole('textbox', { name: 'Alternative walking pace (min/km)' });
   const explain = screen.getByRole('button', { name: 'Explain comparison with AI' });
   expect(explain).toBeDisabled();
+  expect(explain).toHaveAccessibleDescription(
+    'Both plans are identical. Change the alternative pace or pause time to compare them.',
+  );
   await user.clear(pace);
   await user.type(pace, '15,5');
   expect(screen.getByText(/^Upper estimate: .* longer$/)).toBeInTheDocument();
+  expect(explain).toBeEnabled();
   expect(fetcher).not.toHaveBeenCalled();
   await user.click(explain);
   expect(await screen.findByText('The alternative has more reserve.')).toBeVisible();

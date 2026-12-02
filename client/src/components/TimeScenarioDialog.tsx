@@ -110,6 +110,9 @@ export function TimeScenarioDialog({
             <Button
               disabled={!online || busy || !changed}
               aria-busy={busy}
+              aria-describedby={
+                !online ? `${id}-offline` : !changed ? `${id}-comparison-hint` : undefined
+              }
               onClick={() => {
                 if (comparison && changed && online)
                   void run((signal) =>
@@ -127,7 +130,7 @@ export function TimeScenarioDialog({
       <div className="grid gap-4">
         <div className="grid grid-cols-2 gap-3">
           <Label htmlFor={`${id}-pace`}>
-            {t(hiking ? 'Walking pace (min/km)' : 'Personal speed (km/h)')}
+            {t(hiking ? 'Alternative walking pace (min/km)' : 'Alternative speed (km/h)')}
             <Input
               id={`${id}-pace`}
               inputMode="decimal"
@@ -147,7 +150,7 @@ export function TimeScenarioDialog({
             />
           </Label>
           <Label htmlFor={`${id}-pauses`}>
-            {t('Stops (minutes)')}
+            {t('Alternative pauses (minutes)')}
             <Input
               id={`${id}-pauses`}
               inputMode="decimal"
@@ -176,22 +179,28 @@ export function TimeScenarioDialog({
           </p>
         )}
         {(!current || !alternative) && (
-          <p role="status">{t('Enter a usable pace and a pause duration of zero or more.')}</p>
+          <p role="status" id={`${id}-comparison-hint`}>
+            {t('Enter a usable pace and a pause duration of zero or more.')}
+          </p>
         )}
         <div className="grid grid-cols-2 gap-2">
           {current && <ScenarioCard title={t('Current plan')} value={current} />}
           {alternative && <ScenarioCard title={t('Alternative plan')} value={alternative} />}
         </div>
         {difference !== null && (
-          <p className="text-sm font-semibold" aria-live="polite">
-            {difference === 0
-              ? t('Same upper time estimate')
-              : t(
-                  difference > 0
-                    ? 'Upper estimate: {{duration}} longer'
-                    : 'Upper estimate: {{duration}} shorter',
-                  { duration: formatPreciseDuration(Math.abs(difference)) },
-                )}
+          <p className="text-sm font-semibold" id={`${id}-comparison-hint`} aria-live="polite">
+            {!changed
+              ? t(
+                  'Both plans are identical. Change the alternative pace or pause time to compare them.',
+                )
+              : difference === 0
+                ? t('Same upper time estimate')
+                : t(
+                    difference > 0
+                      ? 'Upper estimate: {{duration}} longer'
+                      : 'Upper estimate: {{duration}} shorter',
+                    { duration: formatPreciseDuration(Math.abs(difference)) },
+                  )}
           </p>
         )}
         {provider && continuous && (
@@ -203,7 +212,7 @@ export function TimeScenarioDialog({
           </p>
         )}
         {provider && continuous && !online && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground" id={`${id}-offline`}>
             {t('An internet connection is required to use the AI assistant.')}
           </p>
         )}
