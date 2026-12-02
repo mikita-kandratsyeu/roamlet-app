@@ -84,14 +84,16 @@ export function OnboardingDialog({
       footer={
         <div className="onboarding-actions">
           {!safety && (
-            <Button variant="ghost" onClick={onClose}>
+            <Button className="onboarding-skip" variant="ghost" onClick={onClose}>
               {t('Skip tour')}
             </Button>
           )}
           <div className="onboarding-step-actions">
             {!safety && (
               <Button
+                className="onboarding-back"
                 variant="outline"
+                size="icon"
                 aria-label={t('Previous step')}
                 disabled={index === 0}
                 onClick={() => {
@@ -104,6 +106,7 @@ export function OnboardingDialog({
             )}
             <Button
               ref={next}
+              className="onboarding-primary"
               aria-disabled={waiting || undefined}
               onClick={() => {
                 if (waiting) return;
@@ -119,7 +122,9 @@ export function OnboardingDialog({
                   : last
                     ? t('Start planning')
                     : t('Next step')}
-              <ArrowRight aria-hidden="true" />
+              <span className="onboarding-primary-icon" aria-hidden="true">
+                <ArrowRight />
+              </span>
             </Button>
           </div>
         </div>

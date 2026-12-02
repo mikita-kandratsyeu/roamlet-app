@@ -4,7 +4,7 @@
 
 ## Planner layout and accessibility
 
-The first-run tour starts with the mandatory safety notice in the same dialog. It cannot be skipped; after acknowledgement the four optional steps introduce route planning modes, elevation and trip preparation, local routes, and GPX. If a draft needs recovery, that prompt appears before the optional steps. The tour does not change the current route or require internet. Completing or dismissing it saves a preference in this browser; replay the optional steps from **Menu → Help and data sources → Show quick tour**. The split map-and-copy layout stacks on narrow screens; the illustrations respect reduced motion, and the tour supports English/Russian, keyboard navigation, and both themes.
+The first-run tour starts with the mandatory safety notice in the same dialog. It cannot be skipped; after acknowledgement the four optional steps introduce route planning modes, elevation and trip preparation, local routes, and GPX. If a draft needs recovery, that prompt appears before the optional steps. The tour does not change the current route or require internet. Completing or dismissing it saves a preference in this browser; replay the optional steps from **Menu → Help and data sources → Show quick tour**. On narrow screens, Back sits next to the wider primary action, and the close button replaces the separate Skip action. Short, narrow screens hide the decorative map to give the instructions room. The illustrations respect reduced motion, and the tour supports English/Russian, keyboard navigation, and both themes.
 
 The application has a minimum layout width of 320 CSS pixels, including the library and comparison screens. Narrower browser windows produce horizontal scrolling instead of further shrinking the layout.
 
