@@ -35,6 +35,8 @@ const SESSION_ID = /^[a-f0-9]{32}$/;
 const errors = {
   'invalid-data': 'Invalid AI assistant request.',
   'invalid-review': 'The provider did not return a complete route review.',
+  'invalid-chat': 'The provider did not return a usable route chat reply.',
+  'incomplete-chat': 'The provider stopped before completing the route chat reply.',
   'too-large': 'AI assistant request exceeds the size limit.',
   permission: 'AI assistant request is not permitted.',
   configuration: 'AI assistant is not enabled on this deployment.',
@@ -154,7 +156,7 @@ function parseModelObject(text) {
   try {
     return JSON.parse(fenced?.[1] ?? content);
   } catch (error) {
-    if (error instanceof SyntaxError) return null;
+    if (error instanceof SyntaxError) return undefined;
     throw error;
   }
 }
@@ -287,6 +289,53 @@ function validRequest(input) {
   );
 }
 
+function chatRouteFacts(summary, language) {
+  if (!summary) return null;
+  const time = (seconds) => readableTime(seconds, language);
+  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
+  const distance = (metres) => `${number.format(metres / 1000)} ${language === 'ru' ? 'км' : 'km'}`;
+  const metres = (value) => `${number.format(value)} ${language === 'ru' ? 'м' : 'm'}`;
+  const { totalRange, waypointPauses, stages, climbs } = summary.details ?? {};
+  return {
+    activity: summary.activity,
+    geometry: summary.details?.geometry ?? 'unknown',
+    recordedDistance: distance(summary.distanceMetres),
+    estimatedMovingTime: time(summary.movingSeconds),
+    plannedPauseTime: time(summary.pauseSeconds),
+    ...(summary.ascentMetres !== undefined && { totalAscent: metres(summary.ascentMetres) }),
+    ...(totalRange && {
+      estimatedTotalWithPauses: {
+        lower: time(totalRange.lowerSeconds),
+        upper: time(totalRange.upperSeconds),
+      },
+    }),
+    ...(waypointPauses && {
+      waypointPauses: { count: waypointPauses.count, longest: time(waypointPauses.longestSeconds) },
+    }),
+    ...(stages && {
+      stages: {
+        count: stages.count,
+        longest: {
+          number: stages.longest.number,
+          distance: distance(stages.longest.distanceMetres),
+        },
+      },
+    }),
+    ...(climbs && {
+      sustainedClimbs: {
+        count: climbs.count,
+        ...(climbs.largest && {
+          largest: {
+            startsFromRouteStart: distance(climbs.largest.startMetres),
+            distance: distance(climbs.largest.lengthMetres),
+            ascent: metres(climbs.largest.gainMetres),
+          },
+        }),
+      },
+    }),
+  };
+}
+
 function chatMessages(input) {
   const targets = CHAT_MAP_TARGETS.filter((target) =>
     target === 'largest-climb'
@@ -297,17 +346,35 @@ function chatMessages(input) {
   const existingStops = input.pointCount
     ? `Existing stops are numbered P1 through P${input.pointCount} in current order; their coordinates are private.`
     : 'There are no existing stops.';
+  const swapExample =
+    input.pointCount === 3
+      ? ' For example, swapping the second and third gives ["P1","P3","P2"].'
+      : '';
   const planning =
     input.pointCount === undefined
-      ? 'Route proposals are disabled.'
-      : `For an explicit request to build or edit a route, optionally add "plan": an ordered list of unique point IDs (2 to ${CHAT_POINT_LIMIT}). This proposes the entire list of stops, not just changes. ${existingStops} Coordinate pairs typed by the user are ${JSON.stringify(coordinates.map(([lon, lat], i) => [`C${i + 1}`, lat, lon]))} in latitude, longitude order. Use only these IDs, never return new coordinates. Keep existing stops in their original order unless the user requests a change. If a location cannot be identified, ask the user to pick it on the map or paste latitude, longitude as decimal numbers. Never claim a plan has been applied or routed. Omit plan for ordinary answers. Only use old coordinate pairs when explicitly relevant to the current request.`;
+      ? 'Route proposals are unavailable for this draft. Do not return a plan. If asked to edit, explain that you can discuss this route but cannot change its stops here.'
+      : `- For a requested edit, "plan" is the FULL proposed order, with 2 to ${CHAT_POINT_LIMIT} unique IDs. Use only IDs in the catalogue below. For an insertion, removal or swap, preserve all unrelated stops and their relative order.${swapExample} A simple request to build through existing stops does not imply reordering them. If the order would be unchanged, say so and omit plan.
+- The order alone is not a routed path. Never claim the proposal was applied, that it is shorter, or that those stops are connected by a usable path. Do not guess locations from names or optimize by distance using existing stop IDs; their coordinates are unavailable. For an unidentified point, ask the user to pick it on the map or paste decimal latitude, longitude.
+- ${existingStops} Coordinates explicitly typed by the user, in latitude, longitude order: ${JSON.stringify(coordinates.map(([lon, lat], i) => [`C${i + 1}`, lat, lon]))}. Use earlier pairs only when relevant to the current request. In user-facing text, use stop numbers instead of internal IDs.`;
   return {
     targets,
     coordinateCount: coordinates.length,
     messages: [
       {
         role: 'system',
-        content: `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}. Return only JSON with plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters) and "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}). Set target only when the answer discusses that specific route feature. Answer the latest question first, using the dialogue for follow-ups. Use the anonymous facts below; distinguish facts from advice. Metres and seconds are input units; use readable units. Total range already includes pauses; keep moving time and total time distinct. If route facts are null, there is no calculated route; do not estimate distance or time. Never invent coordinates, elevations, trail conditions, weather, daylight or live data, and do not certify safety. ${planning}\nRoute facts: ${JSON.stringify(input.summary)}`,
+        content: `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
+
+Response: one JSON object, no code fence. Include plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters), "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "plan" for a requested edit only. Use target only when the answer explicitly refers to that feature. Otherwise use null.
+
+Conversation:
+- Lead with the direct answer or next useful step. Resolve a short follow-up against the latest exchange; ask one focused question only if the meaning or a required stop is still unclear. Do not repeat all route facts or greet again.
+- Use the latest route facts rather than any figures in earlier assistant replies. Quote the supplied approximate durations as written. Keep moving time, pauses and estimated total separate: the total range already includes pauses. A suggested extra buffer is advice, not part of that estimate. Never derive a new arrival time or a whole-route total when none is supplied.
+- For gaps or unknown continuity, describe distances and durations only as estimates for recorded sections. A missing height field or no detected sustained climbs does not prove a flat route. The largest sustained climb is not necessarily the steepest. Mention missing data only when it affects the answer. Do not invent weather, trail conditions, daylight, coordinates or live data, or certify safety. If route facts are null, there is no calculated route yet.
+
+Route proposals:
+${planning}
+
+Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
       },
       ...input.messages,
     ],
@@ -318,20 +385,22 @@ function readChatAnswer(text, { targets, coordinateCount }, pointCount) {
   const value = parseModelObject(text);
   const content = text.trim();
   if (
-    value === null &&
+    value === undefined &&
     !['{', '[', '`'].includes(content[0]) &&
     content.length <= CHAT_ANSWER_LIMIT
   )
     return { text: content, target: null };
   if (
-    !hasFields(value, ['text', 'target'], ['plan']) ||
+    !hasFields(value, ['text'], ['target', 'plan']) ||
     typeof value.text !== 'string' ||
     !value.text.trim() ||
     value.text.length > CHAT_ANSWER_LIMIT
   )
     return null;
   const plan =
-    pointCount !== undefined && validChatPlan(value.plan, pointCount, coordinateCount)
+    pointCount !== undefined &&
+    validChatPlan(value.plan, pointCount, coordinateCount) &&
+    !(value.plan.length === pointCount && value.plan.every((id, index) => id === `P${index + 1}`))
       ? value.plan
       : null;
   return {
@@ -513,9 +582,16 @@ export function createAiAssistantHandler({
         return fail(502, 'unavailable', 'provider');
       }
       const data = await readProviderJson(response, signal);
-      const text = data?.choices?.[0]?.message?.content;
+      const choice = data?.choices?.[0];
+      if (chat && choice?.finish_reason === 'length')
+        return fail(502, 'incomplete-chat', 'provider');
+      const text = choice?.message?.content;
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
-        return fail(502, detailed ? 'invalid-review' : 'unavailable', 'provider');
+        return fail(
+          502,
+          detailed ? 'invalid-review' : chat ? 'invalid-chat' : 'unavailable',
+          'provider',
+        );
       }
       if (comparing) {
         if (text.length > 1200) return fail(502, 'unavailable', 'provider');
@@ -525,7 +601,7 @@ export function createAiAssistantHandler({
       }
       if (chat) {
         const answer = readChatAnswer(text, chat, input.pointCount);
-        if (!answer) return fail(502, 'unavailable', 'provider');
+        if (!answer) return fail(502, 'invalid-chat', 'provider');
         return reply(res, 200, { answer });
       }
       if (detailed) {

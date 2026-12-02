@@ -60,6 +60,10 @@ export function aiErrorMessage(error: unknown) {
       return 'Check the API key, model or route summary.';
     case 'invalid-review':
       return 'The AI provider returned an incomplete review. Try again.';
+    case 'invalid-chat':
+      return 'The AI provider returned no usable reply. Try again.';
+    case 'incomplete-chat':
+      return 'The AI reply was cut short. Try a more specific question.';
     default:
       return 'The AI request failed. Try again.';
   }

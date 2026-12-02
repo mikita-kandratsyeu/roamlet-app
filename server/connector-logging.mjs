@@ -4,6 +4,8 @@ const CODES = new Set([
   'auth',
   'configuration',
   'conflict',
+  'incomplete-chat',
+  'invalid-chat',
   'invalid-data',
   'invalid-review',
   'local',
@@ -20,7 +22,16 @@ const CODES = new Set([
 
 export const connectorLogger = (entry) => console.warn(JSON.stringify(entry));
 
-export function logConnectorFailure(logger, provider, action, stage, reason, error, status, started) {
+export function logConnectorFailure(
+  logger,
+  provider,
+  action,
+  stage,
+  reason,
+  error,
+  status,
+  started,
+) {
   try {
     logger({
       event: 'connector_failure',

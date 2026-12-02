@@ -91,8 +91,11 @@ test('route chat forwards only bounded dialogue and maps only targets present in
   });
   const summary = {
     ...chat.summary,
+    movingSeconds: 218,
+    pauseSeconds: 2700,
     details: {
       geometry: 'continuous',
+      totalRange: { lowerSeconds: 2863, upperSeconds: 2973 },
       stages: { count: 2, longest: { number: 2, distanceMetres: 1200 } },
     },
   };
@@ -101,7 +104,15 @@ test('route chat forwards only bounded dialogue and maps only targets present in
   });
   const [system, ...dialogue] = upstream[1].messages;
   assert.equal(system.role, 'system');
-  assert.deepEqual(JSON.parse(system.content.split('Route facts: ')[1]), summary);
+  assert.deepEqual(JSON.parse(system.content.split('Route facts: ')[1]), {
+    activity: 'hiking',
+    geometry: 'continuous',
+    recordedDistance: '2 км',
+    estimatedMovingTime: '4 мин',
+    plannedPauseTime: '45 мин',
+    estimatedTotalWithPauses: { lower: '48 мин', upper: '50 мин' },
+    stages: { count: 2, longest: { number: 2, distance: '1,2 км' } },
+  });
   assert.deepEqual(dialogue, messages);
   for (const invalid of [
     { ...chat, summary: { ...summary, coordinates: [[11, 47]] } },
@@ -112,8 +123,12 @@ test('route chat forwards only bounded dialogue and maps only targets present in
     assert.equal((await request(handler, invalid)).status, 400);
   }
   assert.equal(upstream.length, 2);
-  content = '{"target":"longest-stage"}';
-  assert.equal((await request(handler, chat)).status, 502);
+  for (const unusable of ['{"target":"longest-stage"}', 'null']) {
+    content = unusable;
+    const unreadable = await request(handler, chat);
+    assert.equal(unreadable.status, 502);
+    assert.equal(unreadable.body.error.code, 'invalid-chat');
+  }
 });
 
 test('route chat only proposes known stops and accepts plain-text model replies without actions', async () => {
@@ -156,6 +171,47 @@ test('route chat only proposes known stops and accepts plain-text model replies 
   assert.deepEqual((await request(handler, chat)).body, {
     answer: { text: content, target: null },
   });
+  content = JSON.stringify({ text: 'Reverse the first two stops.', plan: ['P2', 'P1', 'P3'] });
+  assert.deepEqual((await request(handler, { ...chat, pointCount: 3 })).body.answer, {
+    text: 'Reverse the first two stops.',
+    target: null,
+    plan: ['P2', 'P1', 'P3'],
+  });
+  content = JSON.stringify({ text: 'Keep the current order.', plan: ['P1', 'P2', 'P3'] });
+  assert.deepEqual((await request(handler, { ...chat, pointCount: 3 })).body.answer, {
+    text: 'Keep the current order.',
+    target: null,
+  });
+});
+
+test('route chat reports truncated provider output without publishing text or proposed stops', async () => {
+  const logs = [];
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: (entry) => logs.push(entry),
+    fetcher: async () =>
+      Response.json({
+        choices: [
+          {
+            finish_reason: 'length',
+            message: { content: '{"text":"Do not publish this.","plan":["P2","P1"]}' },
+          },
+        ],
+      }),
+  });
+  const result = await request(handler, {
+    ...base,
+    action: 'chat',
+    language: 'en',
+    summary: null,
+    pointCount: 2,
+    messages: [{ role: 'user', content: 'Reverse the route.' }],
+  });
+  assert.equal(result.status, 502);
+  assert.equal(result.body.error.code, 'incomplete-chat');
+  assert.equal(result.body.answer, undefined);
+  assert.equal(logs[0].code, 'incomplete-chat');
+  assert.doesNotMatch(JSON.stringify([logs, result.body]), /Do not publish|Reverse the route/);
 });
 
 test('OpenRouter accepts namespaced model IDs and only uses its fixed endpoint', async () => {

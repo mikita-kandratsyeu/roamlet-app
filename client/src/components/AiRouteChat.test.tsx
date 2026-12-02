@@ -155,7 +155,7 @@ it('shows request errors in Sonner and keeps the question available to retry', a
   await i18n.changeLanguage('en');
   const fetcher = vi
     .fn<typeof fetch>()
-    .mockResolvedValueOnce(Response.json({ error: { code: 'timeout' } }, { status: 504 }))
+    .mockResolvedValueOnce(Response.json({ error: { code: 'incomplete-chat' } }, { status: 502 }))
     .mockResolvedValueOnce(Response.json({ answer: { text: 'Allow extra time.', target: null } }));
   vi.stubGlobal('fetch', fetcher);
   render(
@@ -169,7 +169,9 @@ it('shows request errors in Sonner and keeps the question available to retry', a
   await user.type(input, 'How long?');
   await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
   expect(
-    (await screen.findByText('The AI provider timed out.')).closest('[data-sonner-toast]'),
+    (await screen.findByText('The AI reply was cut short. Try a more specific question.')).closest(
+      '[data-sonner-toast]',
+    ),
   ).not.toBeNull();
   expect(input).toHaveValue('');
   expect(screen.getByText('How long?', { exact: false })).toBeVisible();

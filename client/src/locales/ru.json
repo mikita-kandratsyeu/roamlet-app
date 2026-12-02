@@ -118,6 +118,8 @@
   "Check the API key, model or route summary.": "Проверьте ключ API, модель или сводку маршрута.",
   "The AI request failed. Try again.": "Не удалось выполнить запрос к ИИ. Попробуйте ещё раз.",
   "The AI provider returned an incomplete review. Try again.": "Провайдер ИИ вернул неполный разбор. Попробуйте ещё раз.",
+  "The AI provider returned no usable reply. Try again.": "Не удалось прочитать ответ ИИ. Попробуйте ещё раз.",
+  "The AI reply was cut short. Try a more specific question.": "Ответ ИИ оборвался. Попробуйте задать более конкретный вопрос.",
   "Backup connections": "Резервные копии",
   "Calendar connections": "Календарь",
   "Review the event details and the time zone at the route start.": "Проверьте сведения о событии и часовой пояс старта маршрута.",

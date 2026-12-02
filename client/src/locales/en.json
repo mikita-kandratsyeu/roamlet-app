@@ -118,6 +118,8 @@
   "Check the API key, model or route summary.": "Check the API key, model or route summary.",
   "The AI request failed. Try again.": "The AI request failed. Try again.",
   "The AI provider returned an incomplete review. Try again.": "The AI provider returned an incomplete review. Try again.",
+  "The AI provider returned no usable reply. Try again.": "The AI provider returned no usable reply. Try again.",
+  "The AI reply was cut short. Try a more specific question.": "The AI reply was cut short. Try a more specific question.",
   "Backup connections": "Backups",
   "Calendar connections": "Calendar",
   "Review the event details and the time zone at the route start.": "Review the event details and the time zone at the route start.",
