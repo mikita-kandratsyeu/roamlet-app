@@ -4,7 +4,7 @@ import { HeaderMenu } from './HeaderMenu';
 import { Toaster } from './ui/sonner';
 import userEvent from '@testing-library/user-event';
 import { LOOK_STORAGE_KEY, ThemeProvider, THEME_STORAGE_KEY } from '../theme';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { Dialog } from './Dialog';
 import { savePreferences, loadPreferences, PREFERENCES_KEY } from '../domain/preferences';
 
@@ -22,7 +22,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(pwaInstalled = false) {
+function setup(
+  pwaInstalled = false,
+  connectionStatus?: ComponentProps<typeof HeaderMenu>['connectionStatus'],
+) {
   const actions = {
     onNewRoute: vi.fn(),
     onLibrary: vi.fn(),
@@ -32,7 +35,7 @@ function setup(pwaInstalled = false) {
   };
   render(
     <ThemeProvider>
-      <HeaderMenu {...actions} pwaInstalled={pwaInstalled} />
+      <HeaderMenu {...actions} pwaInstalled={pwaInstalled} connectionStatus={connectionStatus} />
     </ThemeProvider>,
   );
   return {
@@ -41,6 +44,38 @@ function setup(pwaInstalled = false) {
     trigger: screen.getByRole('button', { name: 'Menu' }),
   };
 }
+
+it('counts verified sessions on opening the menu and does not show zero when a check fails', async () => {
+  let githubConnected = true;
+  let calendarUnavailable = false;
+  const fetcher = vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input), window.location.origin);
+    expect(url.searchParams.get('action')).toBe('session');
+    if (url.pathname === '/api/github')
+      return Response.json({ available: true, connected: githubConnected });
+    if (url.pathname === '/api/google-calendar' && calendarUnavailable)
+      return Response.json({}, { status: 503 });
+    return Response.json({ available: true, connected: false });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const { user, trigger } = setup(false, { online: true, assistantConnected: true });
+  const menuItem = () => screen.getByRole('menuitem', { name: /^Connections$/ });
+  expect(fetcher).not.toHaveBeenCalled();
+  await user.click(trigger);
+  await waitFor(() => expect(menuItem()).toHaveAccessibleDescription('Active connections: 2'));
+  expect(screen.getByTitle('Active connections: 2')).toHaveTextContent('2');
+  await user.keyboard('{Escape}');
+  githubConnected = false;
+  await user.click(trigger);
+  await waitFor(() => expect(menuItem()).toHaveAccessibleDescription('Active connections: 1'));
+  await user.keyboard('{Escape}');
+  calendarUnavailable = true;
+  await user.click(trigger);
+  await waitFor(() =>
+    expect(menuItem()).toHaveAccessibleDescription('Active connection count unavailable'),
+  );
+  expect(screen.getByTitle('Active connection count unavailable')).toHaveTextContent('—');
+});
 
 it('hides the app information menu item when Roamlet is installed', async () => {
   const { user, trigger } = setup(true);

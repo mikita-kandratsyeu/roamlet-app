@@ -502,6 +502,15 @@ test('route chat resolves named places before automatically routing approved sto
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(setup).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to map' }).click();
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.click();
+  const connections = page.getByRole('menuitem', { name: 'Connections', exact: true });
+  await expect(connections).toHaveAccessibleDescription('Active connections: 1');
+  const badge = await connections.locator('[data-slot="badge"]').boundingBox();
+  const label = await connections.getByText('Connections', { exact: true }).boundingBox();
+  if (!badge || !label) throw new Error('Expected the connection count and menu label');
+  expect(badge.x).toBeGreaterThan(label.x + label.width);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Route chat', exact: true }).click();
   const chat = page.getByRole('complementary', { name: 'Route chat' });
   const input = chat.getByRole('textbox', { name: 'Your question' });

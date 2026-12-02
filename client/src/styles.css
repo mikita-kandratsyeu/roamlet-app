@@ -387,6 +387,11 @@ textarea::placeholder {
   height: 17px;
   color: var(--muted-foreground);
 }
+.header-connection-count {
+  min-width: 24px;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
 .header-menu-label {
   display: flex;
   align-items: center;
