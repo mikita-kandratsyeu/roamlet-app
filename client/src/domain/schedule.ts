@@ -70,11 +70,15 @@ interface Edge {
   start: number;
   length: number;
   chain: number;
+  segment: number;
+  endIndex: number;
 }
 interface Match {
   along: number;
   chain: number;
   distance: number;
+  edge: Edge;
+  position: Vector;
 }
 function geometry(segments: Coordinate[][]): { edges: Edge[]; total: number } | null {
   if (!Array.isArray(segments)) return null;
@@ -82,7 +86,7 @@ function geometry(segments: Coordinate[][]): { edges: Edge[]; total: number } | 
   let total = 0,
     chain = 0;
   let end: Vector | null = null;
-  for (const segment of segments) {
+  for (const [segmentIndex, segment] of segments.entries()) {
     if (!Array.isArray(segment) || !segment.every(validCoordinate)) return null;
     // Isolated GPX samples do not connect either neighbouring usable segment.
     if (segment.length < 2) continue;
@@ -94,7 +98,16 @@ function geometry(segments: Coordinate[][]): { edges: Edge[]; total: number } | 
       const arc = angle(a, b);
       if (arc >= Math.PI - 1e-8) return null; // Antipodal arcs have no unique projection.
       const metres = arc * RADIUS;
-      if (metres > 0.001) edges.push({ a, b, start: total, length: metres, chain });
+      if (metres > 0.001)
+        edges.push({
+          a,
+          b,
+          start: total,
+          length: metres,
+          chain,
+          segment: segmentIndex,
+          endIndex: i,
+        });
       total += metres;
     }
     end = vector(segment.at(-1)!);
@@ -133,7 +146,13 @@ function match(point: Coordinate, edges: Edge[], minimum: number): Match | null 
         distance < best.distance - 0.001 ||
         (Math.abs(distance - best.distance) <= 0.001 && along < best.along)
       )
-        best = { along: Math.max(minimum, along), chain: edge.chain, distance };
+        best = {
+          along: Math.max(minimum, along),
+          chain: edge.chain,
+          distance,
+          edge,
+          position: candidate.v,
+        };
     }
   }
   return best;
@@ -178,6 +197,27 @@ export interface ScheduleGeometry {
   total: number;
   endChain: number;
   matches: (Match | null)[];
+  legSegments: (index: number) => Coordinate[][];
+}
+
+function matchedLeg(segments: Coordinate[][], start: Match | null, end: Match | null) {
+  if (!start || !end || start.chain !== end.chain || start.along >= end.along) return [];
+  const toCoordinate = ([x, y, z]: Vector): Coordinate => [
+    (Math.atan2(y, x) * 180) / Math.PI,
+    (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI,
+  ];
+  const parts: Coordinate[][] = [];
+  for (let i = start.edge.segment; i <= end.edge.segment; i++) {
+    const first = i === start.edge.segment;
+    const last = i === end.edge.segment;
+    const part = [
+      ...(first ? [toCoordinate(start.position)] : []),
+      ...segments[i].slice(first ? start.edge.endIndex : 0, last ? end.edge.endIndex : undefined),
+      ...(last ? [toCoordinate(end.position)] : []),
+    ];
+    if (part.length >= 2) parts.push(part);
+  }
+  return parts;
 }
 
 /** Prepare only geometry and ordered pin positions; dates, pauses and speed do not affect them. */
@@ -195,12 +235,24 @@ export function prepareRouteSchedule(
     if (index === coordinates.length - 1 && index > 0 && validCoordinate(coordinate)) {
       const distance = angle(vector(coordinate), last.b) * RADIUS;
       if (distance <= WAYPOINT_MATCH_METRES && (!position || distance <= position.distance + 0.001))
-        position = { along: shape.total, chain: last.chain, distance };
+        position = {
+          along: shape.total,
+          chain: last.chain,
+          distance,
+          edge: last,
+          position: last.b,
+        };
     }
     if (position) minimum = position.along;
     return position;
   });
-  return { total: shape.total, endChain: last.chain, matches };
+  return {
+    total: shape.total,
+    endChain: last.chain,
+    matches,
+    legSegments: (index) =>
+      matchedLeg(segments, matches[index] ?? null, matches[index + 1] ?? null),
+  };
 }
 
 function blankRow(waypoint: Waypoint, unavailable: ScheduleUnavailable): WaypointSchedule {

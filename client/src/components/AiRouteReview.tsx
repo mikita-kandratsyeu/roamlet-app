@@ -94,16 +94,97 @@ function ReviewDialog({
     cancel();
     onClose();
   };
-  const previewDuration = formatPreciseDuration;
-  const previewDistance = (metres: number) =>
-    `${formatNumber(metres / 1000, { maximumFractionDigits: 3 })} ${t('km')}`;
-  const { details } = summary;
   const labels = {
     pace: t('Pace and effort'),
     breaks: t('Break planning'),
     buffer: t('Time buffer'),
     limitations: t('What remains uncertain'),
   };
+  return (
+    <Dialog
+      title={t('Review route plan')}
+      description={
+        state.status === 'done'
+          ? undefined
+          : t(
+              'Only the summary below is sent to {{provider}}. Names, coordinates and departure date are not sent.',
+              { provider },
+            )
+      }
+      onClose={close}
+      compact
+      initialFocusRef={previewHeading}
+      returnFocusRef={returnFocusRef}
+      footer={
+        state.status !== 'done' && (
+          <div className="button-row dialog-actions ai-review-footer">
+            <Button
+              disabled={!online || busy}
+              aria-busy={busy}
+              onClick={() => {
+                if (online)
+                  void run((signal) =>
+                    requestAi(connection, { action: 'review', language, summary }, signal),
+                  );
+              }}
+            >
+              {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
+              {busy ? t('Reviewing route plan') : t('Send to {{provider}}', { provider })}
+            </Button>
+          </div>
+        )
+      }
+    >
+      {state.status === 'done' ? (
+        <div className="ai-review-result">
+          <section className="ai-review-card" aria-label={t('AI recommendations')} role="status">
+            <h3 ref={previewHeading} tabIndex={-1}>
+              <BotMessageSquare size={18} aria-hidden="true" />
+              {t('AI recommendations')}
+            </h3>
+            {aiReviewSections.map((section) => (
+              <div className="ai-review-topic" key={section}>
+                <h4>{labels[section]}</h4>
+                <p className="ai-review-answer">{state.result[section]}</p>
+              </div>
+            ))}
+          </section>
+          <p className="ai-review-note">
+            <Info size={16} aria-hidden="true" />
+            {t('AI can make mistakes. Verify recommendations independently.')}
+          </p>
+        </div>
+      ) : (
+        <section className="ai-review-card" aria-label={t('Request preview')}>
+          <h3 ref={previewHeading} tabIndex={-1}>
+            <BotMessageSquare size={18} aria-hidden="true" />
+            {t('Request preview')}
+          </h3>
+          <AiRouteSummaryPreview summary={summary} />
+        </section>
+      )}
+      {state.status === 'error' ? (
+        <Notification title={t('Review route plan')} variant="error" message={t(state.message)} />
+      ) : (
+        !online &&
+        state.status !== 'done' && (
+          <Notification
+            title={t('Review route plan')}
+            variant="warning"
+            message={t('An internet connection is required to use the AI assistant.')}
+          />
+        )
+      )}
+    </Dialog>
+  );
+}
+
+export function AiRouteSummaryPreview({ summary }: { summary: AiRouteSummary }) {
+  const { t } = useTranslation();
+  const previewDuration = formatPreciseDuration;
+  const previewDistance = (metres: number) =>
+    `${formatNumber(metres / 1000, { maximumFractionDigits: 3 })} ${t('km')}`;
+  const { details } = summary;
   const fields = [
     [t('Activity'), t(summary.activity === 'cycling' ? 'Cycling' : 'Hiking')],
     [t('Distance'), previewDistance(summary.distanceMetres)],
@@ -168,95 +249,23 @@ function ReviewDialog({
     }
   }
   return (
-    <Dialog
-      title={t('Review route plan')}
-      description={
-        state.status === 'done'
-          ? undefined
-          : t(
-              'Only the summary below is sent to {{provider}}. Names, coordinates and departure date are not sent.',
-              { provider },
-            )
-      }
-      onClose={close}
-      compact
-      initialFocusRef={previewHeading}
-      returnFocusRef={returnFocusRef}
-      footer={
-        state.status !== 'done' && (
-          <div className="button-row dialog-actions ai-review-footer">
-            <Button
-              disabled={!online || busy}
-              aria-busy={busy}
-              onClick={() => {
-                if (online)
-                  void run((signal) =>
-                    requestAi(connection, { action: 'review', language, summary }, signal),
-                  );
-              }}
-            >
-              {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
-              {busy ? t('Reviewing route plan') : t('Send to {{provider}}', { provider })}
-            </Button>
+    <>
+      <dl className="ai-review-metrics">
+        {fields.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
           </div>
-        )
-      }
-    >
-      {state.status === 'done' ? (
-        <div className="ai-review-result">
-          <section className="ai-review-card" aria-label={t('AI recommendations')} role="status">
-            <h3 ref={previewHeading} tabIndex={-1}>
-              <BotMessageSquare size={18} aria-hidden="true" />
-              {t('AI recommendations')}
-            </h3>
-            {aiReviewSections.map((section) => (
-              <div className="ai-review-topic" key={section}>
-                <h4>{labels[section]}</h4>
-                <p className="ai-review-answer">{state.result[section]}</p>
-              </div>
-            ))}
-          </section>
-          <p className="ai-review-note">
-            <Info size={16} aria-hidden="true" />
-            {t('AI can make mistakes. Verify recommendations independently.')}
-          </p>
-        </div>
-      ) : (
-        <section className="ai-review-card" aria-label={t('Request preview')}>
-          <h3 ref={previewHeading} tabIndex={-1}>
-            <BotMessageSquare size={18} aria-hidden="true" />
-            {t('Request preview')}
-          </h3>
-          <dl className="ai-review-metrics">
-            {fields.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <dl className="ai-review-support">
-            {supportingFields.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
-      {state.status === 'error' ? (
-        <Notification title={t('Review route plan')} variant="error" message={t(state.message)} />
-      ) : (
-        !online &&
-        state.status !== 'done' && (
-          <Notification
-            title={t('Review route plan')}
-            variant="warning"
-            message={t('An internet connection is required to use the AI assistant.')}
-          />
-        )
-      )}
-    </Dialog>
+        ))}
+      </dl>
+      <dl className="ai-review-support">
+        {supportingFields.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }

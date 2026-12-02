@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import { normalizeComparisonDurations, readableTime } from '../shared/ai-time.mjs';
+import { CHAT_ANSWER_LIMIT, CHAT_MAP_TARGETS, CHAT_QUESTION_LIMIT } from '../shared/ai-chat.mjs';
 import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
 import { RequestError } from './routing-contract.mjs';
 import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
@@ -139,16 +140,19 @@ function validReviewDetails(details, pauseSeconds) {
   return true;
 }
 
-function readStructuredReview(text) {
-  let value;
+function parseModelObject(text) {
   const content = text.trim();
   const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(content);
   try {
-    value = JSON.parse(fenced?.[1] ?? content);
+    return JSON.parse(fenced?.[1] ?? content);
   } catch (error) {
     if (error instanceof SyntaxError) return null;
     throw error;
   }
+}
+
+function readStructuredReview(text) {
+  const value = parseModelObject(text);
   if (
     !hasFields(value, REVIEW_SECTIONS) ||
     !REVIEW_SECTIONS.every(
@@ -191,7 +195,16 @@ function validRequest(input) {
     !hasFields(
       input,
       ['action'],
-      ['provider', 'model', 'remember', 'language', 'summary', 'comparison', 'sessionId'],
+      [
+        'provider',
+        'model',
+        'remember',
+        'language',
+        'summary',
+        'comparison',
+        'sessionId',
+        'messages',
+      ],
     )
   )
     return false;
@@ -220,7 +233,25 @@ function validRequest(input) {
       validTimeScenario(comparison.alternative)
     );
   }
-  if (
+  if (input.action === 'chat') {
+    if (!hasFields(input, [...base, 'language', 'summary', 'messages'], ['sessionId']))
+      return false;
+    if (
+      !Array.isArray(input.messages) ||
+      ![1, 3].includes(input.messages.length) ||
+      !input.messages.every((message, i) => {
+        const user = i % 2 === 0;
+        return (
+          hasFields(message, ['role', 'content']) &&
+          message.role === (user ? 'user' : 'assistant') &&
+          typeof message.content === 'string' &&
+          message.content.trim() &&
+          message.content.length <= (user ? CHAT_QUESTION_LIMIT : CHAT_ANSWER_LIMIT)
+        );
+      })
+    )
+      return false;
+  } else if (
     input.action !== 'review' ||
     !hasFields(input, [...base, 'language', 'summary'], ['sessionId'])
   )
@@ -240,6 +271,36 @@ function validRequest(input) {
     (!Object.hasOwn(summary, 'details') ||
       validReviewDetails(summary.details, summary.pauseSeconds))
   );
+}
+
+function chatMessages(input) {
+  const targets = CHAT_MAP_TARGETS.filter((target) =>
+    target === 'largest-climb'
+      ? input.summary.details?.climbs?.largest
+      : input.summary.details?.stages,
+  );
+  return {
+    targets,
+    messages: [
+      {
+        role: 'system',
+        content: `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}. Return only JSON with plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters) and "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}). Set target only when the answer discusses that specific route feature. Use the anonymous facts below; distinguish facts from advice and say what is unknown. Metres and seconds are input units; use readable units. Total range already includes pauses. Never invent coordinates, elevations, trail conditions, weather, daylight or live data, and do not certify safety. Do not claim to change the route.\nRoute facts: ${JSON.stringify(input.summary)}`,
+      },
+      ...input.messages,
+    ],
+  };
+}
+
+function readChatAnswer(text, targets) {
+  const value = parseModelObject(text);
+  if (
+    !hasFields(value, ['text', 'target']) ||
+    typeof value.text !== 'string' ||
+    !value.text.trim() ||
+    value.text.length > CHAT_ANSWER_LIMIT
+  )
+    return null;
+  return { text: value.text.trim(), target: targets.includes(value.target) ? value.target : null };
 }
 
 async function readProviderJson(response, signal) {
@@ -361,6 +422,7 @@ export function createAiAssistantHandler({
       if (res.destroyed) return;
       const check = action === 'check';
       const comparing = action === 'compare';
+      const chat = action === 'chat' ? chatMessages(input) : null;
       const detailed = action === 'review' && Object.hasOwn(input.summary, 'details');
       const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 1000 : 600;
       const question = check
@@ -383,20 +445,22 @@ export function createAiAssistantHandler({
                 max_completion_tokens: tokenLimit,
                 ...(input.model === 'gpt-6-luna' && { reasoning_effort: 'none' }),
               }),
-          messages: check
-            ? [{ role: 'user', content: question }]
-            : [
-                {
-                  role: 'system',
-                  content: comparing
-                    ? `Answer in ${input.language === 'ru' ? 'Russian' : 'English'} in plain text, in two or three short sentences, no more than 1200 characters. Start with the practical takeaway: which plan has the shorter upper estimate and by how much, or that neither is shorter. Explain the trade-off in moving time and pauses; suggest one concrete adjustment only if the figures support it. Use the supplied approximate durations in hours and minutes as written. Never output raw seconds, repeat both full ranges, or compute new estimates. Total ranges already include pauses. Do not assume a deadline, departure time, safety rating, or route conditions.`
-                    : reviewInstructions(input.language, detailed),
-                },
-                {
-                  role: 'user',
-                  content: `${question}\n${JSON.stringify(comparing ? comparisonFacts(input.comparison, input.language) : input.summary)}`,
-                },
-              ],
+          messages: chat
+            ? chat.messages
+            : check
+              ? [{ role: 'user', content: question }]
+              : [
+                  {
+                    role: 'system',
+                    content: comparing
+                      ? `Answer in ${input.language === 'ru' ? 'Russian' : 'English'} in plain text, in two or three short sentences, no more than 1200 characters. Start with the practical takeaway: which plan has the shorter upper estimate and by how much, or that neither is shorter. Explain the trade-off in moving time and pauses; suggest one concrete adjustment only if the figures support it. Use the supplied approximate durations in hours and minutes as written. Never output raw seconds, repeat both full ranges, or compute new estimates. Total ranges already include pauses. Do not assume a deadline, departure time, safety rating, or route conditions.`
+                      : reviewInstructions(input.language, detailed),
+                  },
+                  {
+                    role: 'user',
+                    content: `${question}\n${JSON.stringify(comparing ? comparisonFacts(input.comparison, input.language) : input.summary)}`,
+                  },
+                ],
         }),
         redirect: 'error',
         signal,
@@ -420,6 +484,11 @@ export function createAiAssistantHandler({
         const explanation = normalizeComparisonDurations(text.trim(), input.language);
         if (explanation.length > 1200) return fail(502, 'unavailable', 'provider');
         return reply(res, 200, { explanation });
+      }
+      if (chat) {
+        const answer = readChatAnswer(text, chat.targets);
+        if (!answer) return fail(502, 'unavailable', 'provider');
+        return reply(res, 200, { answer });
       }
       if (detailed) {
         const review = readStructuredReview(text);

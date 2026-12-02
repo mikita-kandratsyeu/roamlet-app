@@ -1,6 +1,7 @@
 import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
 import type { TimeScenarioComparison } from '../../domain/timeScenario';
 import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
+import { CHAT_ANSWER_LIMIT, CHAT_MAP_TARGETS } from '../../../../shared/ai-chat.mjs';
 
 export const AI_PROVIDERS = {
   openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
@@ -16,10 +17,14 @@ export type RememberedAiConnection = {
   sessionId: string;
 };
 export type AiConnectionState = AiCredentials | RememberedAiConnection;
+export type AiChatMessage = { role: 'user' | 'assistant'; content: string };
+export type AiChatTarget = (typeof CHAT_MAP_TARGETS)[number];
+export type AiChatAnswer = { text: string; target: AiChatTarget | null };
 export type AiOperation =
   | { action: 'check'; remember?: true }
   | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary }
-  | { action: 'compare'; language: 'ru' | 'en'; comparison: TimeScenarioComparison };
+  | { action: 'compare'; language: 'ru' | 'en'; comparison: TimeScenarioComparison }
+  | { action: 'chat'; language: 'ru' | 'en'; summary: AiRouteSummary; messages: AiChatMessage[] };
 
 export function aiErrorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : '';
@@ -94,10 +99,15 @@ export async function requestAi(
   signal: AbortSignal,
 ): Promise<string>;
 export async function requestAi(
+  credentials: AiConnectionState,
+  operation: Extract<AiOperation, { action: 'chat' }>,
+  signal: AbortSignal,
+): Promise<AiChatAnswer>;
+export async function requestAi(
   connection: AiConnectionState,
   operation: AiOperation,
   signal: AbortSignal,
-): Promise<AiConnectionState | AiReviewResult | string> {
+): Promise<AiConnectionState | AiReviewResult | AiChatAnswer | string> {
   const { provider, model } = connection;
   const key = 'key' in connection ? connection.key : undefined;
   const data = await postAi(
@@ -122,6 +132,24 @@ export async function requestAi(
   if (operation.action === 'review') {
     if ('review' in data && isAiReview(data.review)) return data.review;
     throw new Error('invalid-review');
+  }
+  if (operation.action === 'chat' && 'answer' in data) {
+    const answer = data.answer;
+    if (
+      answer &&
+      typeof answer === 'object' &&
+      'text' in answer &&
+      typeof answer.text === 'string' &&
+      answer.text.trim() &&
+      answer.text.length <= CHAT_ANSWER_LIMIT &&
+      'target' in answer &&
+      (answer.target === null || CHAT_MAP_TARGETS.some((target) => target === answer.target))
+    ) {
+      return {
+        text: answer.text,
+        target: CHAT_MAP_TARGETS.find((target) => target === answer.target) ?? null,
+      };
+    }
   }
   if (
     operation.action === 'compare' &&

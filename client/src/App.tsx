@@ -29,6 +29,7 @@ import { ManualDetourToolbar } from './components/ManualDetourToolbar';
 import { PlannerTools } from './components/PlannerTools';
 import { AiConnection } from './components/AiConnection';
 import { AiRouteReview } from './components/AiRouteReview';
+import { AiRouteChat } from './components/AiRouteChat';
 import { TimeScenarioDialog } from './components/TimeScenarioDialog';
 import { useAiConnection } from './hooks/useAiConnection';
 import { PlannerPanel } from './components/PlannerPanel';
@@ -73,6 +74,7 @@ import {
   Ruler,
   WifiOff,
   MoreHorizontal,
+  MessageCircle,
 } from 'lucide-react';
 import type { Activity, Coordinate, PlannedRoute, RoutingResult, Waypoint } from './domain/types';
 import { exportGpx } from './domain/gpx';
@@ -295,6 +297,13 @@ export default function App() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [exportRoute, setExportRoute] = useState<PlannedRoute | null>(null);
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
+  const [aiChatOpen, setAiChatOpen] = useState(false);
+  const [aiChatFocus, setAiChatFocus] = useState<{
+    route: PlannedRoute;
+    segments: Coordinate[][];
+    token: number;
+  } | null>(null);
+  const aiChatTrigger = useRef<HTMLButtonElement>(null);
   const [timeScenarioRoute, setTimeScenarioRoute] = useState<PlannedRoute | null>(null);
   const routeActionsTrigger = useRef<HTMLButtonElement>(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -1098,6 +1107,9 @@ export default function App() {
     return result && planningMode === 'loop' ? result.waypoints : waypoints;
   }, [result, planningMode, waypoints]);
   const canUseRoute = isRouteResultCurrent(editor.snapshot) && !busy && !routeStale;
+  const showAiChat = Boolean(aiConnection && aiChatOpen && !drawingDetour && !secondaryScreenOpen);
+  const chatRoute = canUseRoute && !drawingDetour ? result : null;
+  const chatFocus = showAiChat && aiChatFocus?.route === chatRoute ? aiChatFocus : null;
   const speedKmh = speeds[activity];
   const personalTime = useMemo(
     () =>
@@ -1214,6 +1226,23 @@ export default function App() {
             </span>
           </a>
           <nav ref={mainNavigation} aria-label={t('Main navigation')}>
+            {aiConnection && (
+              <Button
+                ref={aiChatTrigger}
+                variant="ghost"
+                size="icon"
+                aria-label={t('Route chat')}
+                title={t('Route chat')}
+                aria-controls="ai-route-chat"
+                aria-expanded={showAiChat}
+                onClick={() => {
+                  setAiChatOpen(!showAiChat);
+                  if (showAiChat) setAiChatFocus(null);
+                }}
+              >
+                <MessageCircle aria-hidden="true" />
+              </Button>
+            )}
             <HeaderMenu
               onNewRoute={() => guard(newRoute)}
               onLibrary={openLibrary}
@@ -1283,7 +1312,7 @@ export default function App() {
           />
         )}
         <main
-          className={`workspace ${!online ? 'workspace-offline' : ''} ${collapsed ? 'panel-collapsed' : ''} ${panelHidden ? 'desktop-panel-hidden' : ''}`}
+          className={`workspace ${!online ? 'workspace-offline' : ''} ${collapsed ? 'panel-collapsed' : ''} ${panelHidden ? 'desktop-panel-hidden' : ''} ${showAiChat ? 'workspace-route-chat' : ''}`}
         >
           {panelHidden && !drawingDetour && (
             <Button
@@ -2206,7 +2235,7 @@ export default function App() {
                     ? result?.elevationSource
                     : undefined
             }
-            highlightSegments={drawingDetour ? emptySegments : climbSegments}
+            highlightSegments={drawingDetour ? emptySegments : (chatFocus?.segments ?? climbSegments)}
             routeStale={routeStale}
             directSegments={
               detourSegments ??
@@ -2262,7 +2291,7 @@ export default function App() {
                   : undefined
             }
             fitToken={fitToken}
-            fitSegments={detourFitSegments}
+            fitSegments={chatFocus?.token === fitToken ? chatFocus.segments : detourFitSegments}
             fitMaxZoom={drawingDetour ? 18 : undefined}
             onAdd={drawingDetour ? detour.add : (coordinate) => addLocation(coordinate)}
             onMove={
@@ -2283,6 +2312,28 @@ export default function App() {
             }
             onError={(text) => fail(text, 'map')}
           />
+          {aiConnection && (
+            <AiRouteChat
+              connection={aiConnection}
+              route={chatRoute}
+              waypoints={editor.scheduleWaypoints}
+              timing={personalTime}
+              stopsMinutes={stopsMinutes}
+              online={online}
+              open={showAiChat}
+              onClose={() => {
+                setAiChatOpen(false);
+                setAiChatFocus(null);
+                aiChatTrigger.current?.focus();
+              }}
+              onShowOnMap={(segments) => {
+                if (!chatRoute) return;
+                const token = fitToken + 1;
+                setAiChatFocus({ route: chatRoute, segments, token });
+                setFitToken(token);
+              }}
+            />
+          )}
         </main>
         {/* iOS may not recognize GPX file types; validate the selected file's XML instead. */}
         <Input

@@ -1,0 +1,152 @@
+.route-chat[hidden] {
+  display: none;
+}
+
+.route-chat {
+  position: absolute;
+  z-index: 2;
+  inset: var(--space) var(--space) var(--space) auto;
+  width: var(--route-chat-width);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-surface);
+}
+
+.workspace-route-chat {
+  --route-chat-width: clamp(310px, 29vw, 420px);
+}
+
+.workspace-route-chat .map-region {
+  right: calc(var(--route-chat-width) + var(--space) * 2);
+}
+
+.route-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 4px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.route-chat-header h2 {
+  flex: 1;
+  font-size: 1rem;
+}
+
+.route-chat .route-chat-expand {
+  display: none;
+}
+
+.route-chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+
+.route-chat-context summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.route-chat-context,
+.route-chat-turn,
+.route-chat-suggestions {
+  margin-bottom: 12px;
+}
+
+.route-chat-suggestions,
+.route-chat-turn {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.route-chat-suggestions button {
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+  text-align: left;
+}
+
+.route-chat-question,
+.route-chat-answer {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.route-chat-question {
+  justify-self: end;
+  max-width: 90%;
+  padding: 8px 12px;
+  background: var(--muted);
+  border-radius: 12px;
+}
+
+.route-chat-compose {
+  display: grid;
+  gap: 6px;
+  max-height: 70%;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.route-chat-compose small {
+  line-height: 1.3;
+}
+
+.route-chat-compose textarea {
+  resize: none;
+}
+
+.route-chat-compose p {
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .workspace-route-chat > .planner,
+  .workspace-route-chat > .planner-reopen {
+    display: none;
+  }
+
+  .workspace-route-chat .map-top-label,
+  .workspace-route-chat .map-hint,
+  .workspace-route-chat .map-warning,
+  .workspace-route-chat .map-loading {
+    left: var(--space);
+  }
+}
+
+@media (max-width: 700px) {
+  .workspace-route-chat .map-region {
+    right: auto;
+    min-height: 80px;
+  }
+
+  .route-chat {
+    position: relative;
+    inset: auto;
+    order: 1;
+    flex: 0 0 min(57%, 100% - 80px);
+    width: 100%;
+    border-radius: 12px 12px 0 0;
+    border-width: 1px 0 0;
+  }
+
+  .route-chat[data-expanded='true'] {
+    flex-basis: calc(100% - 80px);
+  }
+
+  .route-chat .route-chat-expand {
+    display: inline-flex;
+  }
+}

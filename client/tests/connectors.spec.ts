@@ -101,6 +101,79 @@ test('time scenarios work offline without an AI connection or changes to the pla
   expect(aiRequests).toBe(0);
 });
 
+test('route chat leaves the map available and retains messages when collapsed', async ({
+  page,
+}, testInfo) => {
+  const requests: unknown[] = [];
+  await page.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/github?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/ai-assistant', async (route) => {
+    const data = route.request().postDataJSON();
+    if (data.action === 'capabilities') {
+      await route.fulfill({ json: { rememberAvailable: false } });
+    } else if (data.action === 'check') {
+      await route.fulfill({ json: { connected: true } });
+    } else {
+      requests.push(data);
+      await route.fulfill({
+        json: { answer: { text: 'Allow a buffer for breaks.', target: null } },
+      });
+    }
+  });
+  const trigger = page.getByRole('button', { name: 'Route chat', exact: true });
+  await expect(trigger).toHaveCount(0);
+  await page.getByLabel('Import GPX file').setInputFiles({
+    name: 'chat-route.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+      '<gpx version="1.1"><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>',
+    ),
+  });
+  const importedToast = page
+    .locator('[data-sonner-toast][data-removed="false"]')
+    .filter({ hasText: 'GPX imported with its original points' });
+  await importedToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  await openConnections(page);
+  await page
+    .getByRole('list', { name: 'Planning assistant' })
+    .getByRole('button', { name: 'Set up connection' })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(setup).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await trigger.click();
+  const chat = page.getByRole('complementary', { name: 'Route chat' });
+  const map = page.getByRole('region', { name: 'Interactive route map' });
+  await expect(chat.getByRole('heading')).toBeFocused();
+  await expect(map).toBeInViewport();
+  const mapBox = await map.boundingBox();
+  const chatBox = await chat.boundingBox();
+  if (!mapBox || !chatBox) throw new Error('Map and chat should both have layout boxes');
+  if (testInfo.project.use.isMobile) {
+    expect(mapBox.y + mapBox.height).toBeLessThanOrEqual(chatBox.y + 1);
+    await chat.getByRole('button', { name: 'Expand route chat' }).click();
+    await expect(map).toBeInViewport();
+    await chat.getByRole('button', { name: 'Expand route chat' }).click();
+  } else {
+    expect(mapBox.x + mapBox.width).toBeLessThanOrEqual(chatBox.x + 1);
+  }
+  expect(requests).toHaveLength(0);
+  await chat.getByRole('button', { name: 'How much extra time should I allow?' }).click();
+  await chat.getByRole('button', { name: 'Send to OpenAI' }).click();
+  await expect(chat.getByRole('log')).toContainText('Allow a buffer for breaks.');
+  await chat.getByRole('button', { name: 'Collapse route chat' }).click();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(chat.getByRole('log')).toContainText('Allow a buffer for breaks.');
+  expect(requests).toHaveLength(1);
+});
+
 test('AI review is opt-in and sends only the previewed route summary', async ({
   page,
   context,

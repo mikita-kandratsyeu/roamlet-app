@@ -30,11 +30,17 @@ export const aiReviewSections = ['pace', 'breaks', 'buffer', 'limitations'] as c
 export type AiReviewResult = Record<(typeof aiReviewSections)[number], string>;
 
 export function buildAiRouteSummary(
+  ...args: Parameters<typeof buildAiRouteContext>
+): AiRouteSummary {
+  return buildAiRouteContext(...args).summary;
+}
+
+export function buildAiRouteContext(
   route: PlannedRoute,
   waypoints: readonly Waypoint[],
   timing: AiReviewTiming | null,
   stopsMinutes: number,
-): AiRouteSummary {
+) {
   const explicitPauses = waypoints.flatMap(({ pauseMinutes }) =>
     validPauseMinutes(pauseMinutes) ? [pauseMinutes] : [],
   );
@@ -93,33 +99,40 @@ export function buildAiRouteSummary(
   }
 
   const climbAnalysis = analyzeClimbs(route);
+  const largestClimb = climbAnalysis.climbs.reduce<(typeof climbAnalysis.climbs)[number] | null>(
+    (best, climb) => (!best || climb.ascentMeters > best.ascentMeters ? climb : best),
+    null,
+  );
   // A zero count is meaningful only when heights cover the whole route.
   if (
     climbAnalysis.available &&
     (climbAnalysis.climbs.length || route.stats.ascent !== undefined)
   ) {
-    const largest = climbAnalysis.climbs.reduce<(typeof climbAnalysis.climbs)[number] | null>(
-      (best, climb) => (!best || climb.ascentMeters > best.ascentMeters ? climb : best),
-      null,
-    );
     details.climbs = {
       count: climbAnalysis.climbs.length,
-      ...(largest && {
+      ...(largestClimb && {
         largest: {
-          startMetres: Math.round(largest.startDistanceMeters),
-          lengthMetres: Math.round(largest.lengthMeters),
-          gainMetres: Math.round(largest.ascentMeters),
+          startMetres: Math.round(largestClimb.startDistanceMeters),
+          lengthMetres: Math.round(largestClimb.lengthMeters),
+          gainMetres: Math.round(largestClimb.ascentMeters),
         },
       }),
     };
   }
 
-  return {
+  const summary: AiRouteSummary = {
     activity: route.activity,
     distanceMetres: Math.round(route.stats.distance),
     movingSeconds: Math.round(timing?.moving ?? route.stats.duration),
     pauseSeconds,
     ...(route.stats.ascent === undefined ? {} : { ascentMetres: Math.round(route.stats.ascent) }),
     details,
+  };
+  return {
+    summary,
+    largestClimb,
+    longestStageSegments: details.stages
+      ? geometry?.legSegments(details.stages.longest.number - 1)
+      : undefined,
   };
 }

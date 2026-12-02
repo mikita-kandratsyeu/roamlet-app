@@ -1,0 +1,95 @@
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { calculateStats } from '../domain/stats';
+import type { Coordinate, PlannedRoute } from '../domain/types';
+import i18n from '../i18n';
+import { AiRouteChat } from './AiRouteChat';
+
+const segment: Coordinate[] = [
+  [11, 47, 100],
+  [11.01, 47, 150],
+];
+const route: PlannedRoute = {
+  id: 'private-route',
+  name: 'Private trail',
+  description: 'Private notes',
+  activity: 'hiking',
+  source: 'gpx',
+  segments: [segment],
+  waypoints: [],
+  stats: calculateStats([segment], 'hiking'),
+  createdAt: '2026-12-01',
+  updatedAt: '2026-12-01',
+};
+const props = {
+  connection: { provider: 'openai' as const, model: 'gpt-4.1-mini', key: 'synthetic' },
+  route,
+  waypoints: route.waypoints,
+  timing: null,
+  stopsMinutes: 0,
+  online: true,
+  open: true,
+  onClose: vi.fn(),
+  onShowOnMap: vi.fn(),
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+it('sends only the previewed facts and bounded follow-up, and focuses local geometry only on click', async () => {
+  await i18n.changeLanguage('en');
+  const answer = { text: 'The largest climb starts near the beginning.', target: 'largest-climb' };
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ answer }));
+  vi.stubGlobal('fetch', fetcher);
+  const { rerender } = render(<AiRouteChat {...props} />);
+  const user = userEvent.setup();
+  const question = 'Where is the largest sustained climb?';
+  await user.click(screen.getByRole('button', { name: question }));
+  expect(fetcher).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  await screen.findByText(answer.text);
+  const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+  expect(body.messages).toEqual([{ role: 'user', content: question }]);
+  expect(JSON.stringify(body.summary)).not.toMatch(/Private|coordinates|segments/);
+  expect(props.onShowOnMap).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Show on map' }));
+  expect(props.onShowOnMap).toHaveBeenCalledWith([segment]);
+  rerender(<AiRouteChat {...props} open={false} />);
+  rerender(<AiRouteChat {...props} />);
+  expect(screen.getByText(answer.text)).toBeVisible();
+  await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'How steep?');
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body)).messages).toEqual([
+    { role: 'user', content: question },
+    { role: 'assistant', content: answer.text },
+    { role: 'user', content: 'How steep?' },
+  ]);
+});
+
+it('aborts a stale request, ignores its late answer, and requires an explicit context update', async () => {
+  await i18n.changeLanguage('en');
+  let resolveResponse!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => {
+    resolveResponse = resolve;
+  });
+  const fetcher = vi.fn<typeof fetch>(() => response);
+  vi.stubGlobal('fetch', fetcher);
+  const { rerender } = render(<AiRouteChat {...props} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'How long?');
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  rerender(<AiRouteChat {...props} stopsMinutes={15} />);
+  expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  await act(async () =>
+    resolveResponse(Response.json({ answer: { text: 'Stale answer', target: null } })),
+  );
+  expect(screen.queryByText('Stale answer')).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Your question' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Update route context' }));
+  expect(screen.getByRole('textbox', { name: 'Your question' })).toBeEnabled();
+  expect(fetcher).toHaveBeenCalledOnce();
+});
