@@ -317,6 +317,58 @@ test('AI settings report when remembering is unavailable without testing a provi
   assert.deepEqual((await checkAvailability()).body, { rememberAvailable: true });
 });
 
+test('AI comparison forwards only timing values and rejects identifying fields and reversed ranges', async () => {
+  const current = {
+    movingSeconds: 3600,
+    pauseSeconds: 600,
+    lowerSeconds: 3900,
+    upperSeconds: 4800,
+  };
+  const alternative = { ...current, pauseSeconds: 900, lowerSeconds: 4200, upperSeconds: 5100 };
+  const input = {
+    ...base,
+    action: 'compare',
+    language: 'ru',
+    comparison: { activity: 'hiking', current, alternative },
+  };
+  let requests = 0;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (_url, options) => {
+      requests++;
+      const payload = JSON.parse(options.body);
+      assert.match(payload.messages[0].content, /already include pauses/);
+      assert.deepEqual(JSON.parse(payload.messages[1].content.split('\n')[1]), input.comparison);
+      return Response.json({
+        choices: [{ message: { content: 'The alternative has longer pauses.' } }],
+      });
+    },
+  });
+  assert.deepEqual((await request(handler, input)).body, {
+    explanation: 'The alternative has longer pauses.',
+  });
+  assert.equal(
+    (
+      await request(handler, {
+        ...input,
+        comparison: { ...input.comparison, routeName: 'Private route' },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await request(handler, {
+        ...input,
+        comparison: { ...input.comparison, alternative: { ...alternative, upperSeconds: 10 } },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(requests, 1);
+});
+
 test('AI deadline includes a stalled response body', async () => {
   let cancelled = false;
   const keepAlive = setInterval(() => {}, 1000);

@@ -29,6 +29,7 @@ import { ManualDetourToolbar } from './components/ManualDetourToolbar';
 import { PlannerTools } from './components/PlannerTools';
 import { AiConnection } from './components/AiConnection';
 import { AiRouteReview } from './components/AiRouteReview';
+import { TimeScenarioDialog } from './components/TimeScenarioDialog';
 import { useAiConnection } from './hooks/useAiConnection';
 import { PlannerPanel } from './components/PlannerPanel';
 import { PlannerDetails } from './components/PlannerDetails';
@@ -56,6 +57,7 @@ import {
   ArrowDown,
   X,
   FileOutput,
+  Timer,
   BotMessageSquare,
   FileUp,
   Trash2,
@@ -293,6 +295,7 @@ export default function App() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [exportRoute, setExportRoute] = useState<PlannedRoute | null>(null);
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
+  const [timeScenarioRoute, setTimeScenarioRoute] = useState<PlannedRoute | null>(null);
   const routeActionsTrigger = useRef<HTMLButtonElement>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [pwaOpen, setPwaOpen] = useState(false);
@@ -2106,6 +2109,14 @@ export default function App() {
                       <FileOutput aria-hidden="true" />
                       {t('Export')}
                     </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={!canUseRoute || !personalTime}
+                      aria-haspopup="dialog"
+                      onSelect={() => setTimeScenarioRoute(result)}
+                    >
+                      <Timer aria-hidden="true" />
+                      {t('Compare time scenarios')}
+                    </DropdownMenuItem>
                     {aiConnection && (
                       <DropdownMenuItem
                         disabled={!canUseRoute}
@@ -2347,6 +2358,16 @@ export default function App() {
             setSelectedAlternative(-1);
             setFitToken((token) => token + 1);
           }}
+        />
+      )}
+      {timeScenarioRoute && timeScenarioRoute === result && canUseRoute && !secondaryScreenOpen && (
+        <TimeScenarioDialog
+          route={timeScenarioRoute}
+          options={{ speedKmh, stopsMinutes, fitness, surface }}
+          connection={aiConnection}
+          online={online}
+          returnFocusRef={routeActionsTrigger}
+          onClose={() => setTimeScenarioRoute(null)}
         />
       )}
       {aiReviewOpen && (

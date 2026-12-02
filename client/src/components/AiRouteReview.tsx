@@ -10,7 +10,7 @@ import {
   type AiReviewTiming,
   type AiRouteSummary,
 } from '../domain/aiReview';
-import { formatDuration } from '../domain/format';
+import { formatPreciseDuration } from '../domain/format';
 import { useAiRequest } from '../hooks/useAiRequest';
 import {
   AI_PROVIDERS,
@@ -94,13 +94,7 @@ function ReviewDialog({
     cancel();
     onClose();
   };
-  const previewDuration = (seconds: number) => {
-    const remainder = seconds % 60;
-    const minutes = seconds - remainder;
-    if (!remainder) return formatDuration(minutes);
-    const residual = t('{{seconds}} s', { seconds: formatNumber(remainder) });
-    return minutes ? `${formatDuration(minutes)} ${residual}` : residual;
-  };
+  const previewDuration = formatPreciseDuration;
   const previewDistance = (metres: number) =>
     `${formatNumber(metres / 1000, { maximumFractionDigits: 3 })} ${t('km')}`;
   const { details } = summary;

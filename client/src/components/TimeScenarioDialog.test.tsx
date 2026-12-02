@@ -1,0 +1,114 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import i18n from '../i18n';
+import type { PlannedRoute } from '../domain/types';
+import type { PersonalTimeOptions } from '../domain/time';
+import { TimeScenarioDialog } from './TimeScenarioDialog';
+
+const route: PlannedRoute = {
+  id: 'private-id',
+  name: 'Private route',
+  description: 'Private notes',
+  departureLocal: '2026-12-02T08:30',
+  source: 'gpx',
+  activity: 'hiking',
+  segments: [
+    [
+      [11, 47],
+      [12, 48],
+    ],
+  ],
+  waypoints: [],
+  stats: { distance: 5000, duration: 3600 },
+  createdAt: '2026-12-02',
+  updatedAt: '2026-12-02',
+};
+const options: PersonalTimeOptions = {
+  speedKmh: 5,
+  stopsMinutes: 10,
+  fitness: 'regular',
+  surface: 'paved',
+};
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it('compares total pauses locally offline without changing the current plan', async () => {
+  await i18n.changeLanguage('en');
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <TimeScenarioDialog
+      route={route}
+      options={options}
+      connection={null}
+      online={false}
+      returnFocusRef={{ current: null }}
+      onClose={vi.fn()}
+    />,
+  );
+  const user = userEvent.setup();
+  const pauses = screen.getByRole('textbox', { name: 'Stops (minutes)' });
+  await user.clear(pauses);
+  await user.type(pauses, '25');
+  expect(screen.getByText('Upper estimate: 15 min longer')).toBeInTheDocument();
+  expect(
+    within(screen.getByRole('region', { name: 'Current plan' })).getByText('10 min'),
+  ).toBeInTheDocument();
+  expect(
+    within(screen.getByRole('region', { name: 'Alternative plan' })).getByText('25 min'),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Explain comparison with AI' }),
+  ).not.toBeInTheDocument();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('only sends the two displayed time ranges on request and removes stale explanations when edited', async () => {
+  await i18n.changeLanguage('en');
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(Response.json({ explanation: 'The alternative has more reserve.' }));
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <TimeScenarioDialog
+      route={route}
+      options={options}
+      connection={{ provider: 'openai', model: 'gpt-6-luna', key: 'synthetic' }}
+      online
+      returnFocusRef={{ current: null }}
+      onClose={vi.fn()}
+    />,
+  );
+  const user = userEvent.setup();
+  const pace = screen.getByRole('textbox', { name: 'Walking pace (min/km)' });
+  const explain = screen.getByRole('button', { name: 'Explain comparison with AI' });
+  expect(explain).toBeDisabled();
+  await user.clear(pace);
+  await user.type(pace, '15,5');
+  expect(screen.getByText(/^Upper estimate: .* longer$/)).toBeInTheDocument();
+  expect(fetcher).not.toHaveBeenCalled();
+  await user.click(explain);
+  expect(await screen.findByText('The alternative has more reserve.')).toBeVisible();
+  const body = fetcher.mock.calls[0]?.[1]?.body;
+  const scenario = {
+    movingSeconds: expect.any(Number),
+    pauseSeconds: 600,
+    lowerSeconds: expect.any(Number),
+    upperSeconds: expect.any(Number),
+  };
+  expect(JSON.parse(String(body))).toEqual({
+    action: 'compare',
+    provider: 'openai',
+    model: 'gpt-6-luna',
+    language: 'en',
+    comparison: { activity: 'hiking', current: scenario, alternative: scenario },
+  });
+  await user.clear(pace);
+  expect(screen.queryByText('The alternative has more reserve.')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Explain comparison with AI' })).toBeDisabled();
+  expect(fetcher).toHaveBeenCalledOnce();
+});

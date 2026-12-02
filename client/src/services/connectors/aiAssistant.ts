@@ -1,4 +1,5 @@
 import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
+import type { TimeScenarioComparison } from '../../domain/timeScenario';
 
 export const AI_PROVIDERS = {
   openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
@@ -16,7 +17,8 @@ export type RememberedAiConnection = {
 export type AiConnectionState = AiCredentials | RememberedAiConnection;
 export type AiOperation =
   | { action: 'check'; remember?: true }
-  | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary };
+  | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary }
+  | { action: 'compare'; language: 'ru' | 'en'; comparison: TimeScenarioComparison };
 
 export function aiErrorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : '';
@@ -86,10 +88,15 @@ export async function requestAi(
   signal: AbortSignal,
 ): Promise<AiReviewResult>;
 export async function requestAi(
+  credentials: AiConnectionState,
+  operation: Extract<AiOperation, { action: 'compare' }>,
+  signal: AbortSignal,
+): Promise<string>;
+export async function requestAi(
   connection: AiConnectionState,
   operation: AiOperation,
   signal: AbortSignal,
-): Promise<AiConnectionState | AiReviewResult> {
+): Promise<AiConnectionState | AiReviewResult | string> {
   const { provider, model } = connection;
   const key = 'key' in connection ? connection.key : undefined;
   const data = await postAi(
@@ -115,6 +122,14 @@ export async function requestAi(
     if ('review' in data && isAiReview(data.review)) return data.review;
     throw new Error('invalid-review');
   }
+  if (
+    operation.action === 'compare' &&
+    'explanation' in data &&
+    typeof data.explanation === 'string' &&
+    data.explanation.trim() &&
+    data.explanation.length <= 1200
+  )
+    return data.explanation;
   throw new Error('unavailable');
 }
 

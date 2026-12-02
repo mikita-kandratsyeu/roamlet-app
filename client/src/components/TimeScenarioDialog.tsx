@@ -1,0 +1,252 @@
+import { useId, useMemo, useState, type RefObject } from 'react';
+import { LoaderCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { formatNumber } from '../i18n';
+import { formatPreciseDuration } from '../domain/format';
+import { prepareRouteSchedule } from '../domain/schedule';
+import { estimateTimeScenario, type TimeScenario } from '../domain/timeScenario';
+import { paceToSpeed, speedToPace, type PersonalTimeOptions } from '../domain/time';
+import type { PlannedRoute } from '../domain/types';
+import { parseDecimalValue } from '../hooks/useDecimalField';
+import { useAiRequest } from '../hooks/useAiRequest';
+import {
+  AI_PROVIDERS,
+  requestAi,
+  type AiConnectionState,
+} from '../services/connectors/aiAssistant';
+import { Dialog } from './Dialog';
+import { Notification } from './Notification';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import './AiRouteReview.css';
+
+export function TimeScenarioDialog({
+  route,
+  options,
+  connection,
+  online,
+  returnFocusRef,
+  onClose,
+}: {
+  route: PlannedRoute;
+  options: PersonalTimeOptions;
+  connection: AiConnectionState | null;
+  online: boolean;
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const id = useId();
+  const hiking = route.activity === 'hiking';
+  const { speedKmh, stopsMinutes, fitness, surface } = options;
+  const [paceText, setPaceText] = useState<string | null>(null);
+  const [pauseText, setPauseText] = useState<string | null>(null);
+  const { state, run, cancel, reset } = useAiRequest<string>();
+  const currentPace = hiking ? speedToPace(speedKmh) : speedKmh;
+  const inputPace = paceText === null ? currentPace : parseDecimalValue(paceText, false);
+  const alternateSpeed =
+    paceText === null
+      ? speedKmh
+      : inputPace === null
+        ? null
+        : hiking
+          ? paceToSpeed(inputPace)
+          : inputPace;
+  const alternatePauses = pauseText === null ? stopsMinutes : parseDecimalValue(pauseText, true);
+  const continuous = useMemo(
+    () => prepareRouteSchedule(route.segments, [])?.endChain === 0,
+    [route.segments],
+  );
+  const current = useMemo(
+    () => estimateTimeScenario(route, { speedKmh, stopsMinutes, fitness, surface }),
+    [route, speedKmh, stopsMinutes, fitness, surface],
+  );
+  const alternative = useMemo(
+    () =>
+      alternateSpeed === null || alternatePauses === null
+        ? null
+        : estimateTimeScenario(route, {
+            speedKmh: alternateSpeed,
+            stopsMinutes: alternatePauses,
+            fitness,
+            surface,
+          }),
+    [route, alternateSpeed, alternatePauses, fitness, surface],
+  );
+  const comparison =
+    current && alternative ? { activity: route.activity, current, alternative } : null;
+  const difference = comparison
+    ? comparison.alternative.upperSeconds - comparison.current.upperSeconds
+    : null;
+  const changed =
+    comparison &&
+    (comparison.current.movingSeconds !== comparison.alternative.movingSeconds ||
+      comparison.current.pauseSeconds !== comparison.alternative.pauseSeconds ||
+      comparison.current.lowerSeconds !== comparison.alternative.lowerSeconds ||
+      difference !== 0);
+  const busy = state.status === 'pending';
+  const provider = connection ? AI_PROVIDERS[connection.provider].label : null;
+  const language = i18n.resolvedLanguage === 'ru' ? 'ru' : 'en';
+
+  return (
+    <Dialog
+      title={t('Compare time scenarios')}
+      description={t(
+        'Try a different pace or total pause time. Nothing in your route or settings changes.',
+      )}
+      compact
+      returnFocusRef={returnFocusRef}
+      onClose={() => {
+        cancel();
+        onClose();
+      }}
+      footer={
+        connection &&
+        provider &&
+        continuous &&
+        state.status !== 'done' && (
+          <div className="button-row dialog-actions ai-review-footer">
+            <Button
+              disabled={!online || busy || !changed}
+              aria-busy={busy}
+              onClick={() => {
+                if (comparison && changed && online)
+                  void run((signal) =>
+                    requestAi(connection, { action: 'compare', language, comparison }, signal),
+                  );
+              }}
+            >
+              {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
+              {t(busy ? 'Comparing scenarios…' : 'Explain comparison with AI')}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <div className="grid gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Label htmlFor={`${id}-pace`}>
+            {t(hiking ? 'Walking pace (min/km)' : 'Personal speed (km/h)')}
+            <Input
+              id={`${id}-pace`}
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={12}
+              aria-invalid={alternateSpeed === null || undefined}
+              value={
+                paceText ??
+                (currentPace === null
+                  ? ''
+                  : formatNumber(currentPace, { maximumFractionDigits: 2, useGrouping: false }))
+              }
+              onChange={(event) => {
+                reset();
+                setPaceText(event.currentTarget.value);
+              }}
+            />
+          </Label>
+          <Label htmlFor={`${id}-pauses`}>
+            {t('Stops (minutes)')}
+            <Input
+              id={`${id}-pauses`}
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={12}
+              aria-invalid={alternatePauses === null || undefined}
+              value={
+                pauseText ??
+                formatNumber(stopsMinutes, { maximumFractionDigits: 2, useGrouping: false })
+              }
+              onChange={(event) => {
+                reset();
+                setPauseText(event.currentTarget.value);
+              }}
+            />
+          </Label>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {t('This compares total pauses, not the waypoint schedule.')}
+        </p>
+        {!continuous && (
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'These estimates cover recorded sections only. AI comparison is unavailable for incomplete tracks.',
+            )}
+          </p>
+        )}
+        {(!current || !alternative) && (
+          <p role="status">{t('Enter a usable pace and a pause duration of zero or more.')}</p>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          {current && <ScenarioCard title={t('Current plan')} value={current} />}
+          {alternative && <ScenarioCard title={t('Alternative plan')} value={alternative} />}
+        </div>
+        {difference !== null && (
+          <p className="text-sm font-semibold" aria-live="polite">
+            {difference === 0
+              ? t('Same upper time estimate')
+              : t(
+                  difference > 0
+                    ? 'Upper estimate: {{duration}} longer'
+                    : 'Upper estimate: {{duration}} shorter',
+                  { duration: formatPreciseDuration(Math.abs(difference)) },
+                )}
+          </p>
+        )}
+        {provider && continuous && (
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'AI sends only the activity type and the time estimates shown here to {{provider}}.',
+              { provider },
+            )}
+          </p>
+        )}
+        {provider && continuous && !online && (
+          <p className="text-sm text-muted-foreground">
+            {t('An internet connection is required to use the AI assistant.')}
+          </p>
+        )}
+        {connection && state.status === 'done' && (
+          <section className="ai-review-card" role="status">
+            <h3>{t('AI explanation')}</h3>
+            <p className="ai-review-answer">{state.result}</p>
+          </section>
+        )}
+        {state.status === 'error' && (
+          <Notification
+            title={t('Compare time scenarios')}
+            message={t(state.message)}
+            variant="error"
+          />
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function ScenarioCard({ title, value }: { title: string; value: TimeScenario }) {
+  const { t } = useTranslation();
+  return (
+    <section className="ai-review-card" aria-label={title}>
+      <h3>{title}</h3>
+      <dl className="grid gap-2 text-sm">
+        <div>
+          <dt className="text-muted-foreground">{t('Estimated moving time')}</dt>
+          <dd>{formatPreciseDuration(value.movingSeconds)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t('Planned pauses')}</dt>
+          <dd>{formatPreciseDuration(value.pauseSeconds)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t('Estimated total with pauses')}</dt>
+          <dd>
+            {formatPreciseDuration(value.lowerSeconds)} –{' '}
+            {formatPreciseDuration(value.upperSeconds)}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}

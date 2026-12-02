@@ -7,3 +7,11 @@ export function formatDuration(seconds: number) {
     ? `${formatNumber(Math.floor(minutes / 60))} ${i18n.t('h')} ${formatNumber(minutes % 60)} ${i18n.t('min')}`
     : `${formatNumber(minutes)} ${i18n.t('min')}`;
 }
+
+export function formatPreciseDuration(seconds: number) {
+  const remainder = seconds % 60;
+  const rounded = seconds - remainder;
+  if (!remainder) return formatDuration(rounded);
+  const residual = i18n.t('{{seconds}} s', { seconds: formatNumber(remainder) });
+  return rounded ? `${formatDuration(rounded)} ${residual}` : residual;
+}

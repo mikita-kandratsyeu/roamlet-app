@@ -51,6 +51,17 @@ function inRange(value, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 }
 
+function validTimeScenario(value) {
+  const max = 100_000_000;
+  return (
+    hasFields(value, ['movingSeconds', 'pauseSeconds', 'lowerSeconds', 'upperSeconds']) &&
+    inRange(value.movingSeconds, 0, max) &&
+    inRange(value.pauseSeconds, 0, max) &&
+    inRange(value.lowerSeconds, Math.max(0, value.pauseSeconds - 1), max) &&
+    inRange(value.upperSeconds, value.lowerSeconds, max)
+  );
+}
+
 function validReviewDetails(details, pauseSeconds) {
   if (
     !hasFields(details, ['geometry'], ['totalRange', 'waypointPauses', 'stages', 'climbs']) ||
@@ -159,7 +170,7 @@ function validRequest(input) {
     !hasFields(
       input,
       ['action'],
-      ['provider', 'model', 'remember', 'language', 'summary', 'sessionId'],
+      ['provider', 'model', 'remember', 'language', 'summary', 'comparison', 'sessionId'],
     )
   )
     return false;
@@ -173,11 +184,24 @@ function validRequest(input) {
       (!Object.hasOwn(input, 'remember') || typeof input.remember === 'boolean')
     );
   if (
-    input.action !== 'review' ||
-    !hasFields(input, [...base, 'language', 'summary'], ['sessionId']) ||
     (Object.hasOwn(input, 'sessionId') &&
       (typeof input.sessionId !== 'string' || !SESSION_ID.test(input.sessionId))) ||
     !['en', 'ru'].includes(input.language)
+  )
+    return false;
+  if (input.action === 'compare') {
+    if (!hasFields(input, [...base, 'language', 'comparison'], ['sessionId'])) return false;
+    const { comparison } = input;
+    return (
+      hasFields(comparison, ['activity', 'current', 'alternative']) &&
+      ['cycling', 'hiking'].includes(comparison.activity) &&
+      validTimeScenario(comparison.current) &&
+      validTimeScenario(comparison.alternative)
+    );
+  }
+  if (
+    input.action !== 'review' ||
+    !hasFields(input, [...base, 'language', 'summary'], ['sessionId'])
   )
     return false;
   const { summary } = input;
@@ -315,9 +339,14 @@ export function createAiAssistantHandler({
     try {
       if (res.destroyed) return;
       const check = action === 'check';
-      const detailed = !check && Object.hasOwn(input.summary, 'details');
-      const tokenLimit = check ? 128 : detailed ? 1000 : 600;
-      const question = check ? 'Reply with OK.' : 'Review this route plan.';
+      const comparing = action === 'compare';
+      const detailed = action === 'review' && Object.hasOwn(input.summary, 'details');
+      const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 1000 : 600;
+      const question = check
+        ? 'Reply with OK.'
+        : comparing
+          ? 'Compare these two time scenarios.'
+          : 'Review this route plan.';
       const response = await fetcher(ENDPOINTS[input.provider], {
         method: 'POST',
         headers: { Authorization: authorization, 'Content-Type': 'application/json' },
@@ -338,9 +367,14 @@ export function createAiAssistantHandler({
             : [
                 {
                   role: 'system',
-                  content: reviewInstructions(input.language, detailed),
+                  content: comparing
+                    ? `Answer in ${input.language === 'ru' ? 'Russian' : 'English'} in plain text, up to three short sentences and no more than 1200 characters. The current and alternative scenarios are estimates for the same activity and route. All values are seconds; total ranges already include pauses. Explain which scenario leaves more time reserve for the same deadline, if the upper bounds differ, and whether the trade-off is driven by moving time, pauses, or both. If the upper bounds are equal, say so. Do not invent a deadline, departure time, safety rating, route conditions, or another numerical estimate. Do not add pauses again.`
+                    : reviewInstructions(input.language, detailed),
                 },
-                { role: 'user', content: `${question}\n${JSON.stringify(input.summary)}` },
+                {
+                  role: 'user',
+                  content: `${question}\n${JSON.stringify(comparing ? input.comparison : input.summary)}`,
+                },
               ],
         }),
         redirect: 'error',
@@ -359,6 +393,10 @@ export function createAiAssistantHandler({
       const text = data?.choices?.[0]?.message?.content;
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
         return fail(502, detailed ? 'invalid-review' : 'unavailable', 'provider');
+      }
+      if (comparing) {
+        if (text.length > 1200) return fail(502, 'unavailable', 'provider');
+        return reply(res, 200, { explanation: text.trim() });
       }
       if (detailed) {
         const review = readStructuredReview(text);

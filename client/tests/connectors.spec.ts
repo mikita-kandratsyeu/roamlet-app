@@ -31,6 +31,51 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto('/');
   await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
 });
+test('time scenarios work offline without an AI connection or changes to the plan', async ({
+  page,
+  context,
+}) => {
+  let aiRequests = 0;
+  await page.route('**/api/ai-assistant', (route) => {
+    aiRequests++;
+    return route.abort();
+  });
+  await page.getByLabel('Import GPX file').setInputFiles({
+    name: 'time-scenarios.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+      '<gpx version="1.1"><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>',
+    ),
+  });
+  await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
+  const importNotice = page
+    .locator('[data-sonner-toast][data-removed="false"]')
+    .filter({ hasText: 'GPX imported with its original points' });
+  if (await importNotice.isVisible())
+    await importNotice.getByRole('button', { name: 'Dismiss notification' }).click();
+  await context.setOffline(true);
+  const actions = page.getByRole('button', { name: 'Route actions', exact: true });
+  const open = async () => {
+    await actions.click();
+    await page.getByRole('menuitem', { name: 'Compare time scenarios' }).click();
+  };
+  await open();
+  const scenarios = page.getByRole('dialog', { name: 'Compare time scenarios' });
+  const pauses = scenarios.getByRole('textbox', { name: 'Stops (minutes)' });
+  await expect(pauses).toHaveValue('0');
+  await pauses.fill('20');
+  await expect(scenarios.getByText('Upper estimate: 20 min longer')).toBeVisible();
+  await expect(scenarios.getByRole('button', { name: 'Explain comparison with AI' })).toHaveCount(
+    0,
+  );
+  await expect(scenarios.getByRole('region', { name: 'Current plan' })).toContainText('0 min');
+  await scenarios.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await expect(actions).toBeFocused();
+  await open();
+  await expect(pauses).toHaveValue('0');
+  expect(aiRequests).toBe(0);
+});
+
 test('AI review is opt-in and sends only the previewed route summary', async ({
   page,
   context,
