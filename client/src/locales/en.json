@@ -19,6 +19,8 @@
   "Your question": "Your question",
   "Show on map": "Show on map",
   "AI is replying…": "AI is replying…",
+  "Go to latest message": "Go to latest message",
+  "Enter to send": "Enter to send",
   "The route context changed. Start a new conversation to use the current route.": "The route context changed. Start a new conversation to use the current route.",
   "Update route context": "Update route context",
   "Sending shares your message, the previous exchange and the route summary with {{provider}}. Avoid personal details. Verify AI advice independently.": "Sending shares your message, the previous exchange and the route summary with {{provider}}. Avoid personal details. Verify AI advice independently.",

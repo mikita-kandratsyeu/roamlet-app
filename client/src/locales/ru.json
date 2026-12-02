@@ -19,6 +19,8 @@
   "Your question": "Ваш вопрос",
   "Show on map": "Показать на карте",
   "AI is replying…": "ИИ готовит ответ…",
+  "Go to latest message": "К последнему сообщению",
+  "Enter to send": "Enter — отправить",
   "The route context changed. Start a new conversation to use the current route.": "Контекст маршрута изменился. Начните новый диалог, чтобы обсудить текущий маршрут.",
   "Update route context": "Обновить контекст маршрута",
   "Sending shares your message, the previous exchange and the route summary with {{provider}}. Avoid personal details. Verify AI advice independently.": "При отправке {{provider}} получит ваше сообщение, предыдущий вопрос с ответом и сводку маршрута. Не указывайте личные данные. Проверяйте советы ИИ самостоятельно.",

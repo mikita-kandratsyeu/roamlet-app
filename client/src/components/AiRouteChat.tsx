@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ArrowDown,
+  ArrowUpRight,
   ArrowUp,
   Bot,
   ChevronDown,
@@ -57,10 +59,12 @@ export function AiRouteChat({
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const cancelClear = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const context = useMemo(
     () => (route ? buildAiRouteContext(route, waypoints, timing, stopsMinutes) : null),
     [route, waypoints, timing, stopsMinutes],
@@ -89,8 +93,29 @@ export function AiRouteChat({
   }, [error]);
   useEffect(() => {
     const list = scroll.current;
-    if (open && list) list.scrollTop = list.scrollHeight;
+    if (open && list && followLatest.current) list.scrollTop = list.scrollHeight;
   }, [open, pending, turns]);
+
+  useEffect(() => {
+    const list = scroll.current;
+    if (!open || !list || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (followLatest.current) list.scrollTop = list.scrollHeight;
+      else if (list.scrollHeight - list.scrollTop - list.clientHeight <= 48) {
+        followLatest.current = true;
+        setAwayFromLatest(false);
+      }
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [open]);
+
+  function scrollToLatest() {
+    const list = scroll.current;
+    followLatest.current = true;
+    setAwayFromLatest(false);
+    if (list) list.scrollTop = list.scrollHeight;
+  }
 
   function canShow(target: AiChatTarget) {
     return (
@@ -120,6 +145,7 @@ export function AiRouteChat({
   function clear() {
     chat.refresh();
     onClearMap();
+    scrollToLatest();
   }
   function close() {
     setExpanded(false);
@@ -211,82 +237,120 @@ export function AiRouteChat({
           </div>
         </details>
       )}
-      <div
-        className="route-chat-scroll"
-        ref={scroll}
-        tabIndex={0}
-        role="region"
-        aria-label={t('Route chat messages')}
-      >
-        {!summary && <p>{t('Prepare a current route to use route chat.')}</p>}
-        {summary && !turns.length && !pending && !chat.stale && (
-          <div className="route-chat-suggestions">
-            <p>{t('What would you like to know about this route?')}</p>
-            {[
-              t('How much extra time should I allow?'),
-              t('Where is the largest sustained climb?'),
-            ].map((question) => (
-              <Button
-                key={question}
-                variant="outline"
-                type="button"
-                disabled={!canCompose}
-                onClick={() => {
-                  chat.setDraft(question);
-                  input.current?.focus();
-                }}
-              >
-                {question}
-              </Button>
+      <div className="route-chat-thread">
+        <div
+          className="route-chat-scroll"
+          ref={scroll}
+          tabIndex={0}
+          role="region"
+          aria-label={t('Route chat messages')}
+          onScroll={(event) => {
+            const list = event.currentTarget;
+            const nearLatest = list.scrollHeight - list.scrollTop - list.clientHeight <= 48;
+            followLatest.current = nearLatest;
+            setAwayFromLatest(!nearLatest);
+          }}
+        >
+          {!summary && <p>{t('Prepare a current route to use route chat.')}</p>}
+          {summary && !turns.length && !pending && !chat.stale && (
+            <div className="route-chat-suggestions">
+              <span className="route-chat-avatar" aria-hidden="true">
+                <Bot size={24} />
+              </span>
+              <h3>{t('What would you like to know about this route?')}</h3>
+              {[
+                t('How much extra time should I allow?'),
+                t('Where is the largest sustained climb?'),
+              ].map((question) => (
+                <Button
+                  key={question}
+                  variant="outline"
+                  type="button"
+                  disabled={!canCompose}
+                  onClick={() => {
+                    chat.setDraft(question);
+                    input.current?.focus();
+                  }}
+                >
+                  <span>{question}</span>
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </Button>
+              ))}
+            </div>
+          )}
+          <div className="route-chat-log" role="log" aria-label={t('Route chat conversation')}>
+            {turns.map(({ question, answer }, index) => (
+              <div className="route-chat-turn" key={index}>
+                <p className="route-chat-question">
+                  <span className="sr-only">{t('Your question')}: </span>
+                  {question}
+                </p>
+                <div className="route-chat-reply">
+                  <span className="route-chat-avatar" aria-hidden="true">
+                    <Bot size={16} />
+                  </span>
+                  <p className="route-chat-answer">
+                    <span className="sr-only">{t('AI assistant')}: </span>
+                    {answer.text}
+                  </p>
+                </div>
+                {answer.target && canShow(answer.target) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => answer.target && show(answer.target)}
+                  >
+                    <MapPin aria-hidden="true" />
+                    {t('Show on map')}
+                  </Button>
+                )}
+              </div>
             ))}
           </div>
-        )}
-        <div role="log" aria-label={t('Route chat conversation')}>
-          {turns.map(({ question, answer }, index) => (
-            <div className="route-chat-turn" key={index}>
-              <p className="route-chat-question">
-                <span className="sr-only">{t('Your question')}: </span>
-                {question}
-              </p>
+          {pending && (
+            <div role="status" className="route-chat-turn">
+              <p className="route-chat-question">{chat.draft.trim()}</p>
               <div className="route-chat-reply">
                 <span className="route-chat-avatar" aria-hidden="true">
                   <Bot size={16} />
                 </span>
-                <p className="route-chat-answer">
-                  <span className="sr-only">{t('AI assistant')}: </span>
-                  {answer.text}
-                </p>
+                <div className="route-chat-waiting">
+                  <span className="route-chat-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span>{t('AI is replying…')}</span>
+                </div>
               </div>
-              {answer.target && canShow(answer.target) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => answer.target && show(answer.target)}
-                >
-                  <MapPin aria-hidden="true" />
-                  {t('Show on map')}
-                </Button>
-              )}
             </div>
-          ))}
+          )}
         </div>
-        {pending && (
-          <div role="status" className="route-chat-turn">
-            <p className="route-chat-question">{chat.draft.trim()}</p>
-            <div className="route-chat-reply">
-              <span className="route-chat-avatar" aria-hidden="true">
-                <Bot size={16} />
-              </span>
-              <p className="route-chat-answer">{t('AI is replying…')}</p>
-            </div>
-          </div>
+        {awayFromLatest && (
+          <Button
+            className="route-chat-latest"
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={t('Go to latest message')}
+            title={t('Go to latest message')}
+            onClick={() => {
+              scroll.current?.focus({ preventScroll: true });
+              scrollToLatest();
+            }}
+          >
+            <ArrowDown aria-hidden="true" />
+          </Button>
         )}
       </div>
       <form
         className="route-chat-compose"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!canCompose || !chat.draft.trim()) return;
+          scrollToLatest();
+          input.current?.focus({ preventScroll: true });
           chat.send();
         }}
       >
@@ -318,7 +382,8 @@ export function AiRouteChat({
               event.preventDefault();
               if (!event.repeat) event.currentTarget.form?.requestSubmit();
             }}
-            disabled={!canCompose}
+            readOnly={pending}
+            disabled={!summary || !online || chat.stale}
           />
           {pending ? (
             <Button
@@ -343,10 +408,15 @@ export function AiRouteChat({
             </Button>
           )}
         </div>
-        <details className="route-chat-privacy">
-          <summary>{t('Sent to {{provider}} · Privacy and limits', { provider })}</summary>
-          <small>{disclosure}</small>
-        </details>
+        <div className="route-chat-meta">
+          <details className="route-chat-privacy">
+            <summary>{t('Sent to {{provider}} · Privacy and limits', { provider })}</summary>
+            <small>{disclosure}</small>
+          </details>
+          <span className="route-chat-keys" aria-hidden="true">
+            {t('Enter to send')}
+          </span>
+        </div>
         <span className="sr-only" id="route-chat-disclosure">
           {disclosure}
         </span>

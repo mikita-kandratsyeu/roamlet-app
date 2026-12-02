@@ -105,6 +105,12 @@ test('route chat leaves the map available and retains messages when collapsed', 
   page,
 }, testInfo) => {
   const requests: unknown[] = [];
+  const longAnswer =
+    `Allow a buffer for breaks. ${'Check the time estimate before leaving. '.repeat(20)}`.trim();
+  let releaseReply = () => {};
+  const deferredReply = new Promise<void>((resolve) => {
+    releaseReply = resolve;
+  });
   await page.route('**/api/google-calendar?**', (route) =>
     route.fulfill({ json: { available: false, connected: false } }),
   );
@@ -119,8 +125,12 @@ test('route chat leaves the map available and retains messages when collapsed', 
       await route.fulfill({ json: { connected: true } });
     } else {
       requests.push(data);
+      const turn = requests.length;
+      if (turn === 3) await deferredReply;
       await route.fulfill({
-        json: { answer: { text: 'Allow a buffer for breaks.', target: null } },
+        json: {
+          answer: { text: turn === 3 ? 'Bring water for the ride.' : longAnswer, target: null },
+        },
       });
     }
   });
@@ -158,7 +168,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   const chat = page.getByRole('complementary', { name: 'Route chat' });
   const map = page.getByRole('region', { name: 'Interactive route map' });
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-  await expect(chat.getByRole('heading')).toBeFocused();
+  await expect(chat.getByRole('heading', { name: 'Route chat', exact: true })).toBeFocused();
   await expect(map).toBeInViewport();
   const mapBox = await map.boundingBox();
   const chatBox = await chat.boundingBox();
@@ -182,7 +192,17 @@ test('route chat leaves the map available and retains messages when collapsed', 
     expect(chatBox.x + chatBox.width).toBeCloseTo(workspace.x + workspace.width, 0);
   }
   expect(requests).toHaveLength(0);
-  await chat.getByRole('button', { name: 'How much extra time should I allow?' }).click();
+  const suggestion = chat.getByRole('button', { name: 'How much extra time should I allow?' });
+  const contextCard = await chat.locator('.route-chat-context').boundingBox();
+  const composer = await chat.locator('.route-chat-composer').boundingBox();
+  const starter = await suggestion.boundingBox();
+  if (!contextCard || !composer || !starter)
+    throw new Error('Expected all chat sections to be laid out');
+  for (const section of [composer, starter]) {
+    expect(section.x).toBeCloseTo(contextCard.x, 0);
+    expect(section.x + section.width).toBeCloseTo(contextCard.x + contextCard.width, 0);
+  }
+  await suggestion.click();
   const question = chat.getByRole('textbox', { name: 'Your question' });
   const send = chat.getByRole('button', { name: 'Send to OpenAI' });
   const questionBox = await question.boundingBox();
@@ -193,6 +213,33 @@ test('route chat leaves the map available and retains messages when collapsed', 
   expect(sendBox.x).toBeGreaterThanOrEqual(questionBox.x + questionBox.width);
   await question.press('Enter');
   await expect(chat.getByRole('log')).toContainText('Allow a buffer for breaks.');
+  const reply = await chat.locator('.route-chat-reply').boundingBox();
+  if (!reply) throw new Error('Expected the assistant reply to be laid out');
+  expect(reply.x).toBeCloseTo(contextCard.x, 0);
+  await expect(question).toBeFocused();
+  await question.fill('What else?');
+  await question.press('Enter');
+  await expect(chat.getByText(longAnswer, { exact: false })).toHaveCount(2);
+  await question.fill('What should I bring?');
+  await question.press('Enter');
+  await expect(chat.getByText('AI is replying…')).toBeVisible();
+  const dot = chat.locator('.route-chat-dots i').first();
+  await expect(dot).toHaveCSS('animation-name', 'route-chat-pulse');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(dot).toHaveCSS('animation-name', 'none');
+  const thread = chat.getByRole('region', { name: 'Route chat messages' });
+  await thread.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  const latest = chat.getByRole('button', { name: 'Go to latest message' });
+  await expect(latest).toBeVisible();
+  releaseReply();
+  await expect(chat.getByRole('log')).toContainText('Bring water for the ride.');
+  await expect.poll(() => thread.evaluate((element) => element.scrollTop)).toBe(0);
+  await latest.click();
+  await expect(latest).toHaveCount(0);
+  await expect(thread).toBeFocused();
+  await expect(chat.getByText('Bring water for the ride.')).toBeInViewport();
   await chat.getByRole('button', { name: 'Collapse route chat' }).click();
   await expect(trigger).toBeFocused();
   await trigger.click();
@@ -204,7 +251,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
     .click();
   await expect(chat.getByRole('log')).toBeEmpty();
   await expect(map).toBeInViewport();
-  expect(requests).toHaveLength(1);
+  expect(requests).toHaveLength(3);
 });
 
 test('AI review is opt-in and sends only the previewed route summary', async ({
