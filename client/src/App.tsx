@@ -39,9 +39,7 @@ import { PlannerDetails } from './components/PlannerDetails';
 import { PlannerChoice } from './components/PlannerChoice';
 import { CoordinateInput, type CoordinateInputHandle } from './components/CoordinateInput';
 import { DraftPrompt } from './components/DraftPrompt';
-import { DisclaimerDialog } from './components/DisclaimerDialog';
 import { OnboardingDialog } from './components/OnboardingDialog';
-import { useDisclaimer } from './hooks/useDisclaimer';
 import { useOnboarding } from './hooks/useOnboarding';
 import { initialEditor, newIdentity, withEditorSchedule } from './domain/editorSnapshot';
 import { estimatePersonalTime } from './domain/time';
@@ -163,7 +161,6 @@ interface Confirmation {
 
 export default function App() {
   const { t } = useTranslation();
-  const disclaimer = useDisclaimer();
   const [preferences] = useState(loadPreferences);
   const [timeSyncRevision, setTimeSyncRevision] = useState(0);
   const [editorInitial] = useState(() => ({
@@ -345,9 +342,7 @@ export default function App() {
   const fail = (text: string, kind?: 'routing' | 'map') => setNotice({ text, error: true, kind });
   const [draft, setDraft] = useState<DraftRecord | null>(null);
   const [draftChecked, setDraftChecked] = useState(false);
-  const onboarding = useOnboarding(
-    disclaimer.acknowledged && draftChecked && !draft && !secondaryScreenOpen,
-  );
+  const onboarding = useOnboarding(draftChecked, Boolean(draft) || secondaryScreenOpen);
   const [draftError, setDraftError] = useState(false);
   const [writer] = useState(() => draftWriter(() => setDraftError(true)));
   const latestSnapshot = useRef(editor.snapshot);
@@ -2211,7 +2206,7 @@ export default function App() {
           </PlannerPanel>
           <RouteMap
             loadingOverlayEnabled={
-              disclaimer.acknowledged && draftChecked && !draft && !onboarding.open
+              onboarding.acknowledged && draftChecked && !draft && !onboarding.stage
             }
             key={mapRetryToken}
             online={online}
@@ -2455,8 +2450,13 @@ export default function App() {
           }}
         />
       )}
-      {!disclaimer.acknowledged && <DisclaimerDialog onAcknowledge={disclaimer.acknowledge} />}
-      {onboarding.open && <OnboardingDialog onClose={onboarding.dismiss} />}
+      {onboarding.stage && (
+        <OnboardingDialog
+          stage={onboarding.stage}
+          onAcknowledge={onboarding.acknowledge}
+          onClose={onboarding.dismiss}
+        />
+      )}
       {onboarding.storageError && (
         <Notification
           title={t('Notification')}
@@ -2465,17 +2465,17 @@ export default function App() {
           onDismiss={onboarding.dismissStorageError}
         />
       )}
-      {disclaimer.storageError && (
+      {onboarding.acknowledgementError && (
         <Notification
           title={t('Notification')}
           message={t(
             'Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.',
           )}
           variant="warning"
-          onDismiss={disclaimer.dismissStorageError}
+          onDismiss={onboarding.dismissAcknowledgementError}
         />
       )}
-      {disclaimer.acknowledged && draft && !secondaryScreenOpen && (
+      {onboarding.acknowledged && draft && !secondaryScreenOpen && (
         <DraftPrompt
           onDismiss={() => setDraft(null)}
           onDelete={() => {

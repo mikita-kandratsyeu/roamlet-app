@@ -23,6 +23,7 @@ export function Dialog({
   onClose,
   wide = false,
   compact = false,
+  contentClassName,
   initialFocusRef,
   returnFocusRef,
   dismissible = true,
@@ -36,6 +37,7 @@ export function Dialog({
   onClose: () => void;
   wide?: boolean;
   compact?: boolean;
+  contentClassName?: string;
   initialFocusRef?: RefObject<HTMLElement | null>;
   returnFocusRef?: RefObject<HTMLElement | null>;
   dismissible?: boolean;
@@ -51,7 +53,12 @@ export function Dialog({
       }}
     >
       <DialogContent
-        className={cn('dialog roamlet-dialog block', wide && 'wide', compact && 'compact')}
+        className={cn(
+          'dialog roamlet-dialog block',
+          wide && 'wide',
+          compact && 'compact',
+          contentClassName,
+        )}
         showCloseButton={false}
         {...(!description && { 'aria-describedby': undefined })}
         onEscapeKeyDown={(event) => {
@@ -75,15 +82,17 @@ export function Dialog({
           const target = returnFocusRef?.current ?? previous.current;
           if (
             target?.isConnected &&
+            target !== document.body &&
             !target.matches(':disabled') &&
             !target.closest('[hidden], [inert], [aria-hidden="true"]')
           ) {
             target.focus({ preventScroll: true });
-          } else {
-            document
-              .querySelector<HTMLElement>('.header-menu-trigger, .brand')
-              ?.focus({ preventScroll: true });
+            if (document.activeElement === target) return;
           }
+          const fallback =
+            document.querySelector<HTMLElement>('.header-menu-trigger[aria-haspopup="menu"]') ??
+            document.querySelector<HTMLElement>('.brand');
+          fallback?.focus({ preventScroll: true });
         }}
       >
         <div className="dialog-header">

@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { isDisclaimerAcknowledged, saveDisclaimerAcknowledgement } from '../domain/disclaimer';
 
 export const ONBOARDING_KEY = 'roamlet:onboarding:v1';
+export type OnboardingStage = 'safety' | 'waiting' | 'tour';
 
 function hasSeenOnboarding() {
   try {
@@ -10,7 +12,10 @@ function hasSeenOnboarding() {
   }
 }
 
-export function useOnboarding(ready: boolean) {
+export function useOnboarding(draftChecked: boolean, blocked: boolean) {
+  const [acknowledged, setAcknowledged] = useState(isDisclaimerAcknowledged);
+  const [acknowledgedHere, setAcknowledgedHere] = useState(false);
+  const [acknowledgementError, setAcknowledgementError] = useState(false);
   const [seen, setSeen] = useState(hasSeenOnboarding);
   const [replaying, setReplaying] = useState(false);
   const [storageError, setStorageError] = useState(false);
@@ -26,8 +31,24 @@ export function useOnboarding(ready: boolean) {
     setSeen(true);
   }
 
+  const stage: OnboardingStage | null = !acknowledged
+    ? 'safety'
+    : !draftChecked && acknowledgedHere && !seen
+      ? 'waiting'
+      : draftChecked && !blocked && (!seen || replaying)
+        ? 'tour'
+        : null;
+
   return {
-    open: ready && (!seen || replaying),
+    stage,
+    acknowledged,
+    acknowledge: () => {
+      setAcknowledgementError(!saveDisclaimerAcknowledgement());
+      setAcknowledgedHere(true);
+      setAcknowledged(true);
+    },
+    acknowledgementError,
+    dismissAcknowledgementError: () => setAcknowledgementError(false),
     replay: () => setReplaying(true),
     dismiss,
     storageError,

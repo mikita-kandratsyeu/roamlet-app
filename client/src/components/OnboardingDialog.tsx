@@ -1,7 +1,18 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Bookmark, Compass, Mountain, Route } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  Compass,
+  FileText,
+  Info,
+  Mountain,
+  Route,
+  ShieldCheck,
+} from 'lucide-react';
 import { Dialog } from './Dialog';
+import type { OnboardingStage } from '../hooks/useOnboarding';
 import { Button } from './ui/button';
 import './OnboardingDialog.css';
 
@@ -13,7 +24,15 @@ const stops = [
   [318, 38],
 ];
 
-export function OnboardingDialog({ onClose }: { onClose: () => void }) {
+export function OnboardingDialog({
+  stage,
+  onAcknowledge,
+  onClose,
+}: {
+  stage: OnboardingStage;
+  onAcknowledge: () => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const next = useRef<HTMLButtonElement>(null);
@@ -47,43 +66,77 @@ export function OnboardingDialog({ onClose }: { onClose: () => void }) {
       ),
     },
   ];
-  const { icon: Icon, title, description } = steps[index];
+  const safety = stage !== 'tour';
+  const waiting = stage === 'waiting';
+  const { icon, title, description } = steps[index];
+  const Icon = safety ? ShieldCheck : icon;
   const last = index === steps.length - 1;
+  const heading = t('Before you plan');
 
   return (
     <Dialog
-      title={t('Welcome to Roamlet')}
+      title={safety ? heading : t('Welcome to Roamlet')}
       compact
+      contentClassName="onboarding-dialog"
+      dismissible={!safety}
       onClose={onClose}
       initialFocusRef={next}
       footer={
         <div className="onboarding-actions">
-          <Button variant="ghost" onClick={onClose}>
-            {t('Skip tour')}
-          </Button>
+          {!safety && (
+            <Button variant="ghost" onClick={onClose}>
+              {t('Skip tour')}
+            </Button>
+          )}
           <div className="onboarding-step-actions">
+            {!safety && (
+              <Button
+                variant="outline"
+                aria-label={t('Previous step')}
+                disabled={index === 0}
+                onClick={() => {
+                  if (index === 1) next.current?.focus();
+                  setIndex(index - 1);
+                }}
+              >
+                <ArrowLeft aria-hidden="true" />
+              </Button>
+            )}
             <Button
-              variant="outline"
-              aria-label={t('Previous step')}
-              disabled={index === 0}
+              ref={next}
+              aria-disabled={waiting || undefined}
               onClick={() => {
-                if (index === 1) next.current?.focus();
-                setIndex(index - 1);
+                if (waiting) return;
+                if (safety) onAcknowledge();
+                else if (last) onClose();
+                else setIndex(index + 1);
               }}
             >
-              <ArrowLeft aria-hidden="true" />
-            </Button>
-            <Button ref={next} onClick={last ? onClose : () => setIndex(index + 1)}>
-              {last ? t('Start planning') : t('Next step')}
+              {waiting
+                ? t('Checking for a saved draft…')
+                : safety
+                  ? t('Understood')
+                  : last
+                    ? t('Start planning')
+                    : t('Next step')}
               <ArrowRight aria-hidden="true" />
             </Button>
           </div>
         </div>
       }
     >
-      <div className="onboarding-story" key={index}>
-        <div className="onboarding-art" aria-hidden="true">
-          <svg viewBox="0 0 360 176" fill="none" preserveAspectRatio="xMidYMid slice">
+      <div className="onboarding-story">
+        <div
+          className="onboarding-art"
+          data-scene={safety ? 'safety' : index}
+          aria-hidden="true"
+          key={safety ? 'safety' : index}
+        >
+          <svg viewBox="0 0 360 176" fill="none">
+            <path
+              className="onboarding-water"
+              d="M-12 161 Q83 178 110 132T228 100Q305 130 370 21"
+            />
             <g className="onboarding-contours">
               <path d="M-30 122 Q58 150 97 73T198 32Q264 68 322-20" />
               <path d="M-29 105 Q53 134 86 59T196 17Q259 47 299-20" />
@@ -95,33 +148,73 @@ export function OnboardingDialog({ onClose }: { onClose: () => void }) {
               <path d="M278 202 Q312 167 324 137T381 133" />
             </g>
             <path className="onboarding-route-guide" d={routePath} />
-            <path className="onboarding-route" d={routePath} pathLength={100} />
+            {!safety && <path className="onboarding-route" d={routePath} pathLength={100} />}
             {stops.map(([x, y], stop) => (
               <circle
                 key={x}
-                className={stop === index ? 'onboarding-stop current' : 'onboarding-stop'}
+                className={
+                  !safety && stop === index ? 'onboarding-stop current' : 'onboarding-stop'
+                }
                 cx={x}
                 cy={y}
-                r={stop === index ? 7 : 4}
+                r={!safety && stop === index ? 7 : 4}
               />
             ))}
           </svg>
-          <span className="onboarding-art-icon">
-            <Icon size={24} />
+          <span className="onboarding-art-brand">
+            <Compass size={17} /> Roamlet
           </span>
+          <div className="onboarding-art-preview">
+            <span className="onboarding-art-icon">
+              <Icon size={22} />
+            </span>
+            {!safety && index === 0 && <span>{t('Route planner')}</span>}
+            {!safety && index === 1 && <span>{t('Round trip')}</span>}
+            {!safety && index === 2 && (
+              <svg viewBox="0 0 90 28" className="onboarding-profile" fill="none">
+                <path
+                  d="M0 26 12 20 20 22 36 10 44 13 60 2 73 16 90 24"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                />
+              </svg>
+            )}
+            {!safety && index === 3 && (
+              <span className="onboarding-gpx">
+                <FileText size={16} /> GPX
+              </span>
+            )}
+            {safety && <span>{t('Route planner')}</span>}
+          </div>
         </div>
-        <div className="onboarding-progress" aria-hidden="true">
-          {steps.map((step, stepIndex) => (
-            <span key={step.title} data-reached={stepIndex <= index} />
-          ))}
+        <div className="onboarding-copy" aria-live="polite" aria-atomic="true">
+          {safety ? (
+            <div>
+              <h3>{t('Plan with care')}</h3>
+              <aside className="onboarding-notice" role="note">
+                <Info size={19} aria-hidden="true" />
+                <p>
+                  {t(
+                    'Routes do not guarantee safety or access. Check restrictions, weather and trail conditions yourself. Travel times and elevations are approximate. Full details are available in Help.',
+                  )}
+                </p>
+              </aside>
+            </div>
+          ) : (
+            <div className="onboarding-slide" key={index}>
+              <div className="onboarding-progress" aria-hidden="true">
+                {steps.map((step, stepIndex) => (
+                  <span key={step.title} data-reached={stepIndex <= index} />
+                ))}
+              </div>
+              <p className="onboarding-count">
+                {t('Step {{step}} of {{total}}', { step: index + 1, total: steps.length })}
+              </p>
+              <h3>{title}</h3>
+              <p>{description}</p>
+            </div>
+          )}
         </div>
-      </div>
-      <div className="onboarding-copy" aria-live="polite" aria-atomic="true">
-        <p className="onboarding-count">
-          {t('Step {{step}} of {{total}}', { step: index + 1, total: steps.length })}
-        </p>
-        <h3>{title}</h3>
-        <p>{description}</p>
       </div>
     </Dialog>
   );

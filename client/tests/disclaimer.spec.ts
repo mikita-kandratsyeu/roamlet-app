@@ -119,7 +119,7 @@ test('the disclaimer precedes draft recovery and language switching still works'
       '<gpx version="1.1"><trk><trkseg><trkpt lat="47.26" lon="11.4"/><trkpt lat="47.27" lon="11.41"/></trkseg></trk></gpx>',
     ),
   });
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+  await expect(page.getByText('Original geometry preserved', { exact: true })).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(async () => {
@@ -170,7 +170,9 @@ test('the disclaimer precedes draft recovery and language switching still works'
   await expect(tour).toHaveCount(0);
   await restore.click();
   await tour.getByRole('button', { name: 'Skip tour' }).click();
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Route actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Export', exact: true })).toBeEnabled();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('menuitemradio', { name: 'Русский' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
@@ -180,16 +182,21 @@ test('the disclaimer precedes draft recovery and language switching still works'
 
 test('first-run tour teaches the steps, remembers completion and can be replayed', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.goto('/');
   const tour = page.getByRole('dialog', { name: 'Welcome to Roamlet' });
-  await expect(page.getByRole('dialog', { name: 'Before you plan' })).toBeVisible();
   await expect(tour).toHaveCount(0);
+  const modal = page.getByRole('dialog', { name: 'Before you plan' });
+  await expect(modal).toBeVisible();
+  const original = await modal.elementHandle();
   await page.getByRole('button', { name: 'Understood' }).click();
+  await expect(tour).toBeVisible();
+  expect(await tour.evaluate((element, original) => element === original, original)).toBe(true);
   const next = tour.getByRole('button', { name: 'Next step' });
   await expect(next).toBeFocused();
   await expect(tour.getByText('Step 1 of 4')).toBeVisible();
   await expect(tour.locator('.onboarding-route')).toHaveCSS('animation-name', 'onboarding-trace');
+  await page.screenshot({ path: testInfo.outputPath('onboarding.png'), animations: 'disabled' });
   await page.keyboard.press('Enter');
   await expect(tour.getByRole('heading', { name: 'Choose how to plan' })).toBeVisible();
   await tour.getByRole('button', { name: 'Previous step' }).click();

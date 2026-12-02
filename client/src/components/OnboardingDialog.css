@@ -1,17 +1,41 @@
-.onboarding-art {
-  position: relative;
+[data-slot='dialog-overlay']:has(+ .onboarding-dialog),
+.dialog.roamlet-dialog.compact.onboarding-dialog {
+  z-index: 110;
+}
+
+.dialog.roamlet-dialog.compact.onboarding-dialog {
+  width: min(820px, calc(100vw - 32px));
+  max-width: none;
+  padding: clamp(16px, 3vw, 26px);
+  gap: 14px;
+  border-radius: 24px;
+  box-shadow: 0 24px 96px color-mix(in srgb, black 35%, transparent);
+}
+
+.onboarding-dialog .dialog-header {
+  align-items: center;
+  min-height: 44px;
+}
+
+.onboarding-story {
   display: grid;
-  place-items: center;
-  height: clamp(100px, 25dvh, 192px);
+  grid-template-columns: 1.08fr 1fr;
+  gap: clamp(18px, 4vw, 40px);
+  align-items: center;
+}
+
+.onboarding-art {
+  --art-accent: #baf891;
+  position: relative;
+  min-width: 0;
+  height: clamp(180px, 46dvh, 346px);
+  isolation: isolate;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  color: var(--primary);
-  background: radial-gradient(
-    ellipse at 24% 85%,
-    color-mix(in srgb, var(--primary) 23%, var(--surface)),
-    color-mix(in srgb, var(--primary) 7%, var(--surface))
-  );
+  border-radius: 17px;
+  color: var(--art-accent);
+  background:
+    radial-gradient(ellipse at 68% 20%, #326c52, transparent 72%),
+    linear-gradient(155deg, #214b3c, #0a241f 78%);
 }
 
 .onboarding-art > svg {
@@ -19,6 +43,20 @@
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.onboarding-art[data-scene='2'] {
+  --art-accent: #e2eea2;
+}
+
+.onboarding-art[data-scene='3'] {
+  --art-accent: #aeead3;
+}
+
+.onboarding-water {
+  stroke: #65bdb4;
+  stroke-width: 15;
+  opacity: 0.17;
 }
 
 .onboarding-contours,
@@ -36,38 +74,71 @@
 .onboarding-route {
   stroke: currentColor;
   stroke-dasharray: 100;
-  animation: onboarding-trace 650ms ease-out both;
+  filter: drop-shadow(0 0 5px currentColor);
+  animation: onboarding-trace 840ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
 }
 
 .onboarding-stop {
-  fill: var(--surface);
+  fill: #163b30;
   stroke: currentColor;
   stroke-width: 2;
 }
 
 .onboarding-stop.current {
   fill: currentColor;
-  stroke: var(--surface);
+  stroke: #163b30;
+}
+
+.onboarding-art-brand,
+.onboarding-art-preview {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 750;
+}
+
+.onboarding-art-brand {
+  inset: 16px auto auto 16px;
+  color: #e9fff0;
+  letter-spacing: 0.035em;
+}
+
+.onboarding-art-preview {
+  inset: auto 14px 14px auto;
+  max-width: calc(100% - 28px);
+  padding: 6px 12px 6px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 29%, transparent);
+  border-radius: 13px;
+  background: #112b24e8;
+  box-shadow: 0 8px 26px #091e19;
+  animation: onboarding-reveal 350ms ease-out 70ms both;
 }
 
 .onboarding-art-icon {
-  position: absolute;
-  inset: 12px auto auto 12px;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-surface);
-  animation: onboarding-reveal 270ms ease-out both;
+  flex: none;
+  width: 35px;
+  height: 35px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 17%, transparent);
+}
+
+.onboarding-profile {
+  width: 90px;
+}
+
+.onboarding-gpx {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .onboarding-progress {
   display: flex;
   gap: 5px;
-  margin-block: 14px 12px;
+  margin-block-end: 16px;
 }
 
 .onboarding-progress span {
@@ -82,21 +153,46 @@
 }
 
 .onboarding-copy {
-  min-block-size: 145px;
   color: var(--muted-foreground);
 }
 
+.onboarding-slide {
+  animation: onboarding-reveal 250ms ease-out both;
+}
+
 .onboarding-copy .onboarding-count {
-  font-weight: 650;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
 
 .onboarding-copy h3 {
-  margin-block: 4px 6px;
+  margin-block: 6px 10px;
   color: var(--foreground);
-  font-size: clamp(21px, 5vw, 27px);
-  font-weight: 750;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  font-size: clamp(25px, 4.2vw, 39px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.onboarding-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.onboarding-notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--primary);
 }
 
 .onboarding-actions,
@@ -108,14 +204,44 @@
 
 .onboarding-actions {
   justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.onboarding-step-actions {
+  margin-inline-start: auto;
 }
 
 .onboarding-actions button {
   min-height: 44px;
   min-width: 44px;
   height: auto;
-  padding-inline: 10px;
+  padding-inline: 12px;
   white-space: normal;
+}
+
+.onboarding-actions [aria-disabled='true'] {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+@media (max-width: 620px) {
+  .onboarding-story {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .onboarding-art {
+    height: clamp(104px, 26dvh, 208px);
+  }
+
+  .onboarding-progress {
+    margin-block-end: 9px;
+  }
+
+  .onboarding-notice {
+    padding: 12px;
+  }
 }
 
 @keyframes onboarding-trace {
@@ -139,10 +265,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dialog.roamlet-dialog:has(.onboarding-story),
-  [data-slot='dialog-overlay']:has(+ .roamlet-dialog .onboarding-story),
+  .dialog.roamlet-dialog.onboarding-dialog,
+  [data-slot='dialog-overlay']:has(+ .onboarding-dialog),
   .onboarding-route,
-  .onboarding-art-icon {
+  .onboarding-art-preview,
+  .onboarding-slide {
     animation: none;
   }
 }
