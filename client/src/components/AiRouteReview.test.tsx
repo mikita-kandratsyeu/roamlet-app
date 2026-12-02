@@ -39,7 +39,8 @@ it('cancels a pending review when route geometry changes even with identical sum
   const props = {
     connection: { provider: 'openai' as const, model: 'gpt-4.1-mini', key: 'synthetic' },
     route,
-    movingSeconds: 1800,
+    timing: { moving: 1800, movingRange: { lower: 1500, upper: 2400 } },
+    waypoints: route.waypoints,
     stopsMinutes: 2,
     online: true,
     returnFocusRef: { current: null },

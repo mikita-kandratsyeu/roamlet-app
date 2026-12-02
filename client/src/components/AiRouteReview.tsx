@@ -1,15 +1,21 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { BotMessageSquare, Info, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../i18n';
-import type { PlannedRoute } from '../domain/types';
+import type { PlannedRoute, Waypoint } from '../domain/types';
+import {
+  aiReviewSections,
+  buildAiRouteSummary,
+  type AiReviewResult,
+  type AiReviewTiming,
+  type AiRouteSummary,
+} from '../domain/aiReview';
 import { formatDuration } from '../domain/format';
 import { useAiRequest } from '../hooks/useAiRequest';
 import {
   AI_PROVIDERS,
   requestAi,
   type AiConnectionState,
-  type AiRouteSummary,
 } from '../services/connectors/aiAssistant';
 import { Dialog } from './Dialog';
 import { Notification } from './Notification';
@@ -19,7 +25,8 @@ import './AiRouteReview.css';
 export function AiRouteReview({
   connection,
   route,
-  movingSeconds,
+  timing,
+  waypoints,
   stopsMinutes,
   online,
   returnFocusRef,
@@ -27,7 +34,8 @@ export function AiRouteReview({
 }: {
   connection: AiConnectionState | null;
   route: PlannedRoute | null;
-  movingSeconds: number | null;
+  timing: AiReviewTiming | null;
+  waypoints: readonly Waypoint[];
   stopsMinutes: number;
   online: boolean;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
@@ -35,18 +43,10 @@ export function AiRouteReview({
 }) {
   const { i18n } = useTranslation();
   const language = i18n.resolvedLanguage === 'ru' ? 'ru' : 'en';
-  const summary: AiRouteSummary | null =
-    route && movingSeconds !== null
-      ? {
-          activity: route.activity,
-          distanceMetres: Math.round(route.stats.distance),
-          movingSeconds: Math.round(movingSeconds),
-          pauseSeconds: Math.round(stopsMinutes * 60),
-          ...(route.stats.ascent === undefined
-            ? {}
-            : { ascentMetres: Math.round(route.stats.ascent) }),
-        }
-      : null;
+  const summary = useMemo(
+    () => (route ? buildAiRouteSummary(route, waypoints, timing, stopsMinutes) : null),
+    [route, waypoints, timing, stopsMinutes],
+  );
   const revision = JSON.stringify([summary, language]);
   const [preview] = useState(() => ({ route, revision, connection }));
   const current =
@@ -84,9 +84,12 @@ function ReviewDialog({
 }) {
   const { t } = useTranslation();
   const provider = AI_PROVIDERS[connection.provider].label;
-  const { state, run, cancel } = useAiRequest<string>();
+  const { state, run, cancel } = useAiRequest<AiReviewResult>();
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const busy = state.status === 'pending';
+  useEffect(() => {
+    if (state.status === 'done') previewHeading.current?.focus({ preventScroll: true });
+  }, [state.status]);
   const close = () => {
     cancel();
     onClose();
@@ -98,17 +101,77 @@ function ReviewDialog({
     const residual = t('{{seconds}} s', { seconds: formatNumber(remainder) });
     return minutes ? `${formatDuration(minutes)} ${residual}` : residual;
   };
+  const previewDistance = (metres: number) =>
+    `${formatNumber(metres / 1000, { maximumFractionDigits: 3 })} ${t('km')}`;
+  const { details } = summary;
+  const labels = {
+    pace: t('Pace and effort'),
+    breaks: t('Break planning'),
+    buffer: t('Time buffer'),
+    limitations: t('What remains uncertain'),
+  };
   const fields = [
     [t('Activity'), t(summary.activity === 'cycling' ? 'Cycling' : 'Hiking')],
-    [
-      t('Distance'),
-      `${formatNumber(summary.distanceMetres / 1000, { maximumFractionDigits: 3 })} ${t('km')}`,
-    ],
+    [t('Distance'), previewDistance(summary.distanceMetres)],
     [t('Estimated moving time'), previewDuration(summary.movingSeconds)],
     [t('Planned pauses'), previewDuration(summary.pauseSeconds)],
   ];
   if (summary.ascentMetres !== undefined) {
     fields.push([t('Elevation gain'), `${formatNumber(summary.ascentMetres)} ${t('m')}`]);
+  }
+  if (details.totalRange) {
+    fields.push([
+      t('Estimated total with pauses'),
+      `${previewDuration(details.totalRange.lowerSeconds)} – ${previewDuration(details.totalRange.upperSeconds)}`,
+    ]);
+  }
+  const supportingFields = [
+    [
+      t('Track continuity'),
+      t(
+        {
+          continuous: 'Continuous track',
+          gaps: 'Track has gaps',
+          unknown: 'Track continuity unknown',
+        }[details.geometry],
+      ),
+    ],
+  ];
+  if (details.waypointPauses) {
+    supportingFields.push([t('Waypoints with pauses'), formatNumber(details.waypointPauses.count)]);
+    supportingFields.push([
+      t('Longest waypoint pause'),
+      previewDuration(details.waypointPauses.longestSeconds),
+    ]);
+  } else {
+    supportingFields.push([t('Pause basis'), t('Total only, not assigned to waypoints')]);
+  }
+  if (details.stages) {
+    supportingFields.push([t('Route stages'), formatNumber(details.stages.count)]);
+    supportingFields.push([
+      t('Longest stage'),
+      t('Stage {{number}} · {{distance}}', {
+        number: formatNumber(details.stages.longest.number),
+        distance: previewDistance(details.stages.longest.distanceMetres),
+      }),
+    ]);
+  }
+  if (details.climbs) {
+    supportingFields.push([
+      t('Sustained climbs in available data'),
+      formatNumber(details.climbs.count),
+    ]);
+    if (details.climbs.largest) {
+      const { startMetres, lengthMetres, gainMetres } = details.climbs.largest;
+      supportingFields.push([
+        t('Largest sustained climb'),
+        t('From {{start}} · {{length}} long · {{gain}} gained', {
+          start: previewDistance(startMetres),
+          length: previewDistance(lengthMetres),
+          gain: `${formatNumber(gainMetres)} ${t('m')}`,
+        }),
+      ]);
+    }
   }
   return (
     <Dialog
@@ -117,7 +180,7 @@ function ReviewDialog({
         state.status === 'done'
           ? undefined
           : t(
-              'Only the summary below is sent to {{provider}}. Coordinates and route names are not sent.',
+              'Only the summary below is sent to {{provider}}. Names, coordinates and departure date are not sent.',
               { provider },
             )
       }
@@ -126,38 +189,38 @@ function ReviewDialog({
       initialFocusRef={previewHeading}
       returnFocusRef={returnFocusRef}
       footer={
-        <div className="button-row dialog-actions ai-review-footer">
-          <Button
-            disabled={state.status !== 'done' && (!online || busy)}
-            aria-busy={busy}
-            onClick={() => {
-              if (state.status === 'done') close();
-              else if (online)
-                void run((signal) =>
-                  requestAi(connection, { action: 'review', language, summary }, signal),
-                );
-            }}
-          >
-            {busy && (
-              <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-            )}
-            {state.status === 'done'
-              ? t('Done')
-              : busy
-                ? t('Reviewing route plan')
-                : t('Send to {{provider}}', { provider })}
-          </Button>
-        </div>
+        state.status !== 'done' && (
+          <div className="button-row dialog-actions ai-review-footer">
+            <Button
+              disabled={!online || busy}
+              aria-busy={busy}
+              onClick={() => {
+                if (online)
+                  void run((signal) =>
+                    requestAi(connection, { action: 'review', language, summary }, signal),
+                  );
+              }}
+            >
+              {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
+              {busy ? t('Reviewing route plan') : t('Send to {{provider}}', { provider })}
+            </Button>
+          </div>
+        )
       }
     >
       {state.status === 'done' ? (
         <div className="ai-review-result">
           <section className="ai-review-card" aria-label={t('AI recommendations')} role="status">
-            <h3>
+            <h3 ref={previewHeading} tabIndex={-1}>
               <BotMessageSquare size={18} aria-hidden="true" />
               {t('AI recommendations')}
             </h3>
-            <p className="ai-review-answer">{state.result}</p>
+            {aiReviewSections.map((section) => (
+              <div className="ai-review-topic" key={section}>
+                <h4>{labels[section]}</h4>
+                <p className="ai-review-answer">{state.result[section]}</p>
+              </div>
+            ))}
           </section>
           <p className="ai-review-note">
             <Info size={16} aria-hidden="true" />
@@ -172,6 +235,14 @@ function ReviewDialog({
           </h3>
           <dl className="ai-review-metrics">
             {fields.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <dl className="ai-review-support">
+            {supportingFields.map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
                 <dd>{value}</dd>

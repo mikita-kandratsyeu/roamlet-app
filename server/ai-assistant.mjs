@@ -18,10 +18,13 @@ const ENDPOINTS = {
 };
 const MAX_RESPONSE = 32 * 1024;
 const MAX_TEXT = 3000;
+const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
+const MAX_REVIEW_SECTION = 600;
 const BEARER = /^Bearer [\x21-\x7e]{1,512}$/;
 const SESSION_ID = /^[a-f0-9]{32}$/;
 const errors = {
   'invalid-data': 'Invalid AI assistant request.',
+  'invalid-review': 'The provider did not return a complete route review.',
   'too-large': 'AI assistant request exceeds the size limit.',
   permission: 'AI assistant request is not permitted.',
   configuration: 'AI assistant is not enabled on this deployment.',
@@ -46,6 +49,97 @@ function hasFields(value, required, optional = []) {
 
 function inRange(value, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
+}
+
+function validReviewDetails(details, pauseSeconds) {
+  if (
+    !hasFields(details, ['geometry'], ['totalRange', 'waypointPauses', 'stages', 'climbs']) ||
+    !['continuous', 'gaps', 'unknown'].includes(details.geometry)
+  )
+    return false;
+  if (Object.hasOwn(details, 'totalRange')) {
+    const range = details.totalRange;
+    if (
+      details.geometry !== 'continuous' ||
+      !hasFields(range, ['lowerSeconds', 'upperSeconds']) ||
+      !inRange(range.lowerSeconds, pauseSeconds, 100_000_000) ||
+      !inRange(range.upperSeconds, range.lowerSeconds, 100_000_000)
+    )
+      return false;
+  }
+  if (Object.hasOwn(details, 'waypointPauses')) {
+    const pauses = details.waypointPauses;
+    if (
+      !hasFields(pauses, ['count', 'longestSeconds']) ||
+      !inRange(pauses.count, 0, 1000) ||
+      !inRange(pauses.longestSeconds, pauses.count ? 60 : 0, pauseSeconds) ||
+      (pauses.count === 0 && (pauseSeconds !== 0 || pauses.longestSeconds !== 0)) ||
+      (pauses.count > 0 && pauseSeconds > pauses.longestSeconds * pauses.count)
+    )
+      return false;
+  }
+  if (Object.hasOwn(details, 'stages')) {
+    const stages = details.stages;
+    if (
+      details.geometry !== 'continuous' ||
+      !hasFields(stages, ['count', 'longest']) ||
+      !inRange(stages.count, 1, 49) ||
+      !hasFields(stages.longest, ['number', 'distanceMetres']) ||
+      !inRange(stages.longest.number, 1, stages.count) ||
+      !inRange(stages.longest.distanceMetres, 1, 100_000_000)
+    )
+      return false;
+  }
+  if (Object.hasOwn(details, 'climbs')) {
+    const climbs = details.climbs;
+    if (!hasFields(climbs, ['count'], ['largest']) || !inRange(climbs.count, 0, 100_000))
+      return false;
+    if (!climbs.count) return !Object.hasOwn(climbs, 'largest');
+    const largest = climbs.largest;
+    if (
+      !hasFields(largest, ['startMetres', 'lengthMetres', 'gainMetres']) ||
+      !inRange(largest.startMetres, 0, 100_000_000) ||
+      !inRange(largest.lengthMetres, 300, 100_000_000) ||
+      !inRange(largest.gainMetres, 20, 100_000_000)
+    )
+      return false;
+  }
+  return true;
+}
+
+function readStructuredReview(text) {
+  let value;
+  const content = text.trim();
+  const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(content);
+  try {
+    value = JSON.parse(fenced?.[1] ?? content);
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+  if (
+    !hasFields(value, REVIEW_SECTIONS) ||
+    !REVIEW_SECTIONS.every(
+      (section) =>
+        typeof value[section] === 'string' &&
+        value[section].trim() &&
+        value[section].length <= MAX_REVIEW_SECTION,
+    )
+  )
+    return null;
+  return Object.fromEntries(REVIEW_SECTIONS.map((section) => [section, value[section].trim()]));
+}
+
+function reviewInstructions(language, detailed) {
+  const locale = language === 'ru' ? 'Russian' : 'English';
+  if (!detailed)
+    return `Reply in ${locale} in plain text, up to three concise recommendations. Use only the supplied route facts. Treat moving time and pauses as separate estimates; do not invent missing elevation, weather, trail conditions, or daylight times. Do not certify that a route is safe.`;
+  return `Review a hiking or cycling plan in ${locale}, using only the supplied anonymous facts. Return only one JSON object with exactly these string keys: ${REVIEW_SECTIONS.join(', ')}. Write 1–3 concise sentences per string, at most ${MAX_REVIEW_SECTION} characters each, with no headings, markdown or links.
+- pace: explain workload and suggest how to pace the longest stage or largest sustained climb, if known. Distance markers are measured from the start along recorded geometry; stage durations and local speeds are not provided.
+- breaks: use the actual planned pause total and, when supplied, the count and longest waypoint pause. If only an aggregate exists, suggest a sensible distribution without pretending to know pause locations.
+- buffer: explain the upper end of the supplied total time range as a planning reference, not a guarantee. The range already includes pauses; do not add them again. If no range is supplied, say so and suggest a conditional reserve, not an invented arrival time.
+- limitations: explain the most consequential missing data. If geometry has gaps or is unknown, estimates do not cover travel through missing sections. If total ascent is absent, do not infer it or claim a flat route.
+The numerical units are metres and seconds; use readable kilometres and minutes in your reply. Do not invent terrain, weather, trail access, daylight, opening hours, stops, heights, route conditions or safety. Do not certify the route as safe. Offer concrete, conditional adjustments, and distinguish recommendations from supplied facts.`;
 }
 
 function validModel({ provider, model }) {
@@ -91,13 +185,15 @@ function validRequest(input) {
     hasFields(
       summary,
       ['activity', 'distanceMetres', 'movingSeconds', 'pauseSeconds'],
-      ['ascentMetres'],
+      ['ascentMetres', 'details'],
     ) &&
     ['cycling', 'hiking'].includes(summary.activity) &&
     inRange(summary.distanceMetres, 0, 100_000_000) &&
     inRange(summary.movingSeconds, 0, 100_000_000) &&
     inRange(summary.pauseSeconds, 0, 100_000_000) &&
-    (!Object.hasOwn(summary, 'ascentMetres') || inRange(summary.ascentMetres, 0, 100_000_000))
+    (!Object.hasOwn(summary, 'ascentMetres') || inRange(summary.ascentMetres, 0, 100_000_000)) &&
+    (!Object.hasOwn(summary, 'details') ||
+      validReviewDetails(summary.details, summary.pauseSeconds))
   );
 }
 
@@ -219,7 +315,8 @@ export function createAiAssistantHandler({
     try {
       if (res.destroyed) return;
       const check = action === 'check';
-      const tokenLimit = check ? 128 : 600;
+      const detailed = !check && Object.hasOwn(input.summary, 'details');
+      const tokenLimit = check ? 128 : detailed ? 1000 : 600;
       const question = check ? 'Reply with OK.' : 'Review this route plan.';
       const response = await fetcher(ENDPOINTS[input.provider], {
         method: 'POST',
@@ -241,7 +338,7 @@ export function createAiAssistantHandler({
             : [
                 {
                   role: 'system',
-                  content: `Reply in ${input.language === 'ru' ? 'Russian' : 'English'} in plain text, up to three concise recommendations. Use only the supplied route facts. Treat moving time and pauses as separate estimates; do not invent missing elevation, weather, trail conditions, or daylight times. Do not certify that a route is safe.`,
+                  content: reviewInstructions(input.language, detailed),
                 },
                 { role: 'user', content: `${question}\n${JSON.stringify(input.summary)}` },
               ],
@@ -261,7 +358,12 @@ export function createAiAssistantHandler({
       const data = await readProviderJson(response, signal);
       const text = data?.choices?.[0]?.message?.content;
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
-        return fail(502, 'unavailable', 'provider');
+        return fail(502, detailed ? 'invalid-review' : 'unavailable', 'provider');
+      }
+      if (detailed) {
+        const review = readStructuredReview(text);
+        if (!review) return fail(502, 'invalid-review', 'provider');
+        return reply(res, 200, { review });
       }
       if (!check) return reply(res, 200, { text: text.trim() });
       if (input.remember) {

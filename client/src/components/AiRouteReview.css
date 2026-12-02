@@ -55,6 +55,40 @@
   overflow-wrap: anywhere;
 }
 
+.ai-review-topic + .ai-review-topic,
+.ai-review-support {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-review-topic h4 {
+  margin: 0 0 4px;
+  font-weight: 650;
+}
+
+.ai-review-support {
+  display: grid;
+  gap: 6px;
+  font-size: var(--font-size-label);
+}
+
+.ai-review-support > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 10px;
+}
+
+.ai-review-support dt {
+  color: var(--muted-foreground);
+}
+
+.ai-review-support dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 .ai-review-note {
   display: flex;
   align-items: baseline;

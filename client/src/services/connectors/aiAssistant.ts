@@ -1,4 +1,4 @@
-import type { Activity } from '../../domain/types';
+import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
 
 export const AI_PROVIDERS = {
   openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
@@ -14,13 +14,6 @@ export type RememberedAiConnection = {
   sessionId: string;
 };
 export type AiConnectionState = AiCredentials | RememberedAiConnection;
-export type AiRouteSummary = {
-  activity: Activity;
-  distanceMetres: number;
-  movingSeconds: number;
-  pauseSeconds: number;
-  ascentMetres?: number;
-};
 export type AiOperation =
   | { action: 'check'; remember?: true }
   | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary };
@@ -46,6 +39,8 @@ export function aiErrorMessage(error: unknown) {
       return 'Enter a model ID and API key.';
     case 'invalid-data':
       return 'Check the API key, model or route summary.';
+    case 'invalid-review':
+      return 'The AI provider returned an incomplete review. Try again.';
     default:
       return 'The AI request failed. Try again.';
   }
@@ -89,12 +84,12 @@ export async function requestAi(
   credentials: AiConnectionState,
   operation: Extract<AiOperation, { action: 'review' }>,
   signal: AbortSignal,
-): Promise<string>;
+): Promise<AiReviewResult>;
 export async function requestAi(
   connection: AiConnectionState,
   operation: AiOperation,
   signal: AbortSignal,
-): Promise<AiConnectionState | string> {
+): Promise<AiConnectionState | AiReviewResult> {
   const { provider, model } = connection;
   const key = 'key' in connection ? connection.key : undefined;
   const data = await postAi(
@@ -116,15 +111,25 @@ export async function requestAi(
     const lease = readLease(data);
     if (lease) return { provider, model, ...lease };
   }
-  if (
-    operation.action === 'review' &&
-    'text' in data &&
-    typeof data.text === 'string' &&
-    data.text.trim() &&
-    data.text.length <= 3000
-  )
-    return data.text;
+  if (operation.action === 'review') {
+    if ('review' in data && isAiReview(data.review)) return data.review;
+    throw new Error('invalid-review');
+  }
   throw new Error('unavailable');
+}
+
+function isAiReview(value: unknown): value is AiReviewResult {
+  if (value === null || typeof value !== 'object') return false;
+  const entries = Object.entries(value);
+  return (
+    entries.length === aiReviewSections.length &&
+    aiReviewSections.every((section) =>
+      entries.some(
+        ([key, text]) =>
+          key === section && typeof text === 'string' && text.trim() && text.length <= 600,
+      ),
+    )
+  );
 }
 
 function readLease(data: object) {

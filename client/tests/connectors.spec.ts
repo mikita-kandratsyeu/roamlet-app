@@ -1,5 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 const password = 'synthetic-backup-password';
+const aiReview = {
+  pace: 'Start at an easy pace.',
+  breaks: 'Allow more time for breaks.',
+  buffer: 'Use the upper estimate as a reference.',
+  limitations: 'Current trail conditions are unknown.',
+};
 async function openConnections(page: Page) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Connections', exact: true }).click();
@@ -59,8 +65,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
       await route.fulfill({ status: 504, json: { error: { code: 'timeout' } } });
     } else
       await route.fulfill({
-        json:
-          data.action === 'check' ? { connected: true } : { text: 'Allow more time for breaks.' },
+        json: data.action === 'check' ? { connected: true } : { review: aiReview },
       });
   });
   const routeActions = page.getByRole('button', { name: 'Route actions', exact: true });
@@ -149,6 +154,8 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   const preview = page.getByRole('dialog', { name: 'Review route plan' });
   const metrics = preview.getByRole('region', { name: 'Request preview' });
   await expect(metrics.getByText('Estimated moving time')).toBeVisible();
+  await expect(metrics.getByText('Estimated total with pauses')).toBeVisible();
+  await expect(metrics.getByText('Continuous track')).toBeVisible();
   await expect(metrics.getByText(/\bkm$/)).toBeVisible();
   await expect(metrics.getByText(/\bmin\b/).first()).toBeVisible();
   await expect(preview.getByText('Elevation gain')).toHaveCount(0);
@@ -177,6 +184,14 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(preview.getByRole('status', { name: 'AI recommendations' })).toContainText(
     'Allow more time for breaks.',
   );
+  for (const section of [
+    'Pace and effort',
+    'Break planning',
+    'Time buffer',
+    'What remains uncertain',
+  ]) {
+    await expect(preview.getByRole('heading', { name: section, exact: true })).toBeVisible();
+  }
   await expect(metrics).toHaveCount(0);
   expect(requests[3]).toEqual(requests[2]);
   expect(requests[2]).toEqual({
@@ -189,9 +204,15 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
       distanceMetres: expect.any(Number),
       movingSeconds: expect.any(Number),
       pauseSeconds: 0,
+      details: expect.objectContaining({
+        geometry: 'continuous',
+        totalRange: { lowerSeconds: expect.any(Number), upperSeconds: expect.any(Number) },
+      }),
     },
   });
-  await preview.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(preview.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0);
+  await expect(preview.getByRole('heading', { name: 'AI recommendations' })).toBeFocused();
+  await preview.getByRole('button', { name: 'Close dialog', exact: true }).click();
   await expect(routeActions).toBeFocused();
 
   await openConnections(page);
@@ -261,7 +282,7 @@ test('remembered AI connection restores without the key in browser JavaScript an
       });
     else if (data.action === 'review') {
       expect(data.sessionId).toBe(sessionId);
-      await route.fulfill({ json: { text: 'Session restored.' } });
+      await route.fulfill({ json: { review: aiReview } });
     } else {
       expect(data.action).toBe('disconnect');
       await context.clearCookies({ name: /^roamlet-ai-/ });
@@ -327,7 +348,7 @@ test('remembered AI connection restores without the key in browser JavaScript an
   await review.click();
   const preview = page.getByRole('dialog', { name: 'Review route plan' });
   await preview.getByRole('button', { name: 'Send to OpenAI' }).click();
-  await expect(preview.getByText('Session restored.')).toBeVisible();
+  await expect(preview.getByText(aiReview.buffer)).toBeVisible();
   await page.keyboard.press('Escape');
   await openConnections(page);
   await card.getByRole('button', { name: 'Disconnect AI assistant' }).click();

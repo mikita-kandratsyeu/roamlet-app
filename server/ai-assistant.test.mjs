@@ -87,6 +87,7 @@ test('OpenRouter accepts namespaced model IDs and only uses its fixed endpoint',
       return response;
     },
   });
+
   const input = { action: 'check', provider: 'openrouter', model: 'openai/gpt-6-luna' };
   const headers = { authorization: 'Bearer synthetic-openrouter-key' };
   assert.deepEqual((await request(handler, input, headers)).body, { connected: true });
@@ -94,6 +95,68 @@ test('OpenRouter accepts namespaced model IDs and only uses its fixed endpoint',
   const result = await request(handler, input, headers);
   assert.equal(result.status, 429);
   assert.equal(result.body.error.code, 'quota');
+});
+
+test('detailed reviews forward bounded anonymous facts and require all four answer sections', async () => {
+  const summary = {
+    ...review.summary,
+    details: {
+      geometry: 'continuous',
+      totalRange: { lowerSeconds: 1800, upperSeconds: 2400 },
+      waypointPauses: { count: 1, longestSeconds: 120 },
+      stages: { count: 2, longest: { number: 2, distanceMetres: 1200 } },
+      climbs: { count: 1, largest: { startMetres: 300, lengthMetres: 400, gainMetres: 35 } },
+    },
+  };
+  const structured = {
+    pace: 'Keep the first stage easy.',
+    breaks: 'Use the planned pause.',
+    buffer: 'Use the upper estimate as a reference.',
+    limitations: 'No current trail data.',
+  };
+  let content = JSON.stringify(structured);
+  let calls = 0;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (_url, options) => {
+      calls++;
+      const payload = JSON.parse(options.body);
+      assert.deepEqual(JSON.parse(payload.messages[1].content.split('\n')[1]), summary);
+      assert.match(payload.messages[0].content, /already includes pauses/);
+      assert.match(payload.messages[0].content, /pace, breaks, buffer, limitations/);
+      return Response.json({ choices: [{ message: { content } }] });
+    },
+  });
+  assert.deepEqual((await request(handler, { ...review, summary })).body, { review: structured });
+  content = `\`\`\`json\n${JSON.stringify(structured)}\n\`\`\``;
+  assert.deepEqual((await request(handler, { ...review, summary })).body, { review: structured });
+  content = JSON.stringify({ pace: 'Incomplete advice' });
+  const incomplete = await request(handler, { ...review, summary });
+  assert.equal(incomplete.status, 502);
+  assert.equal(incomplete.body.error.code, 'invalid-review');
+  const { longest } = summary.details.stages;
+  const withPrivatePoint = {
+    ...summary,
+    details: {
+      ...summary.details,
+      stages: {
+        ...summary.details.stages,
+        longest: { ...longest, name: 'Private waypoint' },
+      },
+    },
+  };
+  assert.equal((await request(handler, { ...review, summary: withPrivatePoint })).status, 400);
+  assert.equal(
+    (
+      await request(handler, {
+        ...review,
+        summary: { ...summary, details: { ...summary.details, geometry: 'gaps' } },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(calls, 3);
 });
 
 test('AI proxy rejects cross-origin requests and extra route or endpoint data before contacting a provider', async () => {

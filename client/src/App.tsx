@@ -2353,7 +2353,8 @@ export default function App() {
         <AiRouteReview
           connection={aiConnection}
           route={canUseRoute && !secondaryScreenOpen ? result : null}
-          movingSeconds={personalTime?.moving ?? result?.stats.duration ?? null}
+          timing={personalTime}
+          waypoints={editor.scheduleWaypoints}
           stopsMinutes={stopsMinutes}
           online={online}
           returnFocusRef={routeActionsTrigger}

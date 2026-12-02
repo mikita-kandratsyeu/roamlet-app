@@ -5,6 +5,7 @@ const CODES = new Set([
   'configuration',
   'conflict',
   'invalid-data',
+  'invalid-review',
   'local',
   'network',
   'not-found',
