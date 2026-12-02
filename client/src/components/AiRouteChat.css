@@ -273,7 +273,11 @@
   }
 }
 
-.route-chat-turn > button {
+.route-chat-reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--muted-foreground);
   margin-inline-start: calc(var(--route-chat-avatar-size) + var(--route-chat-reply-gap));
 }
 
@@ -499,6 +503,12 @@
 
   .route-chat-compose {
     padding-block-end: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .route-chat-reply-actions button,
+  .route-chat-plan-actions button {
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .route-chat-header > .route-chat-avatar,

@@ -6,6 +6,7 @@ import {
   ArrowUp,
   Bot,
   ChevronDown,
+  Copy,
   MapPin,
   Maximize2,
   Minimize2,
@@ -161,6 +162,14 @@ export function AiRouteChat({
   function close() {
     setExpanded(false);
     onClose();
+  }
+  async function copyAnswer(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t('Answer copied'));
+    } catch {
+      toast.error(t('Could not copy the answer. Select the text and copy it manually.'));
+    }
   }
   return (
     <aside
@@ -319,17 +328,29 @@ export function AiRouteChat({
                     {answer.text}
                   </p>
                 </div>
-                {answer.target && canShow(answer.target) && (
+                <div className="route-chat-reply-actions">
                   <Button
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => answer.target && show(answer.target)}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('Copy answer')}
+                    title={t('Copy answer')}
+                    onClick={() => void copyAnswer(answer.text)}
                   >
-                    <MapPin aria-hidden="true" />
-                    {t('Show on map')}
+                    <Copy aria-hidden="true" />
                   </Button>
-                )}
+                  {answer.target && canShow(answer.target) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => answer.target && show(answer.target)}
+                    >
+                      <MapPin aria-hidden="true" />
+                      {t('Show on map')}
+                    </Button>
+                  )}
+                </div>
                 {proposal && planning && !chat.stale && (
                   <section className="route-chat-proposal" aria-label={t('Proposed stops')}>
                     <h3>
@@ -341,42 +362,44 @@ export function AiRouteChat({
                         <li key={point.id}>{point.name}</li>
                       ))}
                     </ol>
-                    {planning.preview === proposal ? (
-                      <>
-                        <p role="status">
-                          {t(
-                            'The dashed line only shows stop order. Applying replaces the current stops and updates the draft route.',
-                          )}
-                        </p>
-                        <div className="route-chat-plan-actions">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => planning.onApply(proposal)}
-                          >
-                            {t('Apply stops')}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={planning.onDismiss}
-                          >
-                            {t('Dismiss preview')}
-                          </Button>
-                        </div>
-                      </>
-                    ) : (
+                    {planning.preview === proposal && (
+                      <p role="status">
+                        {t(
+                          'The dashed line only shows stop order. Applying replaces the current stops and updates the draft route.',
+                        )}
+                      </p>
+                    )}
+                    <div className="route-chat-plan-actions">
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => planning.onPreview(proposal)}
+                        onClick={() => {
+                          if (planning.preview === proposal) planning.onDismiss();
+                          else {
+                            setExpanded(false);
+                            planning.onPreview(proposal);
+                          }
+                        }}
                       >
                         <MapPin aria-hidden="true" />
-                        {t('Preview stops on map')}
+                        {planning.preview === proposal
+                          ? t('Dismiss preview')
+                          : t('Preview stops on map')}
                       </Button>
-                    )}
+                      {planning.preview === proposal && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => {
+                            heading.current?.focus({ preventScroll: true });
+                            planning.onApply(proposal);
+                          }}
+                        >
+                          {t('Apply stops')}
+                        </Button>
+                      )}
+                    </div>
                   </section>
                 )}
               </div>
@@ -466,7 +489,10 @@ export function AiRouteChat({
               size="icon"
               aria-label={t('Stop response')}
               title={t('Stop response')}
-              onClick={chat.stop}
+              onClick={() => {
+                input.current?.focus({ preventScroll: true });
+                chat.stop();
+              }}
             >
               <Square aria-hidden="true" />
             </Button>

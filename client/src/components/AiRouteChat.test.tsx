@@ -118,6 +118,36 @@ it('keeps a proposed stop private and requires a preview before applying changes
   expect(screen.queryByRole('button', { name: 'Apply stops' })).not.toBeInTheDocument();
 });
 
+it('copies only the answer text and reports clipboard denial', async () => {
+  await i18n.changeLanguage('en');
+  const user = userEvent.setup();
+  const write = vi.spyOn(navigator.clipboard, 'writeText');
+  const text = 'Take an extra break.';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>().mockResolvedValue(Response.json({ answer: { text, target: null } })),
+  );
+  try {
+    render(
+      <>
+        <Toaster />
+        <AiRouteChat {...props} />
+      </>,
+    );
+    await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'How should I plan?');
+    await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+    const copy = await screen.findByRole('button', { name: 'Copy answer' });
+    await user.click(copy);
+    expect(write).toHaveBeenCalledExactlyOnceWith(text);
+    await screen.findByText('Answer copied');
+    write.mockRejectedValueOnce(new Error('Permission denied'));
+    await user.click(copy);
+    await screen.findByText('Could not copy the answer. Select the text and copy it manually.');
+  } finally {
+    write.mockRestore();
+  }
+});
+
 it('shows request errors in Sonner and keeps the question available to retry', async () => {
   await i18n.changeLanguage('en');
   const fetcher = vi

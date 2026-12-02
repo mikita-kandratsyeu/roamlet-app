@@ -282,7 +282,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
 
 test('route chat builds a draft from supplied coordinates only after approval', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.route('**/api/google-calendar?**', (route) =>
     route.fulfill({ json: { available: false, connected: false } }),
   );
@@ -320,8 +320,22 @@ test('route chat builds a draft from supplied coordinates only after approval', 
     chat.getByRole('region', { name: 'Proposed stops' }).getByRole('listitem'),
   ).toHaveCount(2);
   await expect(pins).toHaveCount(0);
-  await chat.getByRole('button', { name: 'Preview stops on map' }).click();
+  if (testInfo.project.use.isMobile) {
+    await chat.getByRole('button', { name: 'Expand route chat' }).click();
+    await expect(chat.getByRole('button', { name: 'Restore route chat view' })).toBeVisible();
+  }
+  const preview = chat.getByRole('button', { name: 'Preview stops on map' });
+  await preview.press('Enter');
+  const dismiss = chat.getByRole('button', { name: 'Dismiss preview' });
+  await expect(dismiss).toBeFocused();
+  if (testInfo.project.use.isMobile) {
+    await expect(chat.getByRole('button', { name: 'Expand route chat' })).toBeVisible();
+  }
   await expect(pins).toHaveCount(0);
+  await dismiss.press('Enter');
+  await expect(preview).toBeFocused();
+  await expect(chat.getByRole('button', { name: 'Apply stops' })).toHaveCount(0);
+  await preview.press('Enter');
   await chat.getByRole('button', { name: 'Apply stops' }).click();
   await expect(pins).toHaveCount(2);
   await chat.getByRole('button', { name: 'Collapse route chat' }).click();
