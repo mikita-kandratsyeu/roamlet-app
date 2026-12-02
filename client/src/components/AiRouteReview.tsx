@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { BotMessageSquare, ChevronRight, Info, LoaderCircle, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../i18n';
@@ -30,6 +30,7 @@ export function AiRouteReview({
   online: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const trigger = useRef<HTMLButtonElement>(null);
   const language = i18n.resolvedLanguage === 'ru' ? 'ru' : 'en';
   const summary: AiRouteSummary | null =
     route && movingSeconds !== null
@@ -51,6 +52,7 @@ export function AiRouteReview({
     <>
       <div className="ai-review-entry">
         <Button
+          ref={trigger}
           type="button"
           variant="ghost"
           className="ai-review-trigger"
@@ -71,6 +73,7 @@ export function AiRouteReview({
           summary={summary}
           language={language}
           online={online}
+          returnFocusRef={trigger}
           onClose={() => setPreview(null)}
         />
       )}
@@ -83,12 +86,14 @@ function ReviewDialog({
   summary,
   language,
   online,
+  returnFocusRef,
   onClose,
 }: {
   connection: AiConnectionState;
   summary: AiRouteSummary;
   language: 'ru' | 'en';
   online: boolean;
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -131,7 +136,9 @@ function ReviewDialog({
             )
       }
       onClose={close}
+      compact
       initialFocusRef={previewHeading}
+      returnFocusRef={returnFocusRef}
       footer={
         <div className="button-row dialog-actions ai-review-footer">
           <Button

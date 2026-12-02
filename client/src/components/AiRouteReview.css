@@ -86,11 +86,11 @@
   margin: 12px 0 0;
 }
 
-@media (max-width: 560px) {
-  .roamlet-dialog .ai-review-footer {
-    margin-top: 0;
-  }
+.roamlet-dialog.compact .ai-review-footer {
+  margin-top: 0;
+}
 
+@media (max-width: 560px) {
   .ai-review-footer > button {
     width: 100%;
   }

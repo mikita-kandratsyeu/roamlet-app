@@ -28,7 +28,7 @@ test.beforeEach(async ({ page, context }) => {
 test('AI review is opt-in and sends only the previewed route summary', async ({
   page,
   context,
-}) => {
+}, testInfo) => {
   const requests: unknown[] = [];
   let acceptedKey = false;
   let rejectReview = true;
@@ -120,6 +120,10 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   const actionRow = await review.boundingBox();
   const plannerContent = await page.locator('.planner-scroll').boundingBox();
   expect(actionRow!.width).toBeGreaterThan(plannerContent!.width * 0.85);
+  const importedToast = activeToast.filter({ hasText: 'GPX imported with its original points' });
+  if (await importedToast.isVisible()) {
+    await importedToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  }
   await review.click();
   const preview = page.getByRole('dialog', { name: 'Review route plan' });
   const metrics = preview.getByRole('region', { name: 'Request preview' });
@@ -134,6 +138,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
       .locator('.dialog-body')
       .evaluate((element) => element.scrollWidth <= element.clientWidth),
   ).toBe(true);
+  await preview.screenshot({ path: testInfo.outputPath('ai-review-preview.png') });
   await context.setOffline(true);
   await expect(preview.getByRole('button', { name: 'Send to OpenRouter' })).toBeDisabled();
   await expect(warningToast).toContainText('An internet connection is required');
@@ -246,7 +251,9 @@ test('remembered AI connection restores without the key in browser JavaScript an
   const remember = settings.getByRole('checkbox', { name: 'Remember for 24 hours' });
   const rememberLabel = settings.getByText('Remember for 24 hours', { exact: true });
   await expect(remember).not.toBeChecked();
-  const rememberRow = settings.locator('label').filter({ has: remember });
+  const rememberRow = settings.locator('label').filter({
+    has: page.getByRole('checkbox', { name: 'Remember for 24 hours' }),
+  });
   const uncheckedBorder = await rememberRow.evaluate(
     (element) => getComputedStyle(element).borderColor,
   );

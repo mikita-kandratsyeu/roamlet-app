@@ -24,6 +24,7 @@ export function Dialog({
   wide = false,
   compact = false,
   initialFocusRef,
+  returnFocusRef,
   dismissible = true,
 }: {
   title: string;
@@ -36,6 +37,7 @@ export function Dialog({
   wide?: boolean;
   compact?: boolean;
   initialFocusRef?: RefObject<HTMLElement | null>;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   dismissible?: boolean;
 }) {
   const { t } = useTranslation();
@@ -70,7 +72,7 @@ export function Dialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const target = previous.current;
+          const target = returnFocusRef?.current ?? previous.current;
           if (
             target?.isConnected &&
             !target.matches(':disabled') &&

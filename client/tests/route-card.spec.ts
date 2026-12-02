@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   await page
     .getByLabel('Import GPX file')
     .setInputFiles({ name: 'card.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(gpx) });
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
 });
 
 test('AI export preview stays private and usable in both languages and themes', async ({ page, context }, testInfo) => {
@@ -32,7 +32,8 @@ test('AI export preview stays private and usable in both languages and themes', 
     for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
       await page.locator('.header-menu-theme-option').nth(theme === 'dark' ? 1 : 0).click();
-      await page.getByRole('button', { name: /^(Export|Экспорт)$/, exact: true }).click();
+      await page.getByRole('button', { name: /^(Route actions|Действия с маршрутом)$/ }).click();
+      await page.getByRole('menuitem', { name: /^(Export|Экспорт)$/ }).click();
       const dialog = page.getByRole('dialog', { name: /^(Export route|Экспорт маршрута)$/ });
       await dialog.getByRole('button', { name: /^(Export format|Формат экспорта)$/ }).click();
       await page.getByRole('menuitemradio', { name: /^(For AI|Для ИИ)$/ }).click();
@@ -64,7 +65,9 @@ test('AI export preview stays private and usable in both languages and themes', 
       await privacyCard.locator('#ai-export-privacy-hint').click();
       await expect(privacy).not.toBeChecked();
       expect(await preview.inputValue()).not.toContain('"locationData"');
-      await expect(dialog.getByRole('complementary', { name: /^(Before sharing with AI|Перед отправкой в чат с ИИ)$/ })).toBeVisible();
+      const sharingName = /^(Before sharing with AI|Перед отправкой в чат с ИИ)$/;
+      await dialog.locator('summary').filter({ hasText: sharingName }).click();
+      await expect(dialog.getByRole('complementary', { name: sharingName })).toBeVisible();
       expect(await preview.evaluate((element) => element.clientHeight)).toBeGreaterThanOrEqual(180);
       const copy = dialog.getByRole('button', { name: /^(Copy for AI|Скопировать для ИИ)$/ });
       await copy.scrollIntoViewIfNeeded();
