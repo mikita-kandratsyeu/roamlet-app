@@ -196,13 +196,41 @@
 }
 
 .route-chat-suggestions button {
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 8px;
   width: 100%;
   height: auto;
   min-height: 44px;
   padding: 8px 12px;
   white-space: normal;
   text-align: left;
+}
+
+.route-chat-suggestions > p {
+  margin: 0 0 4px;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+}
+
+.route-chat-suggestion-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.route-chat-suggestion-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.route-chat-suggestion-arrow {
+  color: var(--muted-foreground);
 }
 
 .route-chat-suggestions h3 {

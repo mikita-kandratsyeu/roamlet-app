@@ -80,6 +80,52 @@ it('sends only the previewed facts and bounded follow-up, and focuses local geom
   ]);
 });
 
+it('adapts starting questions to available facts and editable stops', async () => {
+  await i18n.changeLanguage('en');
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(
+      Response.json({ answer: { text: 'I can suggest reversing the stops.', target: null } }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  const coordinates: Coordinate[] = [
+    [11, 47],
+    [11.01, 47],
+  ];
+  const routeWithoutHeights = {
+    ...route,
+    segments: [coordinates],
+    stats: calculateStats([coordinates], 'hiking'),
+  };
+  const { rerender } = render(<AiRouteChat {...props} route={routeWithoutHeights} />);
+  expect(
+    screen.getByRole('button', { name: 'What do the available time estimates cover?' }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Where is the largest sustained climb?' }),
+  ).not.toBeInTheDocument();
+  const planning = { points: [], onPreview: vi.fn(), onDismiss: vi.fn(), onApply: vi.fn() };
+  rerender(<AiRouteChat {...props} route={null} planning={planning} />);
+  expect(screen.getByRole('button', { name: 'How do I set a start and finish?' })).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Suggest the reverse order for my stops.' }),
+  ).not.toBeInTheDocument();
+  const points = coordinates.map((coordinate, index) => ({
+    id: String(index),
+    name: `Stop ${index + 1}`,
+    coordinate,
+  }));
+  rerender(<AiRouteChat {...props} route={null} planning={{ ...planning, points }} />);
+  const reverse = 'Suggest the reverse order for my stops.';
+  await userEvent.setup().click(screen.getByRole('button', { name: reverse }));
+  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({
+    pointCount: 2,
+    messages: [{ role: 'user', content: reverse }],
+  });
+  await screen.findByText('I can suggest reversing the stops.');
+  expect(planning.onApply).not.toHaveBeenCalled();
+});
+
 it('keeps a proposed stop private and requires a preview before applying changes', async () => {
   await i18n.changeLanguage('en');
   const coordinate: Coordinate = [37.64001, 55.73001];

@@ -2,14 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
+  ArrowDownUp,
   ArrowUpRight,
   ArrowUp,
   Bot,
   ChevronDown,
+  CircleHelp,
+  Clock3,
   Copy,
   MapPin,
   Maximize2,
   Minimize2,
+  Mountain,
   RefreshCw,
   Route,
   Shield,
@@ -159,6 +163,36 @@ export function AiRouteChat({
 
   const hasContext = Boolean(summary || planning);
   const canCompose = hasContext && online && !chat.stale && !pending;
+  const stopCount = planning?.points.length ?? 0;
+  const suggestions = summary
+    ? [
+        {
+          Icon: Clock3,
+          question: summary.details.totalRange
+            ? t('How much extra time should I allow?')
+            : t('What do the available time estimates cover?'),
+        },
+        summary.details.climbs?.largest
+          ? { Icon: Mountain, question: t('Where is the largest sustained climb?') }
+          : summary.details.stages && summary.details.stages.count > 1
+            ? { Icon: Route, question: t('Which stage is the longest?') }
+            : {
+                Icon: CircleHelp,
+                question: t('What information is missing from this route estimate?'),
+              },
+      ]
+    : [
+        {
+          Icon: MapPin,
+          question:
+            stopCount === 0
+              ? t('How do I set a start and finish?')
+              : t('How do I add a stop by coordinates?'),
+        },
+      ];
+  if (stopCount >= 2) {
+    suggestions.push({ Icon: ArrowDownUp, question: t('Suggest the reverse order for my stops.') });
+  }
   const disclosure = t(
     'Sending shares your message, up to two recent exchanges and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
     { provider },
@@ -276,7 +310,11 @@ export function AiRouteChat({
           {!hasContext && !chat.stale && <p>{t('Prepare a current route to use route chat.')}</p>}
           {hasContext && !turns.length && !pending && !chat.stale && !error && (
             <div className="route-chat-suggestions">
-              <h3>{t('What would you like to know about this route?')}</h3>
+              <h3>
+                {summary
+                  ? t('What would you like to know about this route?')
+                  : t('Let’s plan a route')}
+              </h3>
               {!summary && (
                 <p>
                   {t(
@@ -284,17 +322,7 @@ export function AiRouteChat({
                   )}
                 </p>
               )}
-              {[
-                ...(summary
-                  ? [
-                      t('How much extra time should I allow?'),
-                      t('Where is the largest sustained climb?'),
-                    ]
-                  : []),
-                ...(planning && planning.points.length >= 2
-                  ? [t('Propose a route through my map stops.')]
-                  : []),
-              ].map((question) => (
+              {suggestions.map(({ question, Icon }) => (
                 <Button
                   key={question}
                   variant="outline"
@@ -302,8 +330,15 @@ export function AiRouteChat({
                   disabled={!canCompose}
                   onClick={() => send(question)}
                 >
-                  <span>{question}</span>
-                  <ArrowUpRight size={15} aria-hidden="true" />
+                  <span className="route-chat-suggestion-icon" aria-hidden="true">
+                    <Icon size={16} />
+                  </span>
+                  <span className="route-chat-suggestion-label">{question}</span>
+                  <ArrowUpRight
+                    className="route-chat-suggestion-arrow"
+                    size={15}
+                    aria-hidden="true"
+                  />
                 </Button>
               ))}
             </div>

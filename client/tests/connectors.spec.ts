@@ -193,6 +193,9 @@ test('route chat leaves the map available and retains messages when collapsed', 
   }
   expect(requests).toHaveLength(0);
   const suggestion = chat.getByRole('button', { name: 'How much extra time should I allow?' });
+  await expect(
+    chat.getByRole('button', { name: 'Where is the largest sustained climb?' }),
+  ).toHaveCount(0);
   const contextCard = await chat.locator('.route-chat-context').boundingBox();
   const composer = await chat.locator('.route-chat-composer').boundingBox();
   const starter = await suggestion.boundingBox();
