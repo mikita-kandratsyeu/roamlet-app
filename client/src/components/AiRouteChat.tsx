@@ -20,6 +20,7 @@ import {
 import { toast } from 'sonner';
 import { CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
 import { buildAiRouteContext, type AiReviewTiming } from '../domain/aiReview';
+import { formatDistance } from '../domain/format';
 import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
 import { useAiRouteChat } from '../hooks/useAiRouteChat';
 import { translateMessage } from '../i18n';
@@ -258,18 +259,6 @@ export function AiRouteChat({
           <X aria-hidden="true" />
         </Button>
       </header>
-      {summary && (
-        <details className="route-chat-context">
-          <summary>
-            <Route size={16} aria-hidden="true" />
-            {t('Route context')}
-            <ChevronDown size={16} aria-hidden="true" />
-          </summary>
-          <div className="route-chat-context-body">
-            <AiRouteSummaryPreview summary={summary} />
-          </div>
-        </details>
-      )}
       <div className="route-chat-thread">
         <div
           className="route-chat-scroll"
@@ -474,6 +463,26 @@ export function AiRouteChat({
       >
         {!online && (
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
+        )}
+        {summary && (
+          <details className="route-chat-context">
+            <summary>
+              <span className="route-chat-context-icon" aria-hidden="true">
+                <Route size={16} />
+              </span>
+              <span className="route-chat-context-label">{t('Route context')}</span>
+              <span className="route-chat-context-distance">
+                {formatDistance(summary.distanceMetres)}
+              </span>
+              <ChevronDown className="route-chat-context-chevron" size={16} aria-hidden="true" />
+            </summary>
+            <div className="route-chat-context-body">
+              <p className="route-chat-context-note">
+                {t('This summary is included with each message.')}
+              </p>
+              <AiRouteSummaryPreview summary={summary} />
+            </div>
+          </details>
         )}
         {chat.stale ? (
           <div className="route-chat-context-change">

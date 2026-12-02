@@ -198,10 +198,20 @@ test('route chat leaves the map available and retains messages when collapsed', 
   const starter = await suggestion.boundingBox();
   if (!contextCard || !composer || !starter)
     throw new Error('Expected all chat sections to be laid out');
+  expect(contextCard.y).toBeGreaterThan(starter.y + starter.height);
+  expect(contextCard.y + contextCard.height).toBeLessThanOrEqual(composer.y);
   for (const section of [composer, starter]) {
     expect(section.x).toBeCloseTo(contextCard.x, 0);
     expect(section.x + section.width).toBeCloseTo(contextCard.x + contextCard.width, 0);
   }
+  const routeContext = chat.locator('.route-chat-context summary');
+  await expect(routeContext).toContainText(/\d.*km/);
+  await routeContext.press('Enter');
+  await expect(chat.getByText('This summary is included with each message.')).toBeVisible();
+  await expect(chat.getByText('Estimated moving time', { exact: true })).toBeVisible();
+  await routeContext.press('Enter');
+  await expect(chat.getByText('This summary is included with each message.')).toBeHidden();
+  expect(requests).toHaveLength(0);
   const question = chat.getByRole('textbox', { name: 'Your question' });
   const send = chat.getByRole('button', { name: 'Send to OpenAI' });
   const questionBox = await question.boundingBox();

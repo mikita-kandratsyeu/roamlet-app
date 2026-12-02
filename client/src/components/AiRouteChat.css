@@ -101,19 +101,20 @@
 }
 
 .route-chat-context {
-  flex: none;
-  margin: 12px var(--route-chat-gutter) 0;
+  min-width: 0;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--muted) 30%, var(--surface));
 }
 
 .route-chat-context summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 8px 12px;
+  min-height: 44px;
+  padding: 6px 10px;
   cursor: pointer;
+  border-radius: inherit;
   font-weight: 600;
   font-size: 0.82rem;
   list-style: none;
@@ -123,19 +124,55 @@
   display: none;
 }
 
-.route-chat-context summary svg:last-child {
-  margin-inline-start: auto;
+.route-chat-context summary:hover {
+  background: var(--muted);
+}
+
+.route-chat-context-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.route-chat-context-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.route-chat-context-distance {
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.route-chat-context-chevron {
+  flex: none;
+  color: var(--muted-foreground);
   transition: transform 160ms ease;
 }
 
-.route-chat-context[open] summary svg:last-child {
+.route-chat-context[open] .route-chat-context-chevron {
   transform: rotate(180deg);
 }
 
 .route-chat-context-body {
   max-height: min(22vh, 220px);
   overflow-y: auto;
-  padding: 0 12px 12px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.route-chat-context-body .route-chat-context-note {
+  margin: 0 0 8px;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
 }
 
 .route-chat-log {
@@ -412,7 +449,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .route-chat-context summary svg:last-child {
+  .route-chat-context-chevron {
     transition: none;
   }
 }
