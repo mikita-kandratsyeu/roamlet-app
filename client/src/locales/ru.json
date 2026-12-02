@@ -428,6 +428,8 @@
   "Could not reach GitHub. Check your connection, then retry.": "Не удалось связаться с GitHub. Проверьте интернет и повторите попытку.",
   "GitHub backups are limited to 3 MiB encrypted data and fewer than 1000 directory entries.": "Для копий GitHub доступны до 3 МиБ зашифрованных данных и менее 1000 записей в папке.",
   "Connections": "Подключения",
+  "Saved routes: {{total}}": "Сохранённых маршрутов: {{total}}",
+  "Saved route count unavailable": "Число сохранённых маршрутов недоступно",
   "Active connections: {{total}}": "Активных подключений: {{total}}",
   "Checking active connections…": "Проверяем подключения…",
   "Active connection count unavailable": "Число активных подключений недоступно",

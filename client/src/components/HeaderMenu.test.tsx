@@ -7,6 +7,7 @@ import { LOOK_STORAGE_KEY, ThemeProvider, THEME_STORAGE_KEY } from '../theme';
 import { useRef, useState, type ComponentProps } from 'react';
 import { Dialog } from './Dialog';
 import { savePreferences, loadPreferences, PREFERENCES_KEY } from '../domain/preferences';
+import { deleteRoute, saveRoute } from '../domain/storage';
 
 beforeEach(() => {
   render(<Toaster />);
@@ -45,20 +46,29 @@ function setup(
   };
 }
 
-it('counts verified sessions on opening the menu and does not show zero when a check fails', async () => {
+it('counts verified sessions, hides a confirmed zero and distinguishes an unavailable count', async () => {
   let githubConnected = true;
+  let driveConnected = true;
   let calendarUnavailable = false;
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input), window.location.origin);
     expect(url.searchParams.get('action')).toBe('session');
     if (url.pathname === '/api/github')
       return Response.json({ available: true, connected: githubConnected });
+    if (url.pathname === '/api/google-drive' && driveConnected)
+      return Response.json({
+        available: true,
+        connected: true,
+        accountId: 'test-account',
+        email: 'test@example.test',
+      });
     if (url.pathname === '/api/google-calendar' && calendarUnavailable)
       return Response.json({}, { status: 503 });
     return Response.json({ available: true, connected: false });
   });
+
   vi.stubGlobal('fetch', fetcher);
-  const { user, trigger } = setup(false, { online: true, assistantConnected: true });
+  const { user, trigger } = setup(false, { online: true, assistantConnected: false });
   const menuItem = () => screen.getByRole('menuitem', { name: /^Connections$/ });
   expect(fetcher).not.toHaveBeenCalled();
   await user.click(trigger);
@@ -69,12 +79,48 @@ it('counts verified sessions on opening the menu and does not show zero when a c
   await user.click(trigger);
   await waitFor(() => expect(menuItem()).toHaveAccessibleDescription('Active connections: 1'));
   await user.keyboard('{Escape}');
+  driveConnected = false;
+  await user.click(trigger);
+  await waitFor(() => expect(menuItem().querySelector('[data-slot="badge"]')).toBeNull());
+  await user.keyboard('{Escape}');
   calendarUnavailable = true;
   await user.click(trigger);
   await waitFor(() =>
     expect(menuItem()).toHaveAccessibleDescription('Active connection count unavailable'),
   );
   expect(screen.getByTitle('Active connection count unavailable')).toHaveTextContent('—');
+});
+
+it('updates the local saved route count while open and hides it for an empty library', async () => {
+  const id = 'menu-count-fixture';
+  const { user, trigger } = setup();
+  await user.click(trigger);
+  const item = screen.getByRole('menuitem', { name: /^My routes$/ });
+  expect(item.querySelector('[data-slot="badge"]')).toBeNull();
+  try {
+    await saveRoute({
+      id,
+      name: 'Local route',
+      description: '',
+      activity: 'hiking',
+      source: 'gpx',
+      waypoints: [],
+      segments: [
+        [
+          [11, 47],
+          [11.01, 47],
+        ],
+      ],
+      stats: { distance: 800, duration: 600 },
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+    await waitFor(() => expect(item).toHaveAccessibleDescription('Saved routes: 1'));
+    expect(screen.getByTitle('Saved routes: 1')).toHaveTextContent('1');
+  } finally {
+    await deleteRoute(id);
+  }
+  await waitFor(() => expect(item.querySelector('[data-slot="badge"]')).toBeNull());
 });
 
 it('hides the app information menu item when Roamlet is installed', async () => {

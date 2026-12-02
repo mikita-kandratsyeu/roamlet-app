@@ -17,6 +17,7 @@ import {
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { useActiveConnectionCount } from '../hooks/useActiveConnectionCount';
+import { useSavedRouteCount } from '../hooks/useSavedRouteCount';
 import { formatNumber } from '../i18n';
 import {
   DropdownMenu,
@@ -60,18 +61,33 @@ export function HeaderMenu({
   const { t, i18n } = useTranslation();
   const { theme, look, setTheme, setLook } = useTheme();
   const [open, setOpen] = useState(false);
+  const savedRoutes = useSavedRouteCount(open);
+  const savedRoutesId = useId();
+  const routesCount =
+    savedRoutes.status === 'ready' && savedRoutes.count > 0
+      ? formatNumber(savedRoutes.count)
+      : null;
+  const routesCountLabel =
+    routesCount !== null
+      ? t('Saved routes: {{total}}', { total: routesCount })
+      : savedRoutes.status === 'unavailable'
+        ? t('Saved route count unavailable')
+        : null;
   const connectionCount = useActiveConnectionCount(open && connectionStatus?.online === true);
   const countId = useId();
-  const count =
+  const activeConnections =
     connectionCount.status === 'ready'
-      ? formatNumber(connectionCount.count + Number(Boolean(connectionStatus?.assistantConnected)))
+      ? connectionCount.count + Number(Boolean(connectionStatus?.assistantConnected))
       : null;
+  const count = activeConnections === null ? null : formatNumber(activeConnections);
   const countLabel =
-    count !== null
-      ? t('Active connections: {{total}}', { total: count })
-      : connectionCount.status === 'checking'
-        ? t('Checking active connections…')
-        : t('Active connection count unavailable');
+    activeConnections === 0
+      ? null
+      : count !== null
+        ? t('Active connections: {{total}}', { total: count })
+        : connectionCount.status === 'checking'
+          ? t('Checking active connections…')
+          : t('Active connection count unavailable');
   const [resetOpen, setResetOpen] = useState(false);
   const [preferencesError, setPreferencesError] = useState(false);
   const cancelReset = useRef<HTMLButtonElement>(null);
@@ -267,21 +283,40 @@ export function HeaderMenu({
               <span>{t('New route')}</span>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onLibrary)}>
+          <DropdownMenuItem
+            className="header-menu-item"
+            aria-describedby={routesCountLabel ? savedRoutesId : undefined}
+            onSelect={() => activate(onLibrary)}
+          >
             <Library size={18} aria-hidden="true" />
             <span>{t('My routes')}</span>
+            {routesCountLabel && (
+              <>
+                <Badge
+                  className="header-menu-count"
+                  variant="secondary"
+                  aria-hidden="true"
+                  title={routesCountLabel}
+                >
+                  {routesCount ?? '—'}
+                </Badge>
+                <span hidden id={savedRoutesId}>
+                  {routesCountLabel}
+                </span>
+              </>
+            )}
           </DropdownMenuItem>
           <DropdownMenuItem
             className="header-menu-item"
-            aria-describedby={connectionStatus ? countId : undefined}
+            aria-describedby={connectionStatus && countLabel ? countId : undefined}
             onSelect={() => activate(onConnections)}
           >
             <Plug size={18} aria-hidden="true" />
             <span>{t('Connections')}</span>
-            {connectionStatus && (
+            {connectionStatus && countLabel && (
               <>
                 <Badge
-                  className="header-connection-count"
+                  className="header-menu-count"
                   variant="secondary"
                   aria-hidden="true"
                   title={countLabel}

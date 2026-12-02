@@ -387,7 +387,7 @@ textarea::placeholder {
   height: 17px;
   color: var(--muted-foreground);
 }
-.header-connection-count {
+.header-menu-count {
   min-width: 24px;
   margin-inline-start: auto;
   font-variant-numeric: tabular-nums;

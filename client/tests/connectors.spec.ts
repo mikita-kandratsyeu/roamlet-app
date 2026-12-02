@@ -545,6 +545,18 @@ test('route chat resolves named places before automatically routing approved sto
   await review.getByRole('button', { name: 'Apply stops' }).click();
   await expect.poll(() => directions).toBe(1);
   expect(placeRequests).toBe(1);
+  await chat.getByRole('button', { name: 'Collapse route chat' }).click();
+  await page.getByRole('button', { name: 'Save route', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Route name' }).fill('Named places route');
+  await page.getByRole('button', { name: 'Save to library', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Save route' })).toHaveCount(0);
+  await menu.click();
+  const library = page.getByRole('menuitem', { name: 'My routes', exact: true });
+  await expect(library).toHaveAccessibleDescription('Saved routes: 1');
+  const routeBadge = await library.locator('[data-slot="badge"]').boundingBox();
+  const connectionBadge = await connections.locator('[data-slot="badge"]').boundingBox();
+  if (!routeBadge || !connectionBadge) throw new Error('Expected both menu counts');
+  expect(routeBadge.x + routeBadge.width).toBeCloseTo(connectionBadge.x + connectionBadge.width, 0);
 });
 
 test('AI review is opt-in and sends only the previewed route summary', async ({
