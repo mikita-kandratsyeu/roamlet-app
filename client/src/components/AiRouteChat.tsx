@@ -26,6 +26,7 @@ import { CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
 import { buildAiRouteContext, type AiReviewTiming } from '../domain/aiReview';
 import { formatDistance } from '../domain/format';
 import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
+import { reverseWaypoints } from '../domain/waypointLegs';
 import { useAiRouteChat } from '../hooks/useAiRouteChat';
 import { translateMessage } from '../i18n';
 import {
@@ -40,6 +41,53 @@ import { Textarea } from './ui/textarea';
 import './AiRouteChat.css';
 
 const CHAT_ERROR_TOAST = 'route-chat-error';
+
+function RouteChatProposal({
+  title,
+  points,
+  active,
+  onToggle,
+  onApply,
+}: {
+  title: string;
+  points: readonly Waypoint[];
+  active: boolean;
+  onToggle: () => void;
+  onApply: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <section className="route-chat-proposal" aria-label={title}>
+      <h3>
+        <Route size={16} aria-hidden="true" />
+        {title}
+      </h3>
+      <ol>
+        {points.map((point) => (
+          <li key={point.id}>{point.name}</li>
+        ))}
+      </ol>
+      {active && (
+        <p role="status">
+          {t(
+            'The dashed line only shows stop order. Applying replaces the current stops and updates the draft route.',
+          )}
+        </p>
+      )}
+      <div className="route-chat-plan-actions">
+        <Button type="button" size="sm" variant="outline" onClick={onToggle}>
+          <MapPin aria-hidden="true" />
+          {active ? t('Dismiss preview') : t('Preview stops on map')}
+        </Button>
+        {active && (
+          <Button type="button" size="sm" onClick={onApply}>
+            {t('Apply stops')}
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export function AiRouteChat({
   connection,
@@ -67,7 +115,8 @@ export function AiRouteChat({
   planning?: {
     points: readonly Waypoint[];
     preview?: Waypoint[];
-    onPreview: (points: Waypoint[]) => void;
+    previewOrigin?: 'reverse';
+    onPreview: (points: Waypoint[], origin?: 'reverse') => void;
     onDismiss: () => void;
     onApply: (points: Waypoint[]) => void;
   };
@@ -107,6 +156,7 @@ export function AiRouteChat({
     }
   }, [open, chat.stale]);
   const { turns, pending } = chat;
+  const reversedPreview = planning?.previewOrigin === 'reverse' ? planning.preview : undefined;
   const error = !chat.stale && chat.state.status === 'error' ? chat.state : null;
   useEffect(() => {
     if (error)
@@ -118,7 +168,7 @@ export function AiRouteChat({
   useEffect(() => {
     const list = scroll.current;
     if (open && list && followLatest.current) list.scrollTop = list.scrollHeight;
-  }, [open, pending, turns]);
+  }, [open, pending, turns, reversedPreview]);
 
   useEffect(() => {
     const list = scroll.current;
@@ -164,6 +214,8 @@ export function AiRouteChat({
   const hasContext = Boolean(summary || planning);
   const canCompose = hasContext && online && !chat.stale && !pending;
   const stopCount = planning?.points.length ?? 0;
+  const showSuggestions =
+    hasContext && !turns.length && !pending && !chat.stale && !error && !reversedPreview;
   const suggestions = summary
     ? [
         {
@@ -190,9 +242,6 @@ export function AiRouteChat({
               : t('How do I add a stop by coordinates?'),
         },
       ];
-  if (stopCount >= 2) {
-    suggestions.push({ Icon: ArrowDownUp, question: t('Suggest the reverse order for my stops.') });
-  }
   const disclosure = t(
     'Sending shares your message, up to two recent exchanges and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
     { provider },
@@ -206,6 +255,17 @@ export function AiRouteChat({
     chat.refresh();
     onClearMap();
     scrollToLatest();
+  }
+  function previewReverse() {
+    if (!planning || planning.points.length < 2) return;
+    scrollToLatest();
+    scroll.current?.focus({ preventScroll: true });
+    setExpanded(false);
+    planning.onPreview(reverseWaypoints([...planning.points]), 'reverse');
+  }
+  function applyProposal(points: Waypoint[]) {
+    heading.current?.focus({ preventScroll: true });
+    planning?.onApply(points);
   }
   function close() {
     setExpanded(false);
@@ -277,7 +337,9 @@ export function AiRouteChat({
           size="icon"
           aria-label={t('Clear chat')}
           title={t('Clear chat')}
-          disabled={!turns.length && !chat.draft && !chat.stale && !pending && !error}
+          disabled={
+            !turns.length && !chat.draft && !chat.stale && !pending && !error && !reversedPreview
+          }
           onClick={() => setConfirmClear(true)}
         >
           <Trash2 aria-hidden="true" />
@@ -308,7 +370,7 @@ export function AiRouteChat({
           }}
         >
           {!hasContext && !chat.stale && <p>{t('Prepare a current route to use route chat.')}</p>}
-          {hasContext && !turns.length && !pending && !chat.stale && !error && (
+          {showSuggestions && (
             <div className="route-chat-suggestions">
               <h3>
                 {summary
@@ -341,6 +403,20 @@ export function AiRouteChat({
                   />
                 </Button>
               ))}
+              {stopCount >= 2 && (
+                <Button
+                  variant="outline"
+                  type="button"
+                  disabled={!canCompose}
+                  onClick={previewReverse}
+                >
+                  <span className="route-chat-suggestion-icon" aria-hidden="true">
+                    <ArrowDownUp size={16} />
+                  </span>
+                  <span className="route-chat-suggestion-label">{t('Reverse stop order')}</span>
+                  <MapPin className="route-chat-suggestion-arrow" size={15} aria-hidden="true" />
+                </Button>
+              )}
             </div>
           )}
           <div className="route-chat-log" role="log" aria-label={t('Route chat conversation')}>
@@ -383,59 +459,37 @@ export function AiRouteChat({
                   )}
                 </div>
                 {proposal && planning && !chat.stale && (
-                  <section className="route-chat-proposal" aria-label={t('Proposed stops')}>
-                    <h3>
-                      <Route size={16} aria-hidden="true" />
-                      {t('Proposed stops')}
-                    </h3>
-                    <ol>
-                      {proposal.map((point) => (
-                        <li key={point.id}>{point.name}</li>
-                      ))}
-                    </ol>
-                    {planning.preview === proposal && (
-                      <p role="status">
-                        {t(
-                          'The dashed line only shows stop order. Applying replaces the current stops and updates the draft route.',
-                        )}
-                      </p>
-                    )}
-                    <div className="route-chat-plan-actions">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          if (planning.preview === proposal) planning.onDismiss();
-                          else {
-                            setExpanded(false);
-                            planning.onPreview(proposal);
-                          }
-                        }}
-                      >
-                        <MapPin aria-hidden="true" />
-                        {planning.preview === proposal
-                          ? t('Dismiss preview')
-                          : t('Preview stops on map')}
-                      </Button>
-                      {planning.preview === proposal && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => {
-                            heading.current?.focus({ preventScroll: true });
-                            planning.onApply(proposal);
-                          }}
-                        >
-                          {t('Apply stops')}
-                        </Button>
-                      )}
-                    </div>
-                  </section>
+                  <RouteChatProposal
+                    title={t('Proposed stops')}
+                    points={proposal}
+                    active={planning.preview === proposal}
+                    onToggle={() => {
+                      if (planning.preview === proposal) planning.onDismiss();
+                      else {
+                        setExpanded(false);
+                        planning.onPreview(proposal);
+                      }
+                    }}
+                    onApply={() => applyProposal(proposal)}
+                  />
                 )}
               </div>
             ))}
           </div>
+          {planning && reversedPreview && !chat.stale && (
+            <div className="route-chat-local-preview">
+              <RouteChatProposal
+                title={t('Reversed stop order')}
+                points={reversedPreview}
+                active
+                onToggle={() => {
+                  scroll.current?.focus({ preventScroll: true });
+                  planning.onDismiss();
+                }}
+                onApply={() => applyProposal(reversedPreview)}
+              />
+            </div>
+          )}
           {(pending || error) && (
             <div role={pending ? 'status' : undefined} className="route-chat-turn">
               <p className="route-chat-question">
@@ -498,6 +552,18 @@ export function AiRouteChat({
       >
         {!online && (
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
+        )}
+        {!showSuggestions && canCompose && !reversedPreview && stopCount >= 2 && (
+          <Button
+            className="route-chat-reverse-shortcut"
+            variant="outline"
+            size="sm"
+            type="button"
+            onClick={previewReverse}
+          >
+            <ArrowDownUp aria-hidden="true" />
+            {t('Reverse stop order')}
+          </Button>
         )}
         {summary && (
           <details className="route-chat-context">

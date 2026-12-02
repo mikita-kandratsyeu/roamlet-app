@@ -80,13 +80,9 @@ it('sends only the previewed facts and bounded follow-up, and focuses local geom
   ]);
 });
 
-it('adapts starting questions to available facts and editable stops', async () => {
+it('adapts starting questions and previews a reversal locally without editing the draft', async () => {
   await i18n.changeLanguage('en');
-  const fetcher = vi
-    .fn<typeof fetch>()
-    .mockResolvedValue(
-      Response.json({ answer: { text: 'I can suggest reversing the stops.', target: null } }),
-    );
+  const fetcher = vi.fn<typeof fetch>();
   vi.stubGlobal('fetch', fetcher);
   const coordinates: Coordinate[] = [
     [11, 47],
@@ -107,23 +103,39 @@ it('adapts starting questions to available facts and editable stops', async () =
   const planning = { points: [], onPreview: vi.fn(), onDismiss: vi.fn(), onApply: vi.fn() };
   rerender(<AiRouteChat {...props} route={null} planning={planning} />);
   expect(screen.getByRole('button', { name: 'How do I set a start and finish?' })).toBeVisible();
-  expect(
-    screen.queryByRole('button', { name: 'Suggest the reverse order for my stops.' }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Reverse stop order' })).not.toBeInTheDocument();
   const points = coordinates.map((coordinate, index) => ({
     id: String(index),
     name: `Stop ${index + 1}`,
     coordinate,
+    ...(index === 0 && { legMode: 'direct' as const }),
   }));
   rerender(<AiRouteChat {...props} route={null} planning={{ ...planning, points }} />);
-  const reverse = 'Suggest the reverse order for my stops.';
-  await userEvent.setup().click(screen.getByRole('button', { name: reverse }));
-  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({
-    pointCount: 2,
-    messages: [{ role: 'user', content: reverse }],
-  });
-  await screen.findByText('I can suggest reversing the stops.');
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Reverse stop order' }));
+  const [reversed, origin] = planning.onPreview.mock.calls[0];
+  expect(reversed).toEqual([
+    { ...points[1], legMode: 'direct' },
+    { id: '0', name: 'Stop 1', coordinate: coordinates[0] },
+  ]);
+  expect(origin).toBe('reverse');
   expect(planning.onApply).not.toHaveBeenCalled();
+  rerender(
+    <AiRouteChat
+      {...props}
+      route={null}
+      planning={{ ...planning, points, preview: reversed, previewOrigin: 'reverse' }}
+    />,
+  );
+  const panel = screen.getByRole('region', { name: 'Reversed stop order' });
+  expect(
+    within(panel)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual(['Stop 2', 'Stop 1']);
+  await user.click(within(panel).getByRole('button', { name: 'Apply stops' }));
+  expect(planning.onApply).toHaveBeenCalledExactlyOnceWith(reversed);
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
 it('keeps a proposed stop private and requires a preview before applying changes', async () => {

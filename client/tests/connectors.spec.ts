@@ -312,9 +312,8 @@ test('route chat leaves the map available and retains messages when collapsed', 
   expect(requests).toHaveLength(3);
 });
 
-test('route chat builds a draft from supplied coordinates only after approval', async ({
-  page,
-}, testInfo) => {
+test('route chat builds and reverses a draft only after approval', async ({ page }, testInfo) => {
+  let chatRequests = 0;
   await page.route('**/api/google-calendar?**', (route) =>
     route.fulfill({ json: { available: false, connected: false } }),
   );
@@ -326,6 +325,12 @@ test('route chat builds a draft from supplied coordinates only after approval', 
     if (data.action === 'capabilities')
       return route.fulfill({ json: { rememberAvailable: false } });
     if (data.action === 'check') return route.fulfill({ json: { connected: true } });
+    if (++chatRequests === 2) {
+      expect(data).toMatchObject({ action: 'chat', pointCount: 2 });
+      return route.fulfill({
+        json: { answer: { text: 'This reply has no suggested stops.', target: null } },
+      });
+    }
     expect(data).toMatchObject({ action: 'chat', summary: null, pointCount: 0 });
     return route.fulfill({
       json: { answer: { text: 'Here are the proposed stops.', target: null, plan: ['C1', 'C2'] } },
@@ -374,6 +379,19 @@ test('route chat builds a draft from supplied coordinates only after approval', 
   await expect(input).toHaveCount(0);
   await chat.getByRole('button', { name: 'Start new chat' }).click();
   await expect(input).toBeFocused();
+  await input.fill('Can we change the route?');
+  await input.press('Enter');
+  await expect(chat.getByText('This reply has no suggested stops.')).toBeVisible();
+  const originalStart = await pins.first().getAttribute('data-waypoint-id');
+  const originalFinish = await pins.last().getAttribute('data-waypoint-id');
+  if (!originalStart || !originalFinish) throw new Error('Expected the draft markers');
+  await chat.getByRole('button', { name: 'Reverse stop order' }).click();
+  const reversed = chat.getByRole('region', { name: 'Reversed stop order' });
+  await expect(reversed.getByRole('listitem').first()).toContainText('52.53000, 13.41000');
+  await expect(pins.first()).toHaveAttribute('data-waypoint-id', originalStart);
+  await reversed.getByRole('button', { name: 'Apply stops' }).click();
+  await expect(pins.first()).toHaveAttribute('data-waypoint-id', originalFinish);
+  expect(chatRequests).toBe(2);
   await chat.getByRole('button', { name: 'Collapse route chat' }).click();
   await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
 });

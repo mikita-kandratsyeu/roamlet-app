@@ -180,7 +180,8 @@
   gap: 16px;
 }
 
-.route-chat-log:not(:empty) + .route-chat-turn {
+.route-chat-log:not(:empty) + :is(.route-chat-turn, .route-chat-local-preview),
+.route-chat-local-preview + .route-chat-turn {
   margin-block-start: 16px;
 }
 
@@ -417,6 +418,10 @@
   border-top: 1px solid var(--border);
 }
 
+.route-chat-reverse-shortcut {
+  justify-self: start;
+}
+
 .route-chat-context-change {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -613,6 +618,7 @@
   .route-chat-reply-actions button,
   .route-chat-plan-actions button,
   .route-chat-retry,
+  .route-chat-reverse-shortcut,
   .route-chat-context-change > button {
     min-height: 44px;
     min-width: 44px;

@@ -308,6 +308,7 @@ export default function App() {
     points: Waypoint[];
     coordinates: Coordinate[];
     token: number;
+    origin?: 'reverse';
   } | null>(null);
   const aiChatTrigger = useRef<HTMLButtonElement>(null);
   const [timeScenarioRoute, setTimeScenarioRoute] = useState<PlannedRoute | null>(null);
@@ -2352,7 +2353,8 @@ export default function App() {
                 aiEditablePoints && {
                   points: aiEditablePoints,
                   preview: chatPreview?.points,
-                  onPreview: (points) => {
+                  previewOrigin: chatPreview?.origin,
+                  onPreview: (points, origin) => {
                     const token = fitToken + 1;
                     setAiChatFocus(null);
                     setAiChatPreview({
@@ -2360,6 +2362,7 @@ export default function App() {
                       points,
                       coordinates: points.map(({ coordinate }) => coordinate),
                       token,
+                      origin,
                     });
                     setFitToken(token);
                   },
