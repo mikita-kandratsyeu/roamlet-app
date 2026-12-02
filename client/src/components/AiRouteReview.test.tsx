@@ -42,10 +42,11 @@ it('cancels a pending review when route geometry changes even with identical sum
     movingSeconds: 1800,
     stopsMinutes: 2,
     online: true,
+    returnFocusRef: { current: null },
+    onClose: vi.fn(),
   };
   const { rerender } = render(<AiRouteReview {...props} />);
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: 'Review route plan' }));
   await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
   const request = fetcher.mock.calls[0]?.[1];
   expect(request?.signal?.aborted).toBe(false);
@@ -65,9 +66,10 @@ it('cancels a pending review when route geometry changes even with identical sum
     />,
   );
   expect(request?.signal?.aborted).toBe(true);
+  expect(props.onClose).toHaveBeenCalledOnce();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   await act(async () => resolveResponse(Response.json({ text: 'Stale recommendation' })));
-  await user.click(screen.getByRole('button', { name: 'Review route plan' }));
+  rerender(<AiRouteReview {...props} key="new-review" />);
   expect(screen.queryByText('Stale recommendation')).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledOnce();
 });

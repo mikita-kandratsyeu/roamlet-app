@@ -4,6 +4,7 @@
   "Review a route plan with your own API key.": "Review a route plan with your own API key.",
   "The API key is kept only until this tab reloads unless you choose to remember it.": "The API key is kept only until this tab reloads unless you choose to remember it.",
   "Remember for 24 hours": "Remember for 24 hours",
+  "Saving the AI connection is unavailable here. You can still connect until the tab reloads.": "Saving the AI connection is unavailable here. You can still connect until the tab reloads.",
   "Remembering stores the key in an encrypted cookie for up to 24 hours. Disconnecting clears it from this browser.": "Remembering stores the key in an encrypted cookie for up to 24 hours. Disconnecting clears it from this browser.",
   "Disconnect the AI assistant?": "Disconnect the AI assistant?",
   "This deployment cannot remember AI sessions. Uncheck the option and try again.": "This deployment cannot remember AI sessions. Uncheck the option and try again.",

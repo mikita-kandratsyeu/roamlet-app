@@ -1,10 +1,12 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { BotMessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAiRequest } from '../hooks/useAiRequest';
 import {
   AI_PROVIDERS,
+  aiErrorMessage,
   forgetAiConnection,
+  getAiRememberAvailability,
   requestAi,
   type AiConnectionState,
   type AiCredentials,
@@ -155,8 +157,36 @@ function AiSettingsDialog({
   const formId = useId();
   const [editing, setEditing] = useState(!connection);
   const [provider, setProvider] = useState<AiProvider>(connection?.provider ?? 'openai');
+  const [rememberOptIn, setRememberOptIn] = useState(!!connection && 'expiresAt' in connection);
+  const [availability, setAvailability] = useState<boolean | null>(null);
+  const [availabilityError, setAvailabilityError] = useState<ReturnType<
+    typeof aiErrorMessage
+  > | null>(null);
+  useEffect(() => {
+    if (!editing || !online) return;
+    const controller = new AbortController();
+    void getAiRememberAvailability(controller.signal).then(
+      (available) => {
+        if (controller.signal.aborted) return;
+        setAvailability(available);
+        setAvailabilityError(null);
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setAvailability(false);
+        setAvailabilityError(aiErrorMessage(error));
+      },
+    );
+    return () => controller.abort();
+  }, [editing, online]);
   const { state, run, cancel, reset } = useAiRequest<AiConnectionState>();
   const busy = state.status === 'pending';
+  const error =
+    state.status === 'error'
+      ? state.message
+      : online && state.status === 'idle'
+        ? availabilityError
+        : null;
   const close = () => {
     cancel();
     onClose();
@@ -169,7 +199,12 @@ function AiSettingsDialog({
       footer={
         editing && (
           <div className="button-row dialog-actions connector-modal-footer">
-            <Button type="submit" form={formId} disabled={!online || busy} aria-busy={busy}>
+            <Button
+              type="submit"
+              form={formId}
+              disabled={!online || busy || availability === null}
+              aria-busy={busy}
+            >
               {t(busy ? 'Checking connection' : 'Verify and enable')}
             </Button>
           </div>
@@ -204,7 +239,7 @@ function AiSettingsDialog({
                 model: String(form.get('model') ?? '').trim(),
                 key: String(form.get('key') ?? '').trim(),
               };
-              const remember = form.get('remember') === 'on';
+              const remember = availability === true && form.get('remember') === 'on';
               void run(async (signal) => {
                 if (!credentials.model || !credentials.key) throw new Error('missing-credentials');
                 return requestAi(
@@ -262,19 +297,28 @@ function AiSettingsDialog({
               <input
                 type="checkbox"
                 name="remember"
-                defaultChecked={!!connection && 'expiresAt' in connection}
-                disabled={busy}
+                checked={availability === true && rememberOptIn}
+                onChange={(event) => setRememberOptIn(event.currentTarget.checked)}
+                disabled={busy || !online || availability !== true}
+                aria-describedby={availability === false ? `${formId}-remember-help` : undefined}
               />
               <span>{t('Remember for 24 hours')}</span>
             </Label>
+            {availability === false && (
+              <p className="connector-note" id={`${formId}-remember-help`}>
+                {t(
+                  'Saving the AI connection is unavailable here. You can still connect until the tab reloads.',
+                )}
+              </p>
+            )}
             <p className="connector-note">
               {t('Verification may use your API quota and sends no route data.')}
             </p>
-            {state.status === 'error' ? (
+            {error ? (
               <Notification
                 title={t('AI assistant connection settings')}
                 variant="error"
-                message={t(state.message)}
+                message={t(error)}
               />
             ) : (
               !online && (

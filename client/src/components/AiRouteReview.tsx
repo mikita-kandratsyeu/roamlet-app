@@ -1,5 +1,5 @@
-import { useRef, useState, type RefObject } from 'react';
-import { BotMessageSquare, ChevronRight, Info, LoaderCircle, Send } from 'lucide-react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { BotMessageSquare, Info, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../i18n';
 import type { PlannedRoute } from '../domain/types';
@@ -22,15 +22,18 @@ export function AiRouteReview({
   movingSeconds,
   stopsMinutes,
   online,
+  returnFocusRef,
+  onClose,
 }: {
-  connection: AiConnectionState;
+  connection: AiConnectionState | null;
   route: PlannedRoute | null;
   movingSeconds: number | null;
   stopsMinutes: number;
   online: boolean;
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const trigger = useRef<HTMLButtonElement>(null);
+  const { i18n } = useTranslation();
   const language = i18n.resolvedLanguage === 'ru' ? 'ru' : 'en';
   const summary: AiRouteSummary | null =
     route && movingSeconds !== null
@@ -45,39 +48,22 @@ export function AiRouteReview({
         }
       : null;
   const revision = JSON.stringify([summary, language]);
-  const [preview, setPreview] = useState<{ route: PlannedRoute; revision: string } | null>(null);
-  if (preview && (preview.route !== route || preview.revision !== revision)) setPreview(null);
-  const open = preview && preview.route === route && preview.revision === revision;
+  const [preview] = useState(() => ({ route, revision, connection }));
+  const current =
+    preview.route === route && preview.revision === revision && preview.connection === connection;
+  useEffect(() => {
+    if (!current) onClose();
+  }, [current, onClose]);
+  if (!current || !connection || !summary) return null;
   return (
-    <>
-      <div className="ai-review-entry">
-        <Button
-          ref={trigger}
-          type="button"
-          variant="ghost"
-          className="ai-review-trigger"
-          aria-haspopup="dialog"
-          disabled={!summary}
-          onClick={() => {
-            if (route && summary) setPreview({ route, revision });
-          }}
-        >
-          <BotMessageSquare size={18} aria-hidden="true" />
-          <span>{t('Review route plan')}</span>
-          <ChevronRight size={18} aria-hidden="true" />
-        </Button>
-      </div>
-      {open && summary && (
-        <ReviewDialog
-          connection={connection}
-          summary={summary}
-          language={language}
-          online={online}
-          returnFocusRef={trigger}
-          onClose={() => setPreview(null)}
-        />
-      )}
-    </>
+    <ReviewDialog
+      connection={connection}
+      summary={summary}
+      language={language}
+      online={online}
+      returnFocusRef={returnFocusRef}
+      onClose={onClose}
+    />
   );
 }
 
@@ -152,10 +138,8 @@ function ReviewDialog({
                 );
             }}
           >
-            {busy ? (
+            {busy && (
               <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-            ) : (
-              state.status !== 'done' && <Send size={16} aria-hidden="true" />
             )}
             {state.status === 'done'
               ? t('Done')

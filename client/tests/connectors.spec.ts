@@ -32,6 +32,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   const requests: unknown[] = [];
   let acceptedKey = false;
   let rejectReview = true;
+  let capabilityChecks = 0;
   const activeToast = page.locator('[data-sonner-toast][data-removed="false"]');
   const errorToast = activeToast.and(page.locator('[data-type="error"]'));
   const warningToast = activeToast.and(page.locator('[data-type="warning"]'));
@@ -44,6 +45,12 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await page.route('**/api/ai-assistant', async (route) => {
     const request = route.request();
     const data = request.postDataJSON();
+    if (data.action === 'capabilities') {
+      capabilityChecks++;
+      expect(request.headers().authorization).toBeUndefined();
+      await route.fulfill({ json: { rememberAvailable: false } });
+      return;
+    }
     expect(request.headers().authorization).toBe(`Bearer synthetic-${data.provider}-key`);
     requests.push(data);
     if (!acceptedKey) await route.fulfill({ status: 401, json: { error: { code: 'auth' } } });
@@ -56,7 +63,13 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
           data.action === 'check' ? { connected: true } : { text: 'Allow more time for breaks.' },
       });
   });
-  const review = page.getByRole('button', { name: 'Review route plan', exact: true });
+  const routeActions = page.getByRole('button', { name: 'Route actions', exact: true });
+  const review = page.getByRole('menuitem', { name: 'Review route plan', exact: true });
+  const expectReviewHidden = async () => {
+    await routeActions.click();
+    await expect(review).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  };
   await page.getByLabel('Import GPX file').setInputFiles({
     name: 'private-route.gpx',
     mimeType: 'application/gpx+xml',
@@ -65,7 +78,12 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
     ),
   });
   await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
-  await expect(review).toHaveCount(0);
+  const importedToast = activeToast.filter({ hasText: 'GPX imported with its original points' });
+  if (await importedToast.isVisible()) {
+    await importedToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  }
+  await expectReviewHidden();
+  expect(capabilityChecks).toBe(0);
   expect(requests).toHaveLength(0);
 
   await openConnections(page);
@@ -76,6 +94,13 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
   await expect(setup.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
   await expect(setup.getByLabel('Model ID')).toHaveValue('gpt-6-luna');
+  await expect(
+    setup.getByText(
+      'Saving the AI connection is unavailable here. You can still connect until the tab reloads.',
+    ),
+  ).toBeVisible();
+  await expect(setup.getByRole('checkbox', { name: 'Remember for 24 hours' })).toBeDisabled();
+  expect(capabilityChecks).toBeGreaterThan(0);
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(errorToast).toHaveText(/Enter a model ID and API key/);
   expect(requests).toHaveLength(0);
@@ -90,7 +115,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await setup.getByRole('button', { name: 'Close dialog' }).click();
   await expect(card.getByRole('status')).toHaveText('Not connected');
   await page.getByRole('button', { name: 'Back to map' }).click();
-  await expect(review).toHaveCount(0);
+  await expectReviewHidden();
   await openConnections(page);
   await card.getByRole('button', { name: 'Set up connection' }).click();
   await setup.getByLabel('API key').fill('discard-this-draft-key');
@@ -117,13 +142,9 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await setup.getByRole('button', { name: 'Close dialog' }).click();
 
   await page.getByRole('button', { name: 'Back to map' }).click();
-  const actionRow = await review.boundingBox();
-  const plannerContent = await page.locator('.planner-scroll').boundingBox();
-  expect(actionRow!.width).toBeGreaterThan(plannerContent!.width * 0.85);
-  const importedToast = activeToast.filter({ hasText: 'GPX imported with its original points' });
-  if (await importedToast.isVisible()) {
-    await importedToast.getByRole('button', { name: 'Dismiss notification' }).click();
-  }
+  await expect(page.getByRole('button', { name: 'Review route plan', exact: true })).toHaveCount(0);
+  await routeActions.click();
+  await expect(page.getByRole('menuitem', { name: 'Export', exact: true })).toBeVisible();
   await review.click();
   const preview = page.getByRole('dialog', { name: 'Review route plan' });
   const metrics = preview.getByRole('region', { name: 'Request preview' });
@@ -171,7 +192,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
     },
   });
   await preview.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(review).toBeFocused();
+  await expect(routeActions).toBeFocused();
 
   await openConnections(page);
   await card.getByRole('button', { name: 'Disconnect AI assistant' }).click();
@@ -180,7 +201,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
     .getByRole('button', { name: 'Disconnect', exact: true })
     .click();
   await page.getByRole('button', { name: 'Back to map' }).click();
-  await expect(review).toHaveCount(0);
+  await expectReviewHidden();
   expect(requests).toHaveLength(4);
 
   await openConnections(page);
@@ -193,7 +214,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await openConnections(page);
   await expect(card.getByRole('status')).toHaveText('Not connected');
   await page.getByRole('button', { name: 'Back to map' }).click();
-  await expect(review).toHaveCount(0);
+  await expectReviewHidden();
   expect(requests).toHaveLength(5);
 });
 test('remembered AI connection restores without the key in browser JavaScript and can be disconnected', async ({
@@ -213,6 +234,11 @@ test('remembered AI connection restores without the key in browser JavaScript an
     const request = route.request();
     const data = request.postDataJSON();
     const authorization = request.headers().authorization;
+    if (data.action === 'capabilities') {
+      expect(authorization).toBeUndefined();
+      await route.fulfill({ json: { rememberAvailable: true } });
+      return;
+    }
     calls.push(data.action);
     if (data.action === 'check') {
       expect(data.remember).toBe(true);
@@ -251,6 +277,7 @@ test('remembered AI connection restores without the key in browser JavaScript an
   const remember = settings.getByRole('checkbox', { name: 'Remember for 24 hours' });
   const rememberLabel = settings.getByText('Remember for 24 hours', { exact: true });
   await expect(remember).not.toBeChecked();
+  await expect(remember).toBeEnabled();
   const rememberRow = settings.locator('label').filter({
     has: page.getByRole('checkbox', { name: 'Remember for 24 hours' }),
   });
@@ -271,8 +298,11 @@ test('remembered AI connection restores without the key in browser JavaScript an
   await expect(card.getByRole('status')).toHaveText('Connected');
   expect(calls).toEqual(['check']);
   await page.reload();
-  const review = page.getByRole('button', { name: 'Review route plan', exact: true });
-  await expect(review).toBeVisible();
+  const routeActions = page.getByRole('button', { name: 'Route actions', exact: true });
+  const review = page.getByRole('menuitem', { name: 'Review route plan', exact: true });
+  await routeActions.click();
+  await expect(review).toBeDisabled();
+  await page.keyboard.press('Escape');
   expect(calls.slice(1)).toContain('session');
   expect(calls.filter((action) => action !== 'session')).toEqual(['check']);
   const readableStorage = await page.evaluate(
@@ -286,6 +316,14 @@ test('remembered AI connection restores without the key in browser JavaScript an
       '<gpx version="1.1"><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>',
     ),
   });
+  await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
+  const importedToast = page
+    .locator('[data-sonner-toast][data-removed="false"]')
+    .filter({ hasText: 'GPX imported with its original points' });
+  if (await importedToast.isVisible()) {
+    await importedToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  }
+  await routeActions.click();
   await review.click();
   const preview = page.getByRole('dialog', { name: 'Review route plan' });
   await preview.getByRole('button', { name: 'Send to OpenAI' }).click();
@@ -299,6 +337,7 @@ test('remembered AI connection restores without the key in browser JavaScript an
     .click();
   await expect(card.getByRole('status')).toHaveText('Not connected');
   await page.getByRole('button', { name: 'Back to map' }).click();
+  await routeActions.click();
   await expect(review).toHaveCount(0);
   expect(calls.filter((action) => action !== 'session')).toEqual(['check', 'review', 'disconnect']);
   expect((await context.cookies()).filter(({ name }) => name.startsWith('roamlet-ai-'))).toEqual(

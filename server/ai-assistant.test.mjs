@@ -239,6 +239,21 @@ test('remembering with missing encryption configuration fails before contacting 
   assert.equal(result.body.error.code, 'remember-unavailable');
 });
 
+test('AI settings report when remembering is unavailable without testing a provider key', async () => {
+  let encryptionKey = null;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    sessionKey: () => encryptionKey,
+    logger: () => {},
+    fetcher: () => assert.fail('Unexpected provider call'),
+  });
+  const checkAvailability = () =>
+    request(handler, { action: 'capabilities' }, { authorization: undefined });
+  assert.deepEqual((await checkAvailability()).body, { rememberAvailable: false });
+  encryptionKey = Buffer.alloc(32, 42);
+  assert.deepEqual((await checkAvailability()).body, { rememberAvailable: true });
+});
+
 test('AI deadline includes a stalled response body', async () => {
   let cancelled = false;
   const keepAlive = setInterval(() => {}, 1000);

@@ -56,6 +56,7 @@ import {
   ArrowDown,
   X,
   FileOutput,
+  BotMessageSquare,
   FileUp,
   Trash2,
   Bookmark,
@@ -291,6 +292,8 @@ export default function App() {
   }
   const [saveOpen, setSaveOpen] = useState(false);
   const [exportRoute, setExportRoute] = useState<PlannedRoute | null>(null);
+  const [aiReviewOpen, setAiReviewOpen] = useState(false);
+  const routeActionsTrigger = useRef<HTMLButtonElement>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [pwaOpen, setPwaOpen] = useState(false);
   const pwa = usePwa();
@@ -2002,16 +2005,6 @@ export default function App() {
                   if (waypoints.length || result) setDirty(true);
                 }}
               />
-              {aiConnection && !secondaryScreenOpen && (
-                <AiRouteReview
-                  key={editor.identity.id}
-                  connection={aiConnection}
-                  route={canUseRoute ? result : null}
-                  movingSeconds={personalTime?.moving ?? result?.stats.duration ?? null}
-                  stopsMinutes={stopsMinutes}
-                  online={online}
-                />
-              )}
               {routeStale && result ? null : result ? (
                 <>
                   <PlannerDetails key={`climbs:${editor.identity.id}`} title={t('Climb analysis')}>
@@ -2094,6 +2087,7 @@ export default function App() {
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      ref={routeActionsTrigger}
                       variant="outline"
                       size="icon"
                       className="footer-icon-action"
@@ -2112,6 +2106,16 @@ export default function App() {
                       <FileOutput aria-hidden="true" />
                       {t('Export')}
                     </DropdownMenuItem>
+                    {aiConnection && (
+                      <DropdownMenuItem
+                        disabled={!canUseRoute}
+                        aria-haspopup="dialog"
+                        onSelect={() => setAiReviewOpen(true)}
+                      >
+                        <BotMessageSquare aria-hidden="true" />
+                        {t('Review route plan')}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       disabled={importing}
                       aria-busy={importing}
@@ -2343,6 +2347,17 @@ export default function App() {
             setSelectedAlternative(-1);
             setFitToken((token) => token + 1);
           }}
+        />
+      )}
+      {aiReviewOpen && (
+        <AiRouteReview
+          connection={aiConnection}
+          route={canUseRoute && !secondaryScreenOpen ? result : null}
+          movingSeconds={personalTime?.moving ?? result?.stats.duration ?? null}
+          stopsMinutes={stopsMinutes}
+          online={online}
+          returnFocusRef={routeActionsTrigger}
+          onClose={() => setAiReviewOpen(false)}
         />
       )}
       {exportRoute && !secondaryScreenOpen && (

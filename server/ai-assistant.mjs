@@ -69,7 +69,8 @@ function validRequest(input) {
     )
   )
     return false;
-  if (['session', 'disconnect'].includes(input.action)) return hasFields(input, ['action']);
+  if (['capabilities', 'session', 'disconnect'].includes(input.action))
+    return hasFields(input, ['action']);
   const base = ['action', 'provider', 'model'];
   if (!validModel(input)) return false;
   if (input.action === 'check')
@@ -173,6 +174,10 @@ export function createAiAssistantHandler({
       return reply(res, 200, { connected: false });
     }
     const key = sessionKey();
+    const rememberAvailable = Boolean(scope && key);
+    if (action === 'capabilities') {
+      return reply(res, 200, { rememberAvailable: enabled() && rememberAvailable });
+    }
     const getSession = () => {
       const session = readAiSession(req, scope, key, now());
       return session &&
@@ -205,7 +210,7 @@ export function createAiAssistantHandler({
         return fail(401, 'session-expired');
       authorization = session.authorization;
     }
-    if (input.remember && (!scope || !key)) return fail(503, 'remember-unavailable');
+    if (input.remember && !rememberAvailable) return fail(503, 'remember-unavailable');
     const disconnected = new AbortController();
     const deadline = AbortSignal.timeout(timeout);
     const signal = AbortSignal.any([disconnected.signal, deadline]);

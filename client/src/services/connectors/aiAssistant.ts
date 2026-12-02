@@ -147,6 +147,14 @@ export function hasRememberedAiHint() {
   return document.cookie.split(';').some((cookie) => cookie.trim() === 'roamlet-ai-remembered=1');
 }
 
+export async function getAiRememberAvailability(signal: AbortSignal) {
+  const data = await postAi({ action: 'capabilities' }, signal);
+  if (!('rememberAvailable' in data) || typeof data.rememberAvailable !== 'boolean') {
+    throw new Error('unavailable');
+  }
+  return data.rememberAvailable;
+}
+
 export async function restoreAiConnection(
   signal: AbortSignal,
 ): Promise<RememberedAiConnection | null> {
