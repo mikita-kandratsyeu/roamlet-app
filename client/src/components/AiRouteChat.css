@@ -5,7 +5,7 @@
 .route-chat {
   position: absolute;
   z-index: 2;
-  inset: var(--space) var(--space) var(--space) auto;
+  inset: 0 0 0 auto;
   width: var(--route-chat-width);
   display: flex;
   flex-direction: column;
@@ -13,9 +13,7 @@
   overflow: hidden;
   color: var(--foreground);
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow-surface);
+  border-inline-start: 1px solid var(--border);
 }
 
 .workspace-route-chat {
@@ -23,7 +21,7 @@
 }
 
 .workspace-route-chat .map-region {
-  right: calc(var(--route-chat-width) + var(--space) * 2);
+  right: var(--route-chat-width);
 }
 
 .route-chat .route-chat-header {
@@ -248,7 +246,8 @@
     flex: 0 0 min(57%, 100% - 80px);
     width: 100%;
     border-radius: 18px 18px 0 0;
-    border-width: 1px 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
   }
 
   .route-chat[data-expanded='true'] {

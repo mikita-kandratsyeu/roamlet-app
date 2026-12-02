@@ -313,6 +313,11 @@ export function AiRouteChat({
             maxLength={CHAT_QUESTION_LIMIT}
             value={chat.draft}
             onChange={(event) => chat.setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (!event.repeat) event.currentTarget.form?.requestSubmit();
+            }}
             disabled={!canCompose}
           />
           {pending ? (

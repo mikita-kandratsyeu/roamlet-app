@@ -20,7 +20,7 @@ With the assistant enabled, use **Route chat** in the planner header to discuss 
 
 When an answer references the known longest stage or largest sustained climb, **Show on map** focuses the local geometry without editing the route. Folding the panel keeps the conversation in the current tab; reloading or disconnecting clears it. If route context changes, **Update route context** starts a new conversation before the next send. **Stop response** cancels waiting, not a provider charge that has already occurred.
 
-On phones, tap the chat title to fold the panel or use the adjacent resize button to expand it and restore its usual height. **Clear chat** asks for confirmation, then removes the conversation and unsent message from this tab without changing the route. A failed request shows a notification and keeps the message available to retry.
+Press **Enter** to send or **Shift+Enter** to insert a line break. On phones, tap the chat title to fold the panel or use the adjacent resize button to expand it and restore its usual height. **Clear chat** asks for confirmation, then removes the conversation and unsent message from this tab without changing the route. A failed request shows a notification and keeps the message available to retry.
 
 **Route actions → Compare time scenarios** calculates both variants locally. On a continuous track, **Explain comparison with AI** sends only the activity, each variant's displayed timings expressed in hours and minutes, and differences derived from those timings. The provider does not receive the pace inputs, route geometry or identifying details. Roamlet computes the difference between upper bounds itself; the AI response explains what drives it and does not assume a deadline or apply either plan.
 

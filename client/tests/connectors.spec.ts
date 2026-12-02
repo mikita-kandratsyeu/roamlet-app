@@ -174,7 +174,12 @@ test('route chat leaves the map available and retains messages when collapsed', 
     await expect(map).toBeInViewport();
     await chat.getByRole('button', { name: 'Restore route chat view' }).click();
   } else {
-    expect(mapBox.x + mapBox.width).toBeLessThanOrEqual(chatBox.x + 1);
+    const workspace = await page.locator('.workspace').boundingBox();
+    if (!workspace) throw new Error('Expected a workspace layout box');
+    expect(mapBox.x + mapBox.width).toBeCloseTo(chatBox.x, 0);
+    expect(chatBox.y).toBeCloseTo(workspace.y, 0);
+    expect(chatBox.y + chatBox.height).toBeCloseTo(workspace.y + workspace.height, 0);
+    expect(chatBox.x + chatBox.width).toBeCloseTo(workspace.x + workspace.width, 0);
   }
   expect(requests).toHaveLength(0);
   await chat.getByRole('button', { name: 'How much extra time should I allow?' }).click();
@@ -186,7 +191,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   expect(sendBox.height).toBeGreaterThanOrEqual(44);
   expect(sendBox.y).toBeLessThan(questionBox.y + questionBox.height);
   expect(sendBox.x).toBeGreaterThanOrEqual(questionBox.x + questionBox.width);
-  await send.click();
+  await question.press('Enter');
   await expect(chat.getByRole('log')).toContainText('Allow a buffer for breaks.');
   await chat.getByRole('button', { name: 'Collapse route chat' }).click();
   await expect(trigger).toBeFocused();

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { calculateStats } from '../domain/stats';
@@ -63,12 +63,17 @@ it('sends only the previewed facts and bounded follow-up, and focuses local geom
   rerender(<AiRouteChat {...props} open={false} />);
   rerender(<AiRouteChat {...props} />);
   expect(screen.getByText(answer.text)).toBeVisible();
-  await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'How steep?');
-  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  const input = screen.getByRole('textbox', { name: 'Your question' });
+  await user.click(input);
+  await user.keyboard('{Enter}');
+  await user.keyboard('How steep?{Shift>}{Enter}{/Shift}Any advice?');
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+  expect(fetcher).toHaveBeenCalledOnce();
+  await user.keyboard('{Enter}');
   expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body)).messages).toEqual([
     { role: 'user', content: question },
     { role: 'assistant', content: answer.text },
-    { role: 'user', content: 'How steep?' },
+    { role: 'user', content: 'How steep?\nAny advice?' },
   ]);
 });
 
