@@ -30,6 +30,7 @@ import { PlannerTools } from './components/PlannerTools';
 import { AiConnection } from './components/AiConnection';
 import { AiRouteReview } from './components/AiRouteReview';
 import { AiRouteChat } from './components/AiRouteChat';
+import { CHAT_POINT_LIMIT } from '../../shared/ai-chat.mjs';
 import { TimeScenarioDialog } from './components/TimeScenarioDialog';
 import { useAiConnection } from './hooks/useAiConnection';
 import { PlannerPanel } from './components/PlannerPanel';
@@ -300,6 +301,12 @@ export default function App() {
   const [aiChatFocus, setAiChatFocus] = useState<{
     route: PlannedRoute;
     segments: Coordinate[][];
+    token: number;
+  } | null>(null);
+  const [aiChatPreview, setAiChatPreview] = useState<{
+    base: readonly Waypoint[];
+    points: Waypoint[];
+    coordinates: Coordinate[];
     token: number;
   } | null>(null);
   const aiChatTrigger = useRef<HTMLButtonElement>(null);
@@ -1109,6 +1116,16 @@ export default function App() {
   const showAiChat = Boolean(aiConnection && aiChatOpen && !drawingDetour && !secondaryScreenOpen);
   const chatRoute = canUseRoute && !drawingDetour ? result : null;
   const chatFocus = showAiChat && aiChatFocus?.route === chatRoute ? aiChatFocus : null;
+  const aiEditablePoints =
+    online &&
+    !importing &&
+    !drawingDetour &&
+    mode === 'manual' &&
+    planningMode !== 'loop' &&
+    waypoints.length <= CHAT_POINT_LIMIT
+      ? waypoints
+      : undefined;
+  const chatPreview = showAiChat && aiChatPreview?.base === aiEditablePoints ? aiChatPreview : null;
   const speedKmh = speeds[activity];
   const personalTime = useMemo(
     () =>
@@ -1239,7 +1256,10 @@ export default function App() {
                       trigger: aiChatTrigger,
                       onToggle: () => {
                         setAiChatOpen(!showAiChat);
-                        if (showAiChat) setAiChatFocus(null);
+                        if (showAiChat) {
+                          setAiChatFocus(null);
+                          setAiChatPreview(null);
+                        }
                       },
                     }
                   : undefined
@@ -2190,6 +2210,7 @@ export default function App() {
             waypoints={detour.active?.points ?? mapWaypoints}
             lockedWaypointIds={detourLocks}
             comparisonLayers={detourBackground}
+            proposalCoordinates={chatPreview?.coordinates}
             editingToolbar={
               detour.active ? (
                 <ManualDetourToolbar
@@ -2287,7 +2308,13 @@ export default function App() {
                   : undefined
             }
             fitToken={fitToken}
-            fitSegments={chatFocus?.token === fitToken ? chatFocus.segments : detourFitSegments}
+            fitSegments={
+              chatPreview?.token === fitToken
+                ? [chatPreview.coordinates]
+                : chatFocus?.token === fitToken
+                  ? chatFocus.segments
+                  : detourFitSegments
+            }
             fitMaxZoom={drawingDetour ? 18 : undefined}
             onAdd={drawingDetour ? detour.add : (coordinate) => addLocation(coordinate)}
             onMove={
@@ -2317,15 +2344,45 @@ export default function App() {
               stopsMinutes={stopsMinutes}
               online={online}
               open={showAiChat}
-              onClearMap={() => setAiChatFocus(null)}
+              onClearMap={() => {
+                setAiChatFocus(null);
+                setAiChatPreview(null);
+              }}
+              planning={
+                aiEditablePoints && {
+                  points: aiEditablePoints,
+                  preview: chatPreview?.points,
+                  onPreview: (points) => {
+                    const token = fitToken + 1;
+                    setAiChatFocus(null);
+                    setAiChatPreview({
+                      base: aiEditablePoints,
+                      points,
+                      coordinates: points.map(({ coordinate }) => coordinate),
+                      token,
+                    });
+                    setFitToken(token);
+                  },
+                  onDismiss: () => setAiChatPreview(null),
+                  onApply: (points) => {
+                    if (chatPreview?.points !== points) return;
+                    setAiChatPreview(null);
+                    setSelectedWaypointId(null);
+                    setSearchTarget(null);
+                    changeWaypoints(points);
+                  },
+                }
+              }
               onClose={() => {
                 setAiChatOpen(false);
                 setAiChatFocus(null);
+                setAiChatPreview(null);
                 aiChatTrigger.current?.focus();
               }}
               onShowOnMap={(segments) => {
                 if (!chatRoute) return;
                 const token = fitToken + 1;
+                setAiChatPreview(null);
                 setAiChatFocus({ route: chatRoute, segments, token });
                 setFitToken(token);
               }}

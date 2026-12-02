@@ -1,7 +1,12 @@
 import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
 import type { TimeScenarioComparison } from '../../domain/timeScenario';
 import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
-import { CHAT_ANSWER_LIMIT, CHAT_MAP_TARGETS } from '../../../../shared/ai-chat.mjs';
+import {
+  CHAT_ANSWER_LIMIT,
+  CHAT_MAP_TARGETS,
+  chatCoordinates,
+  validChatPlan,
+} from '../../../../shared/ai-chat.mjs';
 
 export const AI_PROVIDERS = {
   openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
@@ -19,12 +24,18 @@ export type RememberedAiConnection = {
 export type AiConnectionState = AiCredentials | RememberedAiConnection;
 export type AiChatMessage = { role: 'user' | 'assistant'; content: string };
 export type AiChatTarget = (typeof CHAT_MAP_TARGETS)[number];
-export type AiChatAnswer = { text: string; target: AiChatTarget | null };
+export type AiChatAnswer = { text: string; target: AiChatTarget | null; plan?: string[] };
 export type AiOperation =
   | { action: 'check'; remember?: true }
   | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary }
   | { action: 'compare'; language: 'ru' | 'en'; comparison: TimeScenarioComparison }
-  | { action: 'chat'; language: 'ru' | 'en'; summary: AiRouteSummary; messages: AiChatMessage[] };
+  | {
+      action: 'chat';
+      language: 'ru' | 'en';
+      summary: AiRouteSummary | null;
+      messages: AiChatMessage[];
+      pointCount?: number;
+    };
 
 export function aiErrorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : '';
@@ -145,9 +156,16 @@ export async function requestAi(
       'target' in answer &&
       (answer.target === null || CHAT_MAP_TARGETS.some((target) => target === answer.target))
     ) {
+      const plan =
+        operation.pointCount !== undefined &&
+        'plan' in answer &&
+        validChatPlan(answer.plan, operation.pointCount, chatCoordinates(operation.messages).length)
+          ? answer.plan
+          : null;
       return {
         text: answer.text,
         target: CHAT_MAP_TARGETS.find((target) => target === answer.target) ?? null,
+        ...(plan && { plan }),
       };
     }
   }

@@ -77,6 +77,47 @@ it('sends only the previewed facts and bounded follow-up, and focuses local geom
   ]);
 });
 
+it('keeps a proposed stop private and requires a preview before applying changes', async () => {
+  await i18n.changeLanguage('en');
+  const coordinate: Coordinate = [37.64001, 55.73001];
+  const point = { id: 'first', name: 'Private map stop', coordinate };
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json({
+      answer: { text: 'Here are the stops.', target: null, plan: ['P1', 'C1'] },
+    }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  const planning = { points: [point], onPreview: vi.fn(), onDismiss: vi.fn(), onApply: vi.fn() };
+  const { rerender } = render(<AiRouteChat {...props} route={null} planning={planning} />);
+  const user = userEvent.setup();
+  await user.type(
+    screen.getByRole('textbox', { name: 'Your question' }),
+    'Finish at 52.5200, 13.4050.',
+  );
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  const preview = await screen.findByRole('button', { name: 'Preview stops on map' });
+  const sent = String(fetcher.mock.calls[0]?.[1]?.body);
+  expect(JSON.parse(sent)).toMatchObject({ summary: null, pointCount: 1 });
+  expect(sent).not.toMatch(/Private map stop|37\.64001|55\.73001/);
+  expect(screen.queryByRole('button', { name: 'Apply stops' })).not.toBeInTheDocument();
+  expect(planning.onPreview).not.toHaveBeenCalled();
+  await user.click(preview);
+  const proposed = planning.onPreview.mock.calls[0][0];
+  expect(proposed).toEqual([point, expect.objectContaining({ coordinate: [13.405, 52.52] })]);
+  expect(planning.onApply).not.toHaveBeenCalled();
+  rerender(<AiRouteChat {...props} route={null} planning={{ ...planning, preview: proposed }} />);
+  await user.click(screen.getByRole('button', { name: 'Apply stops' }));
+  expect(planning.onApply).toHaveBeenCalledWith(proposed);
+  rerender(
+    <AiRouteChat
+      {...props}
+      route={null}
+      planning={{ ...planning, points: [], preview: proposed }}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: 'Apply stops' })).not.toBeInTheDocument();
+});
+
 it('shows request errors in Sonner and keeps the question available to retry', async () => {
   await i18n.changeLanguage('en');
   const fetcher = vi

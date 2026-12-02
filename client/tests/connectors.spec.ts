@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { clickMapTool } from './mapControls';
 const password = 'synthetic-backup-password';
 const aiReview = {
   pace: 'Start at an easy pace.',
@@ -251,7 +252,80 @@ test('route chat leaves the map available and retains messages when collapsed', 
     .click();
   await expect(chat.getByRole('log')).toBeEmpty();
   await expect(map).toBeInViewport();
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.click();
+  await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
+  await menu.click();
+  await page.getByRole('menuitemcheckbox', { name: 'Welcome to Vice City' }).click();
+  await menu.click();
+  await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+  const russianChat = page.getByRole('complementary', { name: 'Чат о маршруте' });
+  const privacy = russianChat.getByText('Приватность', { exact: true });
+  const shortcut = russianChat.locator('kbd').filter({ hasText: 'Enter' });
+  await expect(privacy).toBeVisible();
+  if (testInfo.project.use.isMobile) {
+    await expect(shortcut).toBeHidden();
+  } else {
+    const label = await privacy.boundingBox();
+    const key = await shortcut.boundingBox();
+    if (!label || !key)
+      throw new Error('Expected the privacy label and keyboard hint in the footer');
+    expect(label.x + label.width).toBeLessThan(key.x);
+    expect(label.y + label.height / 2).toBeCloseTo(key.y + key.height / 2, 0);
+  }
+  await privacy.click();
+  await expect(russianChat.locator('.route-chat-privacy small')).toBeVisible();
+  await expect(russianChat.locator('.route-chat-privacy small')).toContainText('OpenAI');
+  await expect(shortcut).toBeHidden();
   expect(requests).toHaveLength(3);
+});
+
+test('route chat builds a draft from supplied coordinates only after approval', async ({
+  page,
+}) => {
+  await page.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/github?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/ai-assistant', async (route) => {
+    const data = route.request().postDataJSON();
+    if (data.action === 'capabilities')
+      return route.fulfill({ json: { rememberAvailable: false } });
+    if (data.action === 'check') return route.fulfill({ json: { connected: true } });
+    expect(data).toMatchObject({ action: 'chat', summary: null, pointCount: 0 });
+    return route.fulfill({
+      json: { answer: { text: 'Here are the proposed stops.', target: null, plan: ['C1', 'C2'] } },
+    });
+  });
+  await openConnections(page);
+  await page
+    .getByRole('list', { name: 'Planning assistant' })
+    .getByRole('button', { name: 'Set up connection' })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(setup).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await clickMapTool(page, 'Manual drawing');
+  await page.getByRole('button', { name: 'Route chat', exact: true }).click();
+  const chat = page.getByRole('complementary', { name: 'Route chat' });
+  const input = chat.getByRole('textbox', { name: 'Your question' });
+  const pins = page.locator('.waypoint-marker');
+  await input.fill('Build a route from 52.5200, 13.4050 to 52.5300, 13.4100.');
+  await input.press('Enter');
+  await expect(
+    chat.getByRole('region', { name: 'Proposed stops' }).getByRole('listitem'),
+  ).toHaveCount(2);
+  await expect(pins).toHaveCount(0);
+  await chat.getByRole('button', { name: 'Preview stops on map' }).click();
+  await expect(pins).toHaveCount(0);
+  await chat.getByRole('button', { name: 'Apply stops' }).click();
+  await expect(pins).toHaveCount(2);
+  await chat.getByRole('button', { name: 'Collapse route chat' }).click();
+  await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
 });
 
 test('AI review is opt-in and sends only the previewed route summary', async ({

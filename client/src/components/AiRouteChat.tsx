@@ -10,6 +10,7 @@ import {
   Maximize2,
   Minimize2,
   Route,
+  Shield,
   Square,
   Trash2,
   X,
@@ -44,6 +45,7 @@ export function AiRouteChat({
   onClose,
   onClearMap,
   onShowOnMap,
+  planning,
 }: {
   connection: AiConnectionState;
   route: PlannedRoute | null;
@@ -55,6 +57,13 @@ export function AiRouteChat({
   onClose: () => void;
   onClearMap: () => void;
   onShowOnMap: (segments: Coordinate[][]) => void;
+  planning?: {
+    points: readonly Waypoint[];
+    preview?: Waypoint[];
+    onPreview: (points: Waypoint[]) => void;
+    onDismiss: () => void;
+    onApply: (points: Waypoint[]) => void;
+  };
 }) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -76,6 +85,7 @@ export function AiRouteChat({
     summary,
     i18n.resolvedLanguage === 'ru' ? 'ru' : 'en',
     online,
+    planning?.points,
   );
   const provider = AI_PROVIDERS[connection.provider].label;
 
@@ -137,9 +147,10 @@ export function AiRouteChat({
     }
   }
 
-  const canCompose = Boolean(summary && online && !chat.stale && !pending);
+  const hasContext = Boolean(summary || planning);
+  const canCompose = hasContext && online && !chat.stale && !pending;
   const disclosure = t(
-    'Sending shares your message, the previous exchange and the route summary with {{provider}}. Avoid personal details. Verify AI advice independently.',
+    'Sending shares your message, up to two recent exchanges and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
     { provider },
   );
   function clear() {
@@ -251,16 +262,30 @@ export function AiRouteChat({
             setAwayFromLatest(!nearLatest);
           }}
         >
-          {!summary && <p>{t('Prepare a current route to use route chat.')}</p>}
-          {summary && !turns.length && !pending && !chat.stale && (
+          {!hasContext && <p>{t('Prepare a current route to use route chat.')}</p>}
+          {hasContext && !turns.length && !pending && !chat.stale && (
             <div className="route-chat-suggestions">
               <span className="route-chat-avatar" aria-hidden="true">
                 <Bot size={24} />
               </span>
               <h3>{t('What would you like to know about this route?')}</h3>
+              {!summary && (
+                <p>
+                  {t(
+                    'Choose stops on the map or type decimal coordinates as latitude, longitude (for example: 52.5200, 13.4050).',
+                  )}
+                </p>
+              )}
               {[
-                t('How much extra time should I allow?'),
-                t('Where is the largest sustained climb?'),
+                ...(summary
+                  ? [
+                      t('How much extra time should I allow?'),
+                      t('Where is the largest sustained climb?'),
+                    ]
+                  : []),
+                ...(planning && planning.points.length >= 2
+                  ? [t('Propose a route through my map stops.')]
+                  : []),
               ].map((question) => (
                 <Button
                   key={question}
@@ -279,7 +304,7 @@ export function AiRouteChat({
             </div>
           )}
           <div className="route-chat-log" role="log" aria-label={t('Route chat conversation')}>
-            {turns.map(({ question, answer }, index) => (
+            {turns.map(({ question, answer, proposal }, index) => (
               <div className="route-chat-turn" key={index}>
                 <p className="route-chat-question">
                   <span className="sr-only">{t('Your question')}: </span>
@@ -304,6 +329,55 @@ export function AiRouteChat({
                     <MapPin aria-hidden="true" />
                     {t('Show on map')}
                   </Button>
+                )}
+                {proposal && planning && !chat.stale && (
+                  <section className="route-chat-proposal" aria-label={t('Proposed stops')}>
+                    <h3>
+                      <Route size={16} aria-hidden="true" />
+                      {t('Proposed stops')}
+                    </h3>
+                    <ol>
+                      {proposal.map((point) => (
+                        <li key={point.id}>{point.name}</li>
+                      ))}
+                    </ol>
+                    {planning.preview === proposal ? (
+                      <>
+                        <p role="status">
+                          {t(
+                            'The dashed line only shows stop order. Applying replaces the current stops and updates the draft route.',
+                          )}
+                        </p>
+                        <div className="route-chat-plan-actions">
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => planning.onApply(proposal)}
+                          >
+                            {t('Apply stops')}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={planning.onDismiss}
+                          >
+                            {t('Dismiss preview')}
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => planning.onPreview(proposal)}
+                      >
+                        <MapPin aria-hidden="true" />
+                        {t('Preview stops on map')}
+                      </Button>
+                    )}
+                  </section>
                 )}
               </div>
             ))}
@@ -362,7 +436,7 @@ export function AiRouteChat({
             <p>
               {t('The route context changed. Start a new conversation to use the current route.')}
             </p>
-            <Button type="button" variant="outline" onClick={clear} disabled={!summary}>
+            <Button type="button" variant="outline" onClick={clear} disabled={!hasContext}>
               {t('Update route context')}
             </Button>
           </div>
@@ -383,7 +457,7 @@ export function AiRouteChat({
               if (!event.repeat) event.currentTarget.form?.requestSubmit();
             }}
             readOnly={pending}
-            disabled={!summary || !online || chat.stale}
+            disabled={!hasContext || !online || chat.stale}
           />
           {pending ? (
             <Button
@@ -401,6 +475,7 @@ export function AiRouteChat({
               type="submit"
               size="icon"
               aria-label={error ? t('Try again') : t('Send to {{provider}}', { provider })}
+              aria-keyshortcuts="Enter"
               title={error ? t('Try again') : t('Send to {{provider}}', { provider })}
               disabled={!canCompose || !chat.draft.trim()}
             >
@@ -410,12 +485,16 @@ export function AiRouteChat({
         </div>
         <div className="route-chat-meta">
           <details className="route-chat-privacy">
-            <summary>{t('Sent to {{provider}} · Privacy and limits', { provider })}</summary>
+            <summary>
+              <Shield size={14} aria-hidden="true" />
+              <span>{t('Privacy')}</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </summary>
             <small>{disclosure}</small>
           </details>
-          <span className="route-chat-keys" aria-hidden="true">
-            {t('Enter to send')}
-          </span>
+          <kbd className="route-chat-keys" aria-hidden="true" title={t('Enter to send')}>
+            Enter
+          </kbd>
         </div>
         <span className="sr-only" id="route-chat-disclosure">
           {disclosure}

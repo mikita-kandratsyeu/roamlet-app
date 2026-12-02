@@ -116,6 +116,7 @@ interface Props {
   slopeElevationSource?: 'gpx' | 'openrouteservice';
   highlightSegments?: Coordinate[][];
   comparisonLayers?: { segments: Coordinate[][]; color: string; dashed?: boolean }[];
+  proposalCoordinates?: Coordinate[];
   comparisonMode?: boolean;
   routeStale?: boolean;
   lockedWaypointIds?: string[];
@@ -524,6 +525,7 @@ export function RouteMap(props: Props) {
         'route-elevation',
         'route-highlight',
         'route-comparison',
+        'route-proposal',
       ]) {
         if (!instance.getSource(id)) instance.addSource(id, { type: 'geojson', data: empty });
       }
@@ -557,6 +559,27 @@ export function RouteMap(props: Props) {
           source: 'route-highlight',
           paint: { 'line-color': '#ab43c0', 'line-width': 8, 'line-opacity': 0.85 },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
+        });
+      }
+      if (!instance.getLayer?.('route-proposal-point')) {
+        instance.addLayer({
+          id: 'route-proposal-line',
+          type: 'line',
+          source: 'route-proposal',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          paint: { 'line-color': '#8849bb', 'line-width': 4, 'line-dasharray': [2, 2] },
+        });
+        instance.addLayer({
+          id: 'route-proposal-point',
+          type: 'circle',
+          source: 'route-proposal',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: {
+            'circle-color': '#7432a8',
+            'circle-radius': 7,
+            'circle-stroke-color': '#fff',
+            'circle-stroke-width': 2,
+          },
         });
       }
       if (!instance.getLayer?.('route-alternatives-line')) {
@@ -855,6 +878,18 @@ export function RouteMap(props: Props) {
       ),
     });
   }, [ready, props.comparisonLayers]);
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const source = map.current.getSource('route-proposal') as maplibregl.GeoJSONSource | undefined;
+    const points = props.proposalCoordinates ?? [];
+    source?.setData({
+      type: 'FeatureCollection',
+      features: [
+        ...lineFeatures([points]).features,
+        ...points.flatMap((point) => pointFeature(point).features),
+      ],
+    });
+  }, [ready, props.proposalCoordinates]);
   useEffect(() => {
     if (!ready || !map.current) return;
     const instance = map.current;

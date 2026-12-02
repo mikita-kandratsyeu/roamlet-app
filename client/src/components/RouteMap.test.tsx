@@ -1324,7 +1324,18 @@ it('waits for style readiness and restores all sources using the latest layer in
   fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
   vi.clearAllMocks();
   const elevationCoordinate: [number, number] = [0.015, 0];
-  rerender(<RouteMap {...layerOptions} elevationCoordinate={elevationCoordinate} routeStale />);
+  const proposalCoordinates: [number, number][] = [
+    [0.015, 0],
+    [0.03, 0.01],
+  ];
+  rerender(
+    <RouteMap
+      {...layerOptions}
+      elevationCoordinate={elevationCoordinate}
+      proposalCoordinates={proposalCoordinates}
+      routeStale
+    />,
+  );
   for (const source of oldSources) expect(source).not.toHaveBeenCalled();
   expect(mocks.paint).not.toHaveBeenCalled();
   act(() => mocks.handlers.get('style.load')?.());
@@ -1338,6 +1349,7 @@ it('waits for style readiness and restores all sources using the latest layer in
     'route-elevation',
     'route-highlight',
     'route-comparison',
+    'route-proposal',
   );
   for (const source of oldSources.slice(0, -2)) expect(source).not.toHaveBeenCalled();
   expect(mocks.extraData.get('route-elevation')).toHaveBeenCalledExactlyOnceWith({
@@ -1362,6 +1374,21 @@ it('waits for style readiness and restores all sources using the latest layer in
         properties: { color: '#2563eb', direct: true },
         geometry: { type: 'LineString', coordinates: annotationSegments[0] },
       },
+    ],
+  });
+  expect(mocks.extraData.get('route-proposal')).toHaveBeenCalledExactlyOnceWith({
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: proposalCoordinates },
+      },
+      ...proposalCoordinates.map((coordinates) => ({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Point', coordinates },
+      })),
     ],
   });
   expect(mocks.paint).toHaveBeenCalledWith('route-line', 'line-opacity', 0.4);

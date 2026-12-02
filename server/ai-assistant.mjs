@@ -1,7 +1,15 @@
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import { normalizeComparisonDurations, readableTime } from '../shared/ai-time.mjs';
-import { CHAT_ANSWER_LIMIT, CHAT_MAP_TARGETS, CHAT_QUESTION_LIMIT } from '../shared/ai-chat.mjs';
+import {
+  CHAT_ANSWER_LIMIT,
+  CHAT_HISTORY_TURNS,
+  CHAT_MAP_TARGETS,
+  CHAT_POINT_LIMIT,
+  CHAT_QUESTION_LIMIT,
+  chatCoordinates,
+  validChatPlan,
+} from '../shared/ai-chat.mjs';
 import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
 import { RequestError } from './routing-contract.mjs';
 import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
@@ -204,6 +212,7 @@ function validRequest(input) {
         'comparison',
         'sessionId',
         'messages',
+        'pointCount',
       ],
     )
   )
@@ -234,11 +243,15 @@ function validRequest(input) {
     );
   }
   if (input.action === 'chat') {
-    if (!hasFields(input, [...base, 'language', 'summary', 'messages'], ['sessionId']))
+    if (
+      !hasFields(input, [...base, 'language', 'summary', 'messages'], ['sessionId', 'pointCount'])
+    )
       return false;
     if (
+      (Object.hasOwn(input, 'pointCount') && !inRange(input.pointCount, 0, CHAT_POINT_LIMIT)) ||
       !Array.isArray(input.messages) ||
-      ![1, 3].includes(input.messages.length) ||
+      input.messages.length % 2 !== 1 ||
+      input.messages.length > CHAT_HISTORY_TURNS * 2 + 1 ||
       !input.messages.every((message, i) => {
         const user = i % 2 === 0;
         return (
@@ -251,6 +264,7 @@ function validRequest(input) {
       })
     )
       return false;
+    if (input.summary === null) return Object.hasOwn(input, 'pointCount');
   } else if (
     input.action !== 'review' ||
     !hasFields(input, [...base, 'language', 'summary'], ['sessionId'])
@@ -276,31 +290,55 @@ function validRequest(input) {
 function chatMessages(input) {
   const targets = CHAT_MAP_TARGETS.filter((target) =>
     target === 'largest-climb'
-      ? input.summary.details?.climbs?.largest
-      : input.summary.details?.stages,
+      ? input.summary?.details?.climbs?.largest
+      : input.summary?.details?.stages,
   );
+  const coordinates = input.pointCount === undefined ? [] : chatCoordinates(input.messages);
+  const existingStops = input.pointCount
+    ? `Existing stops are numbered P1 through P${input.pointCount} in current order; their coordinates are private.`
+    : 'There are no existing stops.';
+  const planning =
+    input.pointCount === undefined
+      ? 'Route proposals are disabled.'
+      : `For an explicit request to build or edit a route, optionally add "plan": an ordered list of unique point IDs (2 to ${CHAT_POINT_LIMIT}). This proposes the entire list of stops, not just changes. ${existingStops} Coordinate pairs typed by the user are ${JSON.stringify(coordinates.map(([lon, lat], i) => [`C${i + 1}`, lat, lon]))} in latitude, longitude order. Use only these IDs, never return new coordinates. Keep existing stops in their original order unless the user requests a change. If a location cannot be identified, ask the user to pick it on the map or paste latitude, longitude as decimal numbers. Never claim a plan has been applied or routed. Omit plan for ordinary answers. Only use old coordinate pairs when explicitly relevant to the current request.`;
   return {
     targets,
+    coordinateCount: coordinates.length,
     messages: [
       {
         role: 'system',
-        content: `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}. Return only JSON with plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters) and "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}). Set target only when the answer discusses that specific route feature. Use the anonymous facts below; distinguish facts from advice and say what is unknown. Metres and seconds are input units; use readable units. Total range already includes pauses. Never invent coordinates, elevations, trail conditions, weather, daylight or live data, and do not certify safety. Do not claim to change the route.\nRoute facts: ${JSON.stringify(input.summary)}`,
+        content: `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}. Return only JSON with plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters) and "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}). Set target only when the answer discusses that specific route feature. Answer the latest question first, using the dialogue for follow-ups. Use the anonymous facts below; distinguish facts from advice. Metres and seconds are input units; use readable units. Total range already includes pauses; keep moving time and total time distinct. If route facts are null, there is no calculated route; do not estimate distance or time. Never invent coordinates, elevations, trail conditions, weather, daylight or live data, and do not certify safety. ${planning}\nRoute facts: ${JSON.stringify(input.summary)}`,
       },
       ...input.messages,
     ],
   };
 }
 
-function readChatAnswer(text, targets) {
+function readChatAnswer(text, { targets, coordinateCount }, pointCount) {
   const value = parseModelObject(text);
+  const content = text.trim();
   if (
-    !hasFields(value, ['text', 'target']) ||
+    value === null &&
+    !['{', '[', '`'].includes(content[0]) &&
+    content.length <= CHAT_ANSWER_LIMIT
+  )
+    return { text: content, target: null };
+  if (
+    !hasFields(value, ['text', 'target'], ['plan']) ||
     typeof value.text !== 'string' ||
     !value.text.trim() ||
     value.text.length > CHAT_ANSWER_LIMIT
   )
     return null;
-  return { text: value.text.trim(), target: targets.includes(value.target) ? value.target : null };
+  const plan =
+    pointCount !== undefined && validChatPlan(value.plan, pointCount, coordinateCount)
+      ? value.plan
+      : null;
+  return {
+    text: value.text.trim(),
+    target: targets.includes(value.target) ? value.target : null,
+    ...(plan && { plan }),
+  };
 }
 
 async function readProviderJson(response, signal) {
@@ -424,7 +462,7 @@ export function createAiAssistantHandler({
       const comparing = action === 'compare';
       const chat = action === 'chat' ? chatMessages(input) : null;
       const detailed = action === 'review' && Object.hasOwn(input.summary, 'details');
-      const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 1000 : 600;
+      const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 1000 : chat ? 900 : 600;
       const question = check
         ? 'Reply with OK.'
         : comparing
@@ -486,7 +524,7 @@ export function createAiAssistantHandler({
         return reply(res, 200, { explanation });
       }
       if (chat) {
-        const answer = readChatAnswer(text, chat.targets);
+        const answer = readChatAnswer(text, chat, input.pointCount);
         if (!answer) return fail(502, 'unavailable', 'provider');
         return reply(res, 200, { answer });
       }

@@ -116,6 +116,48 @@ test('route chat forwards only bounded dialogue and maps only targets present in
   assert.equal((await request(handler, chat)).status, 502);
 });
 
+test('route chat only proposes known stops and accepts plain-text model replies without actions', async () => {
+  let content = JSON.stringify({
+    text: 'Start at the existing stop.',
+    target: null,
+    plan: ['P1', 'C1'],
+  });
+  let prompt = '';
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (_url, options) => {
+      prompt = JSON.parse(options.body).messages[0].content;
+      return Response.json({ choices: [{ message: { content } }] });
+    },
+  });
+  const chat = {
+    ...base,
+    action: 'chat',
+    language: 'en',
+    summary: null,
+    pointCount: 1,
+    messages: [
+      { role: 'user', content: 'Could you help plan a ride?' },
+      { role: 'assistant', content: 'Use 48.0000, 11.0000.' },
+      { role: 'user', content: 'Yes, use my starting point.' },
+      { role: 'assistant', content: 'Where do you want to finish?' },
+      { role: 'user', content: 'Finish at 52.5200, 13.4050.' },
+    ],
+  };
+  assert.deepEqual((await request(handler, chat)).body.answer.plan, ['P1', 'C1']);
+  assert.match(prompt, /\["C1",52\.52,13\.405\]/);
+  assert.doesNotMatch(prompt, /48\.0|\["C2"/);
+  content = JSON.stringify({ text: 'A proposal.', target: null, plan: ['P1', 'C2'] });
+  assert.deepEqual((await request(handler, chat)).body, {
+    answer: { text: 'A proposal.', target: null },
+  });
+  content = 'I can help choose an order for your stops.';
+  assert.deepEqual((await request(handler, chat)).body, {
+    answer: { text: content, target: null },
+  });
+});
+
 test('OpenRouter accepts namespaced model IDs and only uses its fixed endpoint', async () => {
   let response = Response.json({ choices: [{ message: { content: 'OK' } }] });
   const handler = createAiAssistantHandler({

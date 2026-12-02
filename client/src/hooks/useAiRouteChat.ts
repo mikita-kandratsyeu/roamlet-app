@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
-import { CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
+import {
+  CHAT_HISTORY_TURNS,
+  CHAT_QUESTION_LIMIT,
+  chatCoordinates,
+} from '../../../shared/ai-chat.mjs';
 import type { AiRouteSummary } from '../domain/aiReview';
-import type { PlannedRoute } from '../domain/types';
+import { resolveAiRoutePlan } from '../domain/aiRoutePlan';
+import type { PlannedRoute, Waypoint } from '../domain/types';
 import {
   requestAi,
   type AiChatAnswer,
@@ -16,19 +21,26 @@ export function useAiRouteChat(
   summary: AiRouteSummary | undefined,
   language: 'en' | 'ru',
   online: boolean,
+  editablePoints?: readonly Waypoint[],
 ) {
   const [draft, setDraft] = useState('');
-  const [turns, setTurns] = useState<{ question: string; answer: AiChatAnswer }[]>([]);
+  const [turns, setTurns] = useState<
+    { question: string; answer: AiChatAnswer; proposal: Waypoint[] | null }[]
+  >([]);
   const [context, setContext] = useState<{
-    route: PlannedRoute;
+    route: PlannedRoute | null;
     revision: string;
     connection: AiConnectionState;
+    editablePoints?: readonly Waypoint[];
   } | null>(null);
   const { state, run, reset } = useAiRequest<AiChatAnswer>();
   const revision = JSON.stringify(summary) ?? '';
   const stale = Boolean(
     context &&
-    (context.route !== route || context.revision !== revision || context.connection !== connection),
+    (context.route !== route ||
+      context.revision !== revision ||
+      context.connection !== connection ||
+      context.editablePoints !== editablePoints),
   );
   const pending = state.status === 'pending';
 
@@ -39,8 +51,7 @@ export function useAiRouteChat(
   function send() {
     const question = draft.trim();
     if (
-      !route ||
-      !summary ||
+      (!summary && !editablePoints) ||
       stale ||
       !online ||
       pending ||
@@ -48,19 +59,33 @@ export function useAiRouteChat(
       question.length > CHAT_QUESTION_LIMIT
     )
       return;
-    const previous = turns.at(-1);
-    const messages: AiChatMessage[] = previous
-      ? [
-          { role: 'user', content: previous.question },
-          { role: 'assistant', content: previous.answer.text },
-        ]
-      : [];
+    const messages = turns
+      .slice(-CHAT_HISTORY_TURNS)
+      .flatMap<AiChatMessage>(({ question, answer }) => [
+        { role: 'user', content: question },
+        { role: 'assistant', content: answer.text },
+      ]);
     messages.push({ role: 'user', content: question });
-    setContext({ route, revision, connection });
+    setContext({ route, revision, connection, editablePoints });
     void run(
-      (signal) => requestAi(connection, { action: 'chat', language, summary, messages }, signal),
+      (signal) =>
+        requestAi(
+          connection,
+          {
+            action: 'chat',
+            language,
+            summary: summary ?? null,
+            messages,
+            ...(editablePoints && { pointCount: editablePoints.length }),
+          },
+          signal,
+        ),
       (answer) => {
-        setTurns((current) => [...current, { question, answer }]);
+        const proposal =
+          answer.plan && editablePoints
+            ? resolveAiRoutePlan(answer.plan, editablePoints, chatCoordinates(messages))
+            : null;
+        setTurns((current) => [...current, { question, answer, proposal }]);
         setDraft('');
       },
     );
