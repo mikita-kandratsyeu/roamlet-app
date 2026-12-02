@@ -1,0 +1,148 @@
+.onboarding-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(100px, 25dvh, 192px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--primary);
+  background: radial-gradient(
+    ellipse at 24% 85%,
+    color-mix(in srgb, var(--primary) 23%, var(--surface)),
+    color-mix(in srgb, var(--primary) 7%, var(--surface))
+  );
+}
+
+.onboarding-art > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.onboarding-contours,
+.onboarding-route-guide {
+  stroke: currentColor;
+  opacity: 0.22;
+}
+
+.onboarding-route-guide,
+.onboarding-route {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.onboarding-route {
+  stroke: currentColor;
+  stroke-dasharray: 100;
+  animation: onboarding-trace 650ms ease-out both;
+}
+
+.onboarding-stop {
+  fill: var(--surface);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.onboarding-stop.current {
+  fill: currentColor;
+  stroke: var(--surface);
+}
+
+.onboarding-art-icon {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-surface);
+  animation: onboarding-reveal 270ms ease-out both;
+}
+
+.onboarding-progress {
+  display: flex;
+  gap: 5px;
+  margin-block: 14px 12px;
+}
+
+.onboarding-progress span {
+  flex: 1;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--border);
+}
+
+.onboarding-progress [data-reached='true'] {
+  background: var(--primary);
+}
+
+.onboarding-copy {
+  min-block-size: 145px;
+  color: var(--muted-foreground);
+}
+
+.onboarding-copy .onboarding-count {
+  font-weight: 650;
+}
+
+.onboarding-copy h3 {
+  margin-block: 4px 6px;
+  color: var(--foreground);
+  font-size: clamp(21px, 5vw, 27px);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.onboarding-actions,
+.onboarding-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.onboarding-actions {
+  justify-content: space-between;
+}
+
+.onboarding-actions button {
+  min-height: 44px;
+  min-width: 44px;
+  height: auto;
+  padding-inline: 10px;
+  white-space: normal;
+}
+
+@keyframes onboarding-trace {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes onboarding-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog.roamlet-dialog:has(.onboarding-story),
+  [data-slot='dialog-overlay']:has(+ .roamlet-dialog .onboarding-story),
+  .onboarding-route,
+  .onboarding-art-icon {
+    animation: none;
+  }
+}

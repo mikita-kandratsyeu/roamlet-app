@@ -20,11 +20,39 @@
 }
 
 .workspace-route-chat {
-  --route-chat-width: clamp(310px, 29vw, 420px);
+  --route-chat-width: calc(clamp(310px, 29vw, 420px) + var(--route-chat-extra-width, 0px));
 }
 
 .workspace-route-chat .map-region {
   right: var(--route-chat-width);
+}
+
+.route-chat-resize {
+  position: absolute;
+  z-index: 3;
+  inset-block: 0;
+  right: calc(var(--route-chat-width) - 6px);
+  width: 12px;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.route-chat-resize::after {
+  content: '';
+  height: 32px;
+  border-inline-start: 3px solid var(--muted-foreground);
+  border-radius: 2px;
+}
+
+.route-chat-resize:is(:hover, :focus-visible, :active)::after {
+  border-color: var(--foreground);
+}
+
+.route-chat-resize:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .route-chat .route-chat-header {
@@ -723,6 +751,10 @@
 }
 
 @media (max-width: 700px) {
+  .route-chat-resize {
+    display: none;
+  }
+
   .workspace-route-chat .map-region {
     right: auto;
     min-height: 80px;

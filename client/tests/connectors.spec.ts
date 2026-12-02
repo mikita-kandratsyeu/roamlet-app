@@ -167,6 +167,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   await trigger.click();
   const chat = page.getByRole('complementary', { name: 'Route chat' });
   const map = page.getByRole('region', { name: 'Interactive route map' });
+  const resizeHandle = page.getByRole('separator', { name: 'Resize route chat' });
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(chat.getByRole('heading', { name: 'Route chat', exact: true })).toBeFocused();
   await expect(map).toBeInViewport();
@@ -174,6 +175,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   const chatBox = await chat.boundingBox();
   if (!mapBox || !chatBox) throw new Error('Map and chat should both have layout boxes');
   if (testInfo.project.use.isMobile) {
+    await expect(resizeHandle).toBeHidden();
     expect(mapBox.y + mapBox.height).toBeLessThanOrEqual(chatBox.y + 1);
     const header = chat.locator('.route-chat-header');
     expect(await header.evaluate(sheetHeaderMetrics)).toEqual(plannerHeader);
@@ -190,6 +192,36 @@ test('route chat leaves the map available and retains messages when collapsed', 
     expect(chatBox.y).toBeCloseTo(workspace.y, 0);
     expect(chatBox.y + chatBox.height).toBeCloseTo(workspace.y + workspace.height, 0);
     expect(chatBox.x + chatBox.width).toBeCloseTo(workspace.x + workspace.width, 0);
+
+    const expectExtraWidth = async (extraWidth: number) => {
+      await expect
+        .poll(async () => (await chat.boundingBox())?.width)
+        .toBeCloseTo(chatBox.width + extraWidth, 0);
+      const resizedMap = await map.boundingBox();
+      if (!resizedMap) throw new Error('Expected the map to remain laid out while resizing');
+      expect(resizedMap.x + resizedMap.width).toBeCloseTo(chatBox.x - extraWidth, 0);
+    };
+
+    const handleBox = await resizeHandle.boundingBox();
+    if (!handleBox) throw new Error('Expected a desktop chat resize handle');
+    const x = handleBox.x + handleBox.width / 2;
+    const y = handleBox.y + handleBox.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 80, y, { steps: 4 });
+    await expectExtraWidth(80);
+    await page.mouse.move(x - 200, y);
+    await expectExtraWidth(120);
+    await page.mouse.up();
+    await page.mouse.move(x, y);
+    await expectExtraWidth(120);
+    await expect(resizeHandle).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expectExtraWidth(100);
+    await page.keyboard.press('Home');
+    await expectExtraWidth(0);
+    await page.keyboard.press('ArrowRight');
+    await expectExtraWidth(0);
   }
   expect(requests).toHaveLength(0);
   const suggestion = chat.getByRole('button', { name: 'How much extra time should I allow?' });

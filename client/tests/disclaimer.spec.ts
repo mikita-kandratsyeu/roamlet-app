@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 const key = 'roamlet:disclaimer:v1';
+const tourKey = 'roamlet:onboarding:v1';
 const warning =
   'Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.';
 
@@ -66,6 +67,9 @@ for (const language of ['en', 'ru']) {
       await page.screenshot({ path: testInfo.outputPath(`disclaimer-${language}-${theme}.png`) });
       await confirm.click();
       await expect(dialog).toHaveCount(0);
+      await page
+        .getByRole('button', { name: language === 'en' ? 'Skip tour' : 'Пропустить' })
+        .click();
       expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('acknowledged');
       await page.reload();
       await expect(
@@ -90,6 +94,10 @@ test('failed storage does not trap the current opening', async ({ page }) => {
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Understood' }).click();
+  await page.getByRole('button', { name: 'Skip tour' }).click();
+  await expect(
+    page.getByText('The tour could not be saved as seen. It may appear again next time.'),
+  ).toBeVisible();
   await expect(page.getByText(warning)).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Before you plan' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -103,6 +111,7 @@ test('the disclaimer precedes draft recovery and language switching still works'
 }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Understood' }).click();
+  await page.getByRole('button', { name: 'Skip tour' }).click();
   await page.getByLabel('Import GPX file').setInputFiles({
     name: 'draft.gpx',
     mimeType: 'application/gpx+xml',
@@ -144,18 +153,92 @@ test('the disclaimer precedes draft recovery and language switching still works'
       }),
     )
     .toBe(true);
-  await page.evaluate((key) => localStorage.removeItem(key), key);
+  await page.evaluate(
+    ([disclaimer, onboarding]) => {
+      localStorage.removeItem(disclaimer);
+      localStorage.removeItem(onboarding);
+    },
+    [key, tourKey],
+  );
   await page.reload();
   await expect(page.getByRole('dialog', { name: 'Before you plan' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Restore your draft?' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Understood' }).click();
   const restore = page.getByRole('button', { name: 'Restore draft' });
   await expect(restore).toBeFocused();
+  const tour = page.getByRole('dialog', { name: 'Welcome to Roamlet' });
+  await expect(tour).toHaveCount(0);
   await restore.click();
+  await tour.getByRole('button', { name: 'Skip tour' }).click();
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('menuitemradio', { name: 'Русский' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await page.reload();
   await expect(page.getByRole('dialog', { name: 'Перед планированием' })).toHaveCount(0);
+});
+
+test('first-run tour teaches the steps, remembers completion and can be replayed', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const tour = page.getByRole('dialog', { name: 'Welcome to Roamlet' });
+  await expect(page.getByRole('dialog', { name: 'Before you plan' })).toBeVisible();
+  await expect(tour).toHaveCount(0);
+  await page.getByRole('button', { name: 'Understood' }).click();
+  const next = tour.getByRole('button', { name: 'Next step' });
+  await expect(next).toBeFocused();
+  await expect(tour.getByText('Step 1 of 4')).toBeVisible();
+  await expect(tour.locator('.onboarding-route')).toHaveCSS('animation-name', 'onboarding-trace');
+  await page.keyboard.press('Enter');
+  await expect(tour.getByRole('heading', { name: 'Choose how to plan' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Previous step' }).click();
+  await expect(next).toBeFocused();
+  await next.click();
+  await next.click();
+  await expect(tour.getByRole('heading', { name: 'Know what to expect' })).toBeVisible();
+  await next.click();
+  await expect(tour.getByRole('heading', { name: 'Keep your routes close' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Start planning' }).click();
+  await expect(tour).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), tourKey)).toBe('seen');
+  await page.reload();
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.click();
+  await page.getByRole('menuitem', { name: 'Help and data sources' }).click();
+  await page.getByRole('button', { name: 'Show quick tour' }).click();
+  await expect(tour.getByText('Step 1 of 4')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tour).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});
+
+test('Russian dark tour fits a narrow, short viewport and respects reduced motion', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 450 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem('roamlet-language', 'ru');
+    localStorage.setItem('roamlet-theme', 'dark');
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Понятно' }).click();
+  const tour = page.getByRole('dialog', { name: 'Добро пожаловать в Roamlet' });
+  const next = tour.getByRole('button', { name: 'Далее' });
+  await expect(tour.locator('.onboarding-route')).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await next.click();
+  await next.click();
+  await next.click();
+  await expect(tour.getByText('Шаг 4 из 4')).toBeVisible();
+  const bounds = await tour.boundingBox();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.y).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(450);
+  expect(await tour.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await tour.getByRole('button', { name: 'Пропустить' }).click();
+  await expect(tour).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), tourKey)).toBe('seen');
 });

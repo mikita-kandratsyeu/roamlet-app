@@ -8,6 +8,7 @@ import { version as clientVersion } from '../package.json';
 import { routeDb } from './domain/storage';
 import * as storage from './domain/storage';
 import { DISCLAIMER_KEY } from './domain/disclaimer';
+import { ONBOARDING_KEY } from './hooks/useOnboarding';
 import { initialEditor } from './domain/editorSnapshot';
 import * as drafts from './domain/drafts';
 import { exportGpx, importGpx } from './domain/gpx';
@@ -135,7 +136,10 @@ beforeEach(async () => {
   cleanup();
   await routeDb.routes.clear();
   await routeDb.table('drafts').clear();
-  const values = new Map<string, string>([[DISCLAIMER_KEY, 'acknowledged']]);
+  const values = new Map<string, string>([
+    [DISCLAIMER_KEY, 'acknowledged'],
+    [ONBOARDING_KEY, 'seen'],
+  ]);
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value),
@@ -191,7 +195,13 @@ describe('first-visit disclaimer', () => {
 
   it.each(['read', 'write'])('allows this opening and warns when storage %s fails', async (failure) => {
     localStorage.removeItem(DISCLAIMER_KEY);
-    if (failure === 'read') vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new Error('Unavailable'); });
+    if (failure === 'read') {
+      const getItem = localStorage.getItem;
+      vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
+        if (key === DISCLAIMER_KEY) throw new Error('Unavailable');
+        return getItem(key);
+      });
+    }
     vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Unavailable'); });
     const view = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Understood' }));
@@ -1270,7 +1280,10 @@ describe('route planner interactions', () => {
     );
   });
   it('switches to Russian persistently without recalculating routes or changing user names', async () => {
-    const values = new Map<string, string>([[DISCLAIMER_KEY, 'acknowledged']]);
+    const values = new Map<string, string>([
+      [DISCLAIMER_KEY, 'acknowledged'],
+      [ONBOARDING_KEY, 'seen'],
+    ]);
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => {

@@ -30,6 +30,7 @@ import { PlannerTools } from './components/PlannerTools';
 import { AiConnection } from './components/AiConnection';
 import { AiRouteReview } from './components/AiRouteReview';
 import { AiRouteChat } from './components/AiRouteChat';
+import { useRouteChatResize } from './hooks/useRouteChatResize';
 import { CHAT_POINT_LIMIT } from '../../shared/ai-chat.mjs';
 import { TimeScenarioDialog } from './components/TimeScenarioDialog';
 import { useAiConnection } from './hooks/useAiConnection';
@@ -39,7 +40,9 @@ import { PlannerChoice } from './components/PlannerChoice';
 import { CoordinateInput, type CoordinateInputHandle } from './components/CoordinateInput';
 import { DraftPrompt } from './components/DraftPrompt';
 import { DisclaimerDialog } from './components/DisclaimerDialog';
+import { OnboardingDialog } from './components/OnboardingDialog';
 import { useDisclaimer } from './hooks/useDisclaimer';
+import { useOnboarding } from './hooks/useOnboarding';
 import { initialEditor, newIdentity, withEditorSchedule } from './domain/editorSnapshot';
 import { estimatePersonalTime } from './domain/time';
 import { draftWriter, loadDraft, type DraftRecord } from './domain/drafts';
@@ -342,6 +345,9 @@ export default function App() {
   const fail = (text: string, kind?: 'routing' | 'map') => setNotice({ text, error: true, kind });
   const [draft, setDraft] = useState<DraftRecord | null>(null);
   const [draftChecked, setDraftChecked] = useState(false);
+  const onboarding = useOnboarding(
+    disclaimer.acknowledged && draftChecked && !draft && !secondaryScreenOpen,
+  );
   const [draftError, setDraftError] = useState(false);
   const [writer] = useState(() => draftWriter(() => setDraftError(true)));
   const latestSnapshot = useRef(editor.snapshot);
@@ -1115,6 +1121,7 @@ export default function App() {
   }, [result, planningMode, waypoints]);
   const canUseRoute = isRouteResultCurrent(editor.snapshot) && !busy && !routeStale;
   const showAiChat = Boolean(aiConnection && aiChatOpen && !drawingDetour && !secondaryScreenOpen);
+  const chatResize = useRouteChatResize();
   const chatRoute = canUseRoute && !drawingDetour ? result : null;
   const chatFocus = showAiChat && aiChatFocus?.route === chatRoute ? aiChatFocus : null;
   const aiEditablePoints =
@@ -1329,6 +1336,7 @@ export default function App() {
         )}
         <main
           className={`workspace ${!online ? 'workspace-offline' : ''} ${collapsed ? 'panel-collapsed' : ''} ${panelHidden ? 'desktop-panel-hidden' : ''} ${showAiChat ? 'workspace-route-chat' : ''}`}
+          style={showAiChat ? chatResize.style : undefined}
         >
           {panelHidden && !drawingDetour && (
             <Button
@@ -2202,7 +2210,9 @@ export default function App() {
             </footer>
           </PlannerPanel>
           <RouteMap
-            loadingOverlayEnabled={disclaimer.acknowledged && draftChecked && !draft}
+            loadingOverlayEnabled={
+              disclaimer.acknowledged && draftChecked && !draft && !onboarding.open
+            }
             key={mapRetryToken}
             online={online}
             onLibrary={drawingDetour ? undefined : openLibrary}
@@ -2337,6 +2347,14 @@ export default function App() {
             }
             onError={(text) => fail(text, 'map')}
           />
+          {showAiChat && (
+            <div
+              {...chatResize.handle}
+              className="route-chat-resize"
+              aria-label={t('Resize route chat')}
+              title={t('Resize route chat')}
+            />
+          )}
           {aiConnection && (
             <AiRouteChat
               connection={aiConnection}
@@ -2438,6 +2456,15 @@ export default function App() {
         />
       )}
       {!disclaimer.acknowledged && <DisclaimerDialog onAcknowledge={disclaimer.acknowledge} />}
+      {onboarding.open && <OnboardingDialog onClose={onboarding.dismiss} />}
+      {onboarding.storageError && (
+        <Notification
+          title={t('Notification')}
+          message={t('The tour could not be saved as seen. It may appear again next time.')}
+          variant="warning"
+          onDismiss={onboarding.dismissStorageError}
+        />
+      )}
       {disclaimer.storageError && (
         <Notification
           title={t('Notification')}
@@ -2600,7 +2627,22 @@ export default function App() {
         />
       )}
       {helpOpen && !secondaryScreenOpen && (
-        <Dialog title={t('A few helpful things')} onClose={() => setHelpOpen(false)}>
+        <Dialog
+          title={t('A few helpful things')}
+          onClose={() => setHelpOpen(false)}
+          footer={
+            <Button
+              variant="outline"
+              className="min-h-11"
+              onClick={() => {
+                setHelpOpen(false);
+                onboarding.replay();
+              }}
+            >
+              {t('Show quick tour')}
+            </Button>
+          }
+        >
           <div className="help-content">
             <h3>{t('Planning routes')}</h3>
             <p>

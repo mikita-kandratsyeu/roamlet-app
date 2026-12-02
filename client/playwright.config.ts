@@ -26,7 +26,10 @@ export default defineConfig({
       origins: [
         {
           origin: 'http://127.0.0.1:4174',
-          localStorage: [{ name: 'roamlet:disclaimer:v1', value: 'acknowledged' }],
+          localStorage: [
+            { name: 'roamlet:disclaimer:v1', value: 'acknowledged' },
+            { name: 'roamlet:onboarding:v1', value: 'seen' },
+          ],
         },
       ],
     },
