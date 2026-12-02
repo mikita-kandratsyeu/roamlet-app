@@ -10,6 +10,7 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  RefreshCw,
   Route,
   Shield,
   Square,
@@ -73,6 +74,7 @@ export function AiRouteChat({
   const heading = useRef<HTMLHeadingElement>(null);
   const cancelClear = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const focusAfterRefresh = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const context = useMemo(
@@ -93,6 +95,12 @@ export function AiRouteChat({
   useEffect(() => {
     if (open) heading.current?.focus({ preventScroll: true });
   }, [open]);
+  useEffect(() => {
+    if (open && !chat.stale && focusAfterRefresh.current) {
+      focusAfterRefresh.current = false;
+      input.current?.focus({ preventScroll: true });
+    }
+  }, [open, chat.stale]);
   const { turns, pending } = chat;
   const error = !chat.stale && chat.state.status === 'error' ? chat.state : null;
   useEffect(() => {
@@ -154,6 +162,11 @@ export function AiRouteChat({
     'Sending shares your message, up to two recent exchanges and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
     { provider },
   );
+  function send(text?: string) {
+    scrollToLatest();
+    (text === undefined ? input : scroll).current?.focus({ preventScroll: true });
+    chat.send(text);
+  }
   function clear() {
     chat.refresh();
     onClearMap();
@@ -229,7 +242,7 @@ export function AiRouteChat({
           size="icon"
           aria-label={t('Clear chat')}
           title={t('Clear chat')}
-          disabled={!turns.length && !chat.draft && !chat.stale}
+          disabled={!turns.length && !chat.draft && !chat.stale && !pending && !error}
           onClick={() => setConfirmClear(true)}
         >
           <Trash2 aria-hidden="true" />
@@ -271,12 +284,9 @@ export function AiRouteChat({
             setAwayFromLatest(!nearLatest);
           }}
         >
-          {!hasContext && <p>{t('Prepare a current route to use route chat.')}</p>}
-          {hasContext && !turns.length && !pending && !chat.stale && (
+          {!hasContext && !chat.stale && <p>{t('Prepare a current route to use route chat.')}</p>}
+          {hasContext && !turns.length && !pending && !chat.stale && !error && (
             <div className="route-chat-suggestions">
-              <span className="route-chat-avatar" aria-hidden="true">
-                <Bot size={24} />
-              </span>
               <h3>{t('What would you like to know about this route?')}</h3>
               {!summary && (
                 <p>
@@ -301,10 +311,7 @@ export function AiRouteChat({
                   variant="outline"
                   type="button"
                   disabled={!canCompose}
-                  onClick={() => {
-                    chat.setDraft(question);
-                    input.current?.focus();
-                  }}
+                  onClick={() => send(question)}
                 >
                   <span>{question}</span>
                   <ArrowUpRight size={15} aria-hidden="true" />
@@ -405,22 +412,38 @@ export function AiRouteChat({
               </div>
             ))}
           </div>
-          {pending && (
-            <div role="status" className="route-chat-turn">
-              <p className="route-chat-question">{chat.draft.trim()}</p>
-              <div className="route-chat-reply">
-                <span className="route-chat-avatar" aria-hidden="true">
-                  <Bot size={16} />
-                </span>
-                <div className="route-chat-waiting">
-                  <span className="route-chat-dots" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
+          {(pending || error) && (
+            <div role={pending ? 'status' : undefined} className="route-chat-turn">
+              <p className="route-chat-question">
+                <span className="sr-only">{t('Your question')}: </span>
+                {chat.submittedQuestion}
+              </p>
+              {pending ? (
+                <div className="route-chat-reply">
+                  <span className="route-chat-avatar" aria-hidden="true">
+                    <Bot size={16} />
                   </span>
-                  <span>{t('AI is replying…')}</span>
+                  <div className="route-chat-waiting">
+                    <span className="route-chat-dots" aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    <span>{t('AI is replying…')}</span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <Button
+                  className="route-chat-retry"
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  disabled={!canCompose}
+                  onClick={() => send(chat.submittedQuestion)}
+                >
+                  {t('Try again')}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -446,69 +469,88 @@ export function AiRouteChat({
         onSubmit={(event) => {
           event.preventDefault();
           if (!canCompose || !chat.draft.trim()) return;
-          scrollToLatest();
-          input.current?.focus({ preventScroll: true });
-          chat.send();
+          send();
         }}
       >
         {!online && (
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
         )}
-        {chat.stale && (
-          <div role="status">
-            <p>
-              {t('The route context changed. Start a new conversation to use the current route.')}
-            </p>
-            <Button type="button" variant="outline" onClick={clear} disabled={!hasContext}>
-              {t('Update route context')}
-            </Button>
+        {chat.stale ? (
+          <div className="route-chat-context-change">
+            <span className="route-chat-avatar" aria-hidden="true">
+              <RefreshCw size={16} />
+            </span>
+            <div role="status">
+              <p>
+                <strong>{t('Route changed')}</strong>
+              </p>
+              <p>
+                {hasContext
+                  ? t('A new chat starts without the previous conversation.')
+                  : t('Prepare a current route to use route chat.')}
+              </p>
+            </div>
+            {hasContext && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  focusAfterRefresh.current = true;
+                  clear();
+                }}
+              >
+                {t('Start new chat')}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="route-chat-composer">
+            <Textarea
+              ref={input}
+              rows={1}
+              aria-label={t('Your question')}
+              aria-describedby="route-chat-disclosure"
+              placeholder={t('Ask about this route…')}
+              maxLength={CHAT_QUESTION_LIMIT}
+              value={chat.draft}
+              onChange={(event) => chat.setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing)
+                  return;
+                event.preventDefault();
+                if (!event.repeat) event.currentTarget.form?.requestSubmit();
+              }}
+              readOnly={pending}
+              disabled={!hasContext || !online}
+            />
+            {pending ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={t('Stop response')}
+                title={t('Stop response')}
+                onClick={() => {
+                  input.current?.focus({ preventScroll: true });
+                  chat.stop();
+                }}
+              >
+                <Square aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                size="icon"
+                aria-label={t('Send to {{provider}}', { provider })}
+                aria-keyshortcuts="Enter"
+                title={t('Send to {{provider}}', { provider })}
+                disabled={!canCompose || !chat.draft.trim()}
+              >
+                <ArrowUp aria-hidden="true" />
+              </Button>
+            )}
           </div>
         )}
-        <div className="route-chat-composer">
-          <Textarea
-            ref={input}
-            rows={1}
-            aria-label={t('Your question')}
-            aria-describedby="route-chat-disclosure"
-            placeholder={t('Ask about this route…')}
-            maxLength={CHAT_QUESTION_LIMIT}
-            value={chat.draft}
-            onChange={(event) => chat.setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              if (!event.repeat) event.currentTarget.form?.requestSubmit();
-            }}
-            readOnly={pending}
-            disabled={!hasContext || !online || chat.stale}
-          />
-          {pending ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label={t('Stop response')}
-              title={t('Stop response')}
-              onClick={() => {
-                input.current?.focus({ preventScroll: true });
-                chat.stop();
-              }}
-            >
-              <Square aria-hidden="true" />
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              size="icon"
-              aria-label={error ? t('Try again') : t('Send to {{provider}}', { provider })}
-              aria-keyshortcuts="Enter"
-              title={error ? t('Try again') : t('Send to {{provider}}', { provider })}
-              disabled={!canCompose || !chat.draft.trim()}
-            >
-              <ArrowUp aria-hidden="true" />
-            </Button>
-          )}
-        </div>
         <div className="route-chat-meta">
           <details className="route-chat-privacy">
             <summary>
@@ -518,9 +560,11 @@ export function AiRouteChat({
             </summary>
             <small>{disclosure}</small>
           </details>
-          <kbd className="route-chat-keys" aria-hidden="true" title={t('Enter to send')}>
-            Enter
-          </kbd>
+          {!chat.stale && (
+            <kbd className="route-chat-keys" aria-hidden="true" title={t('Enter to send')}>
+              Enter
+            </kbd>
+          )}
         </div>
         <span className="sr-only" id="route-chat-disclosure">
           {disclosure}

@@ -24,6 +24,7 @@ export function useAiRouteChat(
   editablePoints?: readonly Waypoint[],
 ) {
   const [draft, setDraft] = useState('');
+  const [submittedQuestion, setSubmittedQuestion] = useState('');
   const [turns, setTurns] = useState<
     { question: string; answer: AiChatAnswer; proposal: Waypoint[] | null }[]
   >([]);
@@ -45,11 +46,14 @@ export function useAiRouteChat(
   const pending = state.status === 'pending';
 
   useEffect(() => {
-    if ((stale || !online) && pending) reset();
-  }, [stale, online, pending, reset]);
+    if ((stale || !online) && pending) {
+      reset();
+      if (!stale) setDraft((current) => current || submittedQuestion);
+    }
+  }, [stale, online, pending, reset, submittedQuestion]);
 
-  function send() {
-    const question = draft.trim();
+  function send(text = draft) {
+    const question = text.trim();
     if (
       (!summary && !editablePoints) ||
       stale ||
@@ -67,6 +71,8 @@ export function useAiRouteChat(
       ]);
     messages.push({ role: 'user', content: question });
     setContext({ route, revision, connection, editablePoints });
+    setSubmittedQuestion(question);
+    if (draft.trim() === question) setDraft('');
     void run(
       (signal) =>
         requestAi(
@@ -86,9 +92,13 @@ export function useAiRouteChat(
             ? resolveAiRoutePlan(answer.plan, editablePoints, chatCoordinates(messages))
             : null;
         setTurns((current) => [...current, { question, answer, proposal }]);
-        setDraft('');
       },
     );
+  }
+
+  function stop() {
+    reset();
+    setDraft((current) => current || submittedQuestion);
   }
 
   function refresh() {
@@ -96,7 +106,8 @@ export function useAiRouteChat(
     setContext(null);
     setTurns([]);
     setDraft('');
+    setSubmittedQuestion('');
   }
 
-  return { draft, setDraft, turns, state, stale, pending, send, stop: reset, refresh };
+  return { draft, setDraft, submittedQuestion, turns, state, stale, pending, send, stop, refresh };
 }

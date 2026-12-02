@@ -50,10 +50,13 @@ it('sends only the previewed facts and bounded follow-up, and focuses local geom
   const { rerender } = render(<AiRouteChat {...props} />);
   const user = userEvent.setup();
   const question = 'Where is the largest sustained climb?';
-  await user.click(screen.getByRole('button', { name: question }));
+  const composer = screen.getByRole('textbox', { name: 'Your question' });
+  await user.type(composer, 'My own draft');
   expect(fetcher).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  await user.click(screen.getByRole('button', { name: question }));
   await screen.findByText(answer.text);
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(composer).toHaveValue('My own draft');
   const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
   expect(body.messages).toEqual([{ role: 'user', content: question }]);
   expect(JSON.stringify(body.summary)).not.toMatch(/Private|coordinates|segments/);
@@ -64,7 +67,7 @@ it('sends only the previewed facts and bounded follow-up, and focuses local geom
   rerender(<AiRouteChat {...props} />);
   expect(screen.getByText(answer.text)).toBeVisible();
   const input = screen.getByRole('textbox', { name: 'Your question' });
-  await user.click(input);
+  await user.clear(input);
   await user.keyboard('{Enter}');
   await user.keyboard('How steep?{Shift>}{Enter}{/Shift}Any advice?');
   fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
@@ -168,7 +171,8 @@ it('shows request errors in Sonner and keeps the question available to retry', a
   expect(
     (await screen.findByText('The AI provider timed out.')).closest('[data-sonner-toast]'),
   ).not.toBeNull();
-  expect(input).toHaveValue('How long?');
+  expect(input).toHaveValue('');
+  expect(screen.getByText('How long?', { exact: false })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Try again' }));
   const answer = await screen.findByText('Allow extra time.');
   expect(answer).toBeVisible();
@@ -187,6 +191,7 @@ it('shows request errors in Sonner and keeps the question available to retry', a
   expect(input).toHaveValue('');
   expect(props.onClearMap).toHaveBeenCalledOnce();
   expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher.mock.calls[1]?.[1]?.body).toBe(fetcher.mock.calls[0]?.[1]?.body);
 });
 
 it('aborts a stale request, ignores its late answer, and requires an explicit context update', async () => {
@@ -201,14 +206,20 @@ it('aborts a stale request, ignores its late answer, and requires an explicit co
   const user = userEvent.setup();
   await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'How long?');
   await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveValue('');
+  expect(screen.getByText('How long?', { exact: false })).toBeVisible();
   rerender(<AiRouteChat {...props} stopsMinutes={15} />);
   expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   await act(async () =>
     resolveResponse(Response.json({ answer: { text: 'Stale answer', target: null } })),
   );
   expect(screen.queryByText('Stale answer')).not.toBeInTheDocument();
-  expect(screen.getByRole('textbox', { name: 'Your question' })).toBeDisabled();
-  await user.click(screen.getByRole('button', { name: 'Update route context' }));
-  expect(screen.getByRole('textbox', { name: 'Your question' })).toBeEnabled();
+  expect(screen.getByText('Route changed')).toBeVisible();
+  expect(screen.queryByRole('textbox', { name: 'Your question' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Start new chat' }));
+  const input = screen.getByRole('textbox', { name: 'Your question' });
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue('');
+  expect(screen.queryByText('Route changed')).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledOnce();
 });

@@ -106,8 +106,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   page,
 }, testInfo) => {
   const requests: unknown[] = [];
-  const longAnswer =
-    `Allow a buffer for breaks. ${'Check the time estimate before leaving. '.repeat(20)}`.trim();
+  const longAnswer = `Allow a buffer for breaks. ${'Check the time estimate before leaving. '.repeat(20)}${'x'.repeat(72)}`;
   let releaseReply = () => {};
   const deferredReply = new Promise<void>((resolve) => {
     releaseReply = resolve;
@@ -203,27 +202,47 @@ test('route chat leaves the map available and retains messages when collapsed', 
     expect(section.x).toBeCloseTo(contextCard.x, 0);
     expect(section.x + section.width).toBeCloseTo(contextCard.x + contextCard.width, 0);
   }
-  await suggestion.click();
   const question = chat.getByRole('textbox', { name: 'Your question' });
   const send = chat.getByRole('button', { name: 'Send to OpenAI' });
   const questionBox = await question.boundingBox();
   const sendBox = await send.boundingBox();
   if (!questionBox || !sendBox) throw new Error('Composer controls should both have layout boxes');
   expect(sendBox.height).toBeGreaterThanOrEqual(44);
-  expect(sendBox.y).toBeLessThan(questionBox.y + questionBox.height);
+  expect(sendBox.y + sendBox.height / 2).toBeCloseTo(questionBox.y + questionBox.height / 2, 0);
   expect(sendBox.x).toBeGreaterThanOrEqual(questionBox.x + questionBox.width);
-  await question.press('Enter');
+  const lineBox = await question.evaluate((input) => {
+    const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(input);
+    return parseFloat(lineHeight) + parseFloat(paddingTop) + parseFloat(paddingBottom);
+  });
+  expect(lineBox).toBeCloseTo(questionBox.height, 0);
+  await question.fill('First line\nSecond line\nThird line');
+  const multilineBox = await question.boundingBox();
+  const multilineSend = await send.boundingBox();
+  if (!multilineBox || !multilineSend) throw new Error('Expected multiline composer controls');
+  expect(multilineBox.height).toBeGreaterThan(questionBox.height);
+  expect(multilineSend.y + multilineSend.height / 2).toBeCloseTo(
+    multilineBox.y + multilineBox.height / 2,
+    0,
+  );
+  await question.clear();
+  await suggestion.click();
   await expect(chat.getByRole('log')).toContainText('Allow a buffer for breaks.');
+  await expect(question).toHaveValue('');
   const reply = await chat.locator('.route-chat-reply').boundingBox();
-  if (!reply) throw new Error('Expected the assistant reply to be laid out');
+  const sentBubble = await chat.locator('.route-chat-question').boundingBox();
+  if (!reply || !sentBubble) throw new Error('Expected both message bubbles to be laid out');
   expect(reply.x).toBeCloseTo(contextCard.x, 0);
-  await expect(question).toBeFocused();
+  expect(reply.x + reply.width).toBeLessThanOrEqual(contextCard.x + contextCard.width + 1);
+  expect(sentBubble.x + sentBubble.width).toBeCloseTo(contextCard.x + contextCard.width, 0);
   await question.fill('What else?');
   await question.press('Enter');
   await expect(chat.getByText(longAnswer, { exact: false })).toHaveCount(2);
+  await expect(question).toBeFocused();
   await question.fill('What should I bring?');
   await question.press('Enter');
   await expect(chat.getByText('AI is replying…')).toBeVisible();
+  await expect(question).toHaveValue('');
+  await expect(chat.getByText('What should I bring?', { exact: false })).toBeVisible();
   const dot = chat.locator('.route-chat-dots i').first();
   await expect(dot).toHaveCSS('animation-name', 'route-chat-pulse');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -338,6 +357,10 @@ test('route chat builds a draft from supplied coordinates only after approval', 
   await preview.press('Enter');
   await chat.getByRole('button', { name: 'Apply stops' }).click();
   await expect(pins).toHaveCount(2);
+  await expect(chat.getByText('Route changed', { exact: true })).toBeVisible();
+  await expect(input).toHaveCount(0);
+  await chat.getByRole('button', { name: 'Start new chat' }).click();
+  await expect(input).toBeFocused();
   await chat.getByRole('button', { name: 'Collapse route chat' }).click();
   await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
 });
