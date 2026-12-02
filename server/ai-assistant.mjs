@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
+import { normalizeComparisonDurations, readableTime } from '../shared/ai-time.mjs';
 import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
 import { RequestError } from './routing-contract.mjs';
 import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
@@ -60,6 +61,26 @@ function validTimeScenario(value) {
     inRange(value.lowerSeconds, Math.max(0, value.pauseSeconds - 1), max) &&
     inRange(value.upperSeconds, value.lowerSeconds, max)
   );
+}
+
+function comparisonFacts({ activity, current, alternative }, language) {
+  const describe = (scenario) => ({
+    moving: readableTime(scenario.movingSeconds, language),
+    pauses: readableTime(scenario.pauseSeconds, language),
+    totalRange: `${readableTime(scenario.lowerSeconds, language)} – ${readableTime(scenario.upperSeconds, language)}`,
+  });
+  const relation = (difference) =>
+    difference === 0 ? 'unchanged' : difference < 0 ? 'shorter' : 'longer';
+  const difference = alternative.upperSeconds - current.upperSeconds;
+  return {
+    activity,
+    current: describe(current),
+    alternative: describe(alternative),
+    shorterUpperBound: difference === 0 ? 'neither' : difference < 0 ? 'alternative' : 'current',
+    upperBoundDifference: readableTime(Math.abs(difference), language),
+    alternativeMovingTime: relation(alternative.movingSeconds - current.movingSeconds),
+    alternativePauseTime: relation(alternative.pauseSeconds - current.pauseSeconds),
+  };
 }
 
 function validReviewDetails(details, pauseSeconds) {
@@ -368,12 +389,12 @@ export function createAiAssistantHandler({
                 {
                   role: 'system',
                   content: comparing
-                    ? `Answer in ${input.language === 'ru' ? 'Russian' : 'English'} in plain text, up to three short sentences and no more than 1200 characters. The current and alternative scenarios are estimates for the same activity and route. All values are seconds; total ranges already include pauses. Explain which scenario leaves more time reserve for the same deadline, if the upper bounds differ, and whether the trade-off is driven by moving time, pauses, or both. If the upper bounds are equal, say so. Do not invent a deadline, departure time, safety rating, route conditions, or another numerical estimate. Do not add pauses again.`
+                    ? `Answer in ${input.language === 'ru' ? 'Russian' : 'English'} in plain text, in two or three short sentences, no more than 1200 characters. Start with the practical takeaway: which plan has the shorter upper estimate and by how much, or that neither is shorter. Explain the trade-off in moving time and pauses; suggest one concrete adjustment only if the figures support it. Use the supplied approximate durations in hours and minutes as written. Never output raw seconds, repeat both full ranges, or compute new estimates. Total ranges already include pauses. Do not assume a deadline, departure time, safety rating, or route conditions.`
                     : reviewInstructions(input.language, detailed),
                 },
                 {
                   role: 'user',
-                  content: `${question}\n${JSON.stringify(comparing ? input.comparison : input.summary)}`,
+                  content: `${question}\n${JSON.stringify(comparing ? comparisonFacts(input.comparison, input.language) : input.summary)}`,
                 },
               ],
         }),
@@ -396,7 +417,9 @@ export function createAiAssistantHandler({
       }
       if (comparing) {
         if (text.length > 1200) return fail(502, 'unavailable', 'provider');
-        return reply(res, 200, { explanation: text.trim() });
+        const explanation = normalizeComparisonDurations(text.trim(), input.language);
+        if (explanation.length > 1200) return fail(502, 'unavailable', 'provider');
+        return reply(res, 200, { explanation });
       }
       if (detailed) {
         const review = readStructuredReview(text);

@@ -339,14 +339,29 @@ test('AI comparison forwards only timing values and rejects identifying fields a
       requests++;
       const payload = JSON.parse(options.body);
       assert.match(payload.messages[0].content, /already include pauses/);
-      assert.deepEqual(JSON.parse(payload.messages[1].content.split('\n')[1]), input.comparison);
+      assert.match(payload.messages[0].content, /Do not assume a deadline/);
+      assert.deepEqual(JSON.parse(payload.messages[1].content.split('\n')[1]), {
+        activity: 'hiking',
+        current: { moving: '1 ч', pauses: '10 мин', totalRange: '1 ч 5 мин – 1 ч 20 мин' },
+        alternative: { moving: '1 ч', pauses: '15 мин', totalRange: '1 ч 10 мин – 1 ч 25 мин' },
+        shorterUpperBound: 'current',
+        upperBoundDifference: '5 мин',
+        alternativeMovingTime: 'unchanged',
+        alternativePauseTime: 'longer',
+      });
       return Response.json({
-        choices: [{ message: { content: 'The alternative has longer pauses.' } }],
+        choices: [
+          {
+            message: {
+              content: 'Разница — 300 секунд. Верхние оценки: 4 800 секунд и 5 100 секунд.',
+            },
+          },
+        ],
       });
     },
   });
   assert.deepEqual((await request(handler, input)).body, {
-    explanation: 'The alternative has longer pauses.',
+    explanation: 'Разница — 5 мин. Верхние оценки: 1 ч 20 мин и 1 ч 25 мин.',
   });
   assert.equal(
     (

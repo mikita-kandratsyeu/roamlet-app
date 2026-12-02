@@ -34,7 +34,7 @@ test.beforeEach(async ({ page, context }) => {
 test('time scenarios work offline without an AI connection or changes to the plan', async ({
   page,
   context,
-}) => {
+}, testInfo) => {
   let aiRequests = 0;
   await page.route('**/api/ai-assistant', (route) => {
     aiRequests++;
@@ -53,24 +53,48 @@ test('time scenarios work offline without an AI connection or changes to the pla
     .filter({ hasText: 'GPX imported with its original points' });
   if (await importNotice.isVisible())
     await importNotice.getByRole('button', { name: 'Dismiss notification' }).click();
+  const russian = testInfo.project.name === 'mobile';
+  if (russian) {
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'Русский' }).click();
+    await page.getByRole('button', { name: 'Меню', exact: true }).click();
+    await page.locator('.header-menu-theme-option').nth(1).click();
+  }
   await context.setOffline(true);
-  const actions = page.getByRole('button', { name: 'Route actions', exact: true });
+  const actions = page.getByRole('button', { name: /^(Route actions|Действия с маршрутом)$/ });
+  const scenarioName = /^(Compare time scenarios|Сравнить сценарии по времени)$/;
   const open = async () => {
     await actions.click();
-    await page.getByRole('menuitem', { name: 'Compare time scenarios' }).click();
+    await page.getByRole('menuitem', { name: scenarioName }).click();
   };
   await open();
-  const scenarios = page.getByRole('dialog', { name: 'Compare time scenarios' });
-  const pauses = scenarios.getByRole('textbox', { name: 'Alternative pauses (minutes)' });
+  const scenarios = page.getByRole('dialog', { name: scenarioName });
+  const inputs = scenarios.getByRole('group', {
+    name: /^(Alternative plan settings|Настройки другого варианта)$/,
+  });
+  const pauses = inputs.getByRole('textbox', { name: /^(Pauses \(min\)|Паузы \(мин\))$/ });
+  const pace = inputs.getByRole('textbox', {
+    name: /^(Walking pace \(min\/km\)|Темп ходьбы \(мин\/км\))$/,
+  });
+  const [paceBox, pauseBox] = await Promise.all([pace.boundingBox(), pauses.boundingBox()]);
+  expect(Math.abs(paceBox!.y - pauseBox!.y)).toBeLessThanOrEqual(1);
+  expect(pauseBox!.x).toBeGreaterThan(paceBox!.x + paceBox!.width);
+  expect(await inputs.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(pauses).toHaveValue('0');
-  await expect(scenarios.getByText(/Both plans are identical/)).toBeVisible();
+  await expect(
+    scenarios.getByText(/Both plans are identical|Сейчас оба плана одинаковые/),
+  ).toBeVisible();
   await pauses.fill('20');
-  await expect(scenarios.getByText('Upper estimate: 20 min longer')).toBeVisible();
-  await expect(scenarios.getByRole('button', { name: 'Explain comparison with AI' })).toHaveCount(
-    0,
-  );
-  await expect(scenarios.getByRole('region', { name: 'Current plan' })).toContainText('0 min');
-  await scenarios.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await expect(
+    scenarios.getByText(/Upper estimate: 20 min longer|Верхняя оценка: дольше на 20 мин/),
+  ).toBeVisible();
+  await expect(
+    scenarios.getByRole('button', { name: /Explain comparison with AI|Объяснить сравнение с ИИ/ }),
+  ).toHaveCount(0);
+  await expect(
+    scenarios.getByRole('region', { name: /^(Current plan|Текущий план)$/ }),
+  ).toContainText(/0 min|0 мин/);
+  await scenarios.getByRole('button', { name: /^(Close dialog|Закрыть диалог)$/ }).click();
   await expect(actions).toBeFocused();
   await open();
   await expect(pauses).toHaveValue('0');

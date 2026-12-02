@@ -128,9 +128,15 @@ export function TimeScenarioDialog({
       }
     >
       <div className="grid gap-4">
-        <div className="grid grid-cols-2 gap-3">
-          <Label htmlFor={`${id}-pace`}>
-            {t(hiking ? 'Alternative walking pace (min/km)' : 'Alternative speed (km/h)')}
+        <fieldset className="grid min-w-0 grid-cols-2 gap-3">
+          <legend className="mb-2 text-sm font-semibold">{t('Alternative plan settings')}</legend>
+          <Label className="min-w-0 justify-between" htmlFor={`${id}-pace`}>
+            <span>
+              {t(hiking ? 'Walking pace' : 'Speed')}{' '}
+              <span className="whitespace-nowrap text-muted-foreground">
+                ({t(hiking ? 'min/km' : 'km/h')})
+              </span>
+            </span>
             <Input
               id={`${id}-pace`}
               inputMode="decimal"
@@ -149,8 +155,11 @@ export function TimeScenarioDialog({
               }}
             />
           </Label>
-          <Label htmlFor={`${id}-pauses`}>
-            {t('Alternative pauses (minutes)')}
+          <Label className="min-w-0 justify-between" htmlFor={`${id}-pauses`}>
+            <span>
+              {t('Pauses')}{' '}
+              <span className="whitespace-nowrap text-muted-foreground">({t('min')})</span>
+            </span>
             <Input
               id={`${id}-pauses`}
               inputMode="decimal"
@@ -167,7 +176,7 @@ export function TimeScenarioDialog({
               }}
             />
           </Label>
-        </div>
+        </fieldset>
         <p className="text-sm text-muted-foreground">
           {t('This compares total pauses, not the waypoint schedule.')}
         </p>

@@ -1,5 +1,6 @@
 import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
 import type { TimeScenarioComparison } from '../../domain/timeScenario';
+import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
 
 export const AI_PROVIDERS = {
   openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
@@ -129,7 +130,7 @@ export async function requestAi(
     data.explanation.trim() &&
     data.explanation.length <= 1200
   )
-    return data.explanation;
+    return normalizeComparisonDurations(data.explanation, operation.language);
   throw new Error('unavailable');
 }
 

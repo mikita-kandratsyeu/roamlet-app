@@ -36,6 +36,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('formats a raw Russian comparison response before displaying it', async () => {
+  await i18n.changeLanguage('ru');
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(
+      Response.json({ explanation: 'Верхняя оценка — 13 896 секунд против 28 489 секунд.' }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <TimeScenarioDialog
+      route={route}
+      options={options}
+      connection={{ provider: 'openrouter', model: 'openai/gpt-6-luna', key: 'synthetic' }}
+      online
+      returnFocusRef={{ current: null }}
+      onClose={vi.fn()}
+    />,
+  );
+  const user = userEvent.setup();
+  const pauses = screen.getByRole('textbox', { name: 'Паузы (мин)' });
+  await user.clear(pauses);
+  await user.type(pauses, '25');
+  await user.click(screen.getByRole('button', { name: 'Объяснить сравнение с ИИ' }));
+  expect(await screen.findByText('Верхняя оценка — 3 ч 52 мин против 7 ч 55 мин.')).toBeVisible();
+});
+
 it('compares total pauses locally offline without changing the current plan', async () => {
   await i18n.changeLanguage('en');
   const fetcher = vi.fn<typeof fetch>();
@@ -51,7 +77,8 @@ it('compares total pauses locally offline without changing the current plan', as
     />,
   );
   const user = userEvent.setup();
-  const pauses = screen.getByRole('textbox', { name: 'Alternative pauses (minutes)' });
+  const fields = screen.getByRole('group', { name: 'Alternative plan settings' });
+  const pauses = within(fields).getByRole('textbox', { name: 'Pauses (min)' });
   await user.clear(pauses);
   await user.type(pauses, '25');
   expect(screen.getByText('Upper estimate: 15 min longer')).toBeInTheDocument();
@@ -84,7 +111,7 @@ it('only sends the two displayed time ranges on request and removes stale explan
     />,
   );
   const user = userEvent.setup();
-  const pace = screen.getByRole('textbox', { name: 'Alternative walking pace (min/km)' });
+  const pace = screen.getByRole('textbox', { name: 'Walking pace (min/km)' });
   const explain = screen.getByRole('button', { name: 'Explain comparison with AI' });
   expect(explain).toBeDisabled();
   expect(explain).toHaveAccessibleDescription(
