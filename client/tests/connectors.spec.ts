@@ -223,6 +223,13 @@ test('route chat leaves the map available and retains messages when collapsed', 
   expect(sendBox.height).toBeGreaterThanOrEqual(44);
   expect(sendBox.y + sendBox.height / 2).toBeCloseTo(questionBox.y + questionBox.height / 2, 0);
   expect(sendBox.x).toBeGreaterThanOrEqual(questionBox.x + questionBox.width);
+  const textInset = await question.evaluate((input) =>
+    parseFloat(getComputedStyle(input).paddingLeft),
+  );
+  const buttonInset = composer.x + composer.width - sendBox.x - sendBox.width;
+  expect(buttonInset).toBeCloseTo(questionBox.x + textInset - composer.x, 0);
+  expect(sendBox.y - composer.y).toBeCloseTo(buttonInset, 0);
+  expect(composer.y + composer.height - sendBox.y - sendBox.height).toBeCloseTo(buttonInset, 0);
   const lineBox = await question.evaluate((input) => {
     const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(input);
     return parseFloat(lineHeight) + parseFloat(paddingTop) + parseFloat(paddingBottom);
@@ -502,15 +509,29 @@ test('route chat resolves named places before automatically routing approved sto
   await input.press('Enter');
   const picker = chat.getByRole('region', { name: 'Places to find' });
   await expect(picker.getByText('North Park, Innsbruck')).toBeVisible();
+  const pickerBox = await picker.boundingBox();
+  const inputBox = await input.boundingBox();
+  if (!pickerBox || !inputBox) throw new Error('Expected place selection and the message field');
+  expect(pickerBox.y + pickerBox.height).toBeLessThanOrEqual(inputBox.y);
   expect(placeRequests).toBe(0);
   await picker.getByRole('button', { name: 'Find places' }).click();
   const preview = picker.getByRole('button', { name: 'Preview stops on map' });
   await expect(preview).toBeDisabled();
   await picker.getByLabel('North Park, Innsbruck').selectOption({ label: 'North Park, east' });
   await picker.getByLabel('City Museum, Innsbruck').selectOption({ label: 'City Museum' });
+  await expect(picker.getByText('Places selected: 2 of 2')).toBeVisible();
+  await picker.getByRole('button', { name: 'Hide place selection' }).click();
+  await expect(picker).toHaveCount(0);
+  await chat.getByRole('button', { name: 'Review named stops' }).click();
+  await expect(picker.getByRole('heading')).toBeFocused();
   await preview.click();
   const review = chat.getByRole('region', { name: 'Review route changes' });
   await expect(review.getByText('Added stops: 2')).toBeVisible();
+  await expect(picker).toHaveCount(0);
+  await review.getByRole('button', { name: 'Dismiss preview' }).click();
+  await expect(picker.getByLabel('North Park, Innsbruck')).toHaveValue('1');
+  await expect(preview).toBeEnabled();
+  await preview.click();
   expect(directions).toBe(0);
   await review.getByRole('button', { name: 'Apply stops' }).click();
   await expect.poll(() => directions).toBe(1);

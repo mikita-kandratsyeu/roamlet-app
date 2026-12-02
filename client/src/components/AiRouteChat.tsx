@@ -161,7 +161,12 @@ export function AiRouteChat({
   const [expanded, setExpanded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const [placeReview, setPlaceReview] = useState<{ afterTurns: number; index: number } | null>(
+    null,
+  );
   const heading = useRef<HTMLHeadingElement>(null);
+  const placesHeading = useRef<HTMLHeadingElement>(null);
+  const focusPlaces = useRef(false);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const cancelClear = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -195,9 +200,19 @@ export function AiRouteChat({
   const { turns, pending } = chat;
   const activePreview = !chat.stale ? planning?.preview : undefined;
   const reversedPreview = planning?.previewOrigin === 'reverse' ? planning.preview : undefined;
+  const placeTurn = placeReview?.afterTurns === turns.length ? placeReview.index : turns.length - 1;
+  const showPlaces = Boolean(
+    planning && !chat.stale && !activePreview && turns[placeTurn]?.namedPlan,
+  );
   useEffect(() => {
     if (open && activePreview) previewHeading.current?.focus({ preventScroll: true });
   }, [open, activePreview]);
+  useEffect(() => {
+    if (open && showPlaces && focusPlaces.current) {
+      focusPlaces.current = false;
+      placesHeading.current?.focus();
+    }
+  }, [open, showPlaces, placeTurn]);
   const error = !chat.stale && chat.state.status === 'error' ? chat.state : null;
   useEffect(() => {
     if (error)
@@ -294,8 +309,18 @@ export function AiRouteChat({
   }
   function clear() {
     chat.refresh();
+    setPlaceReview(null);
+    focusPlaces.current = false;
     onClearMap();
     scrollToLatest();
+  }
+  function reviewPlaces(index: number) {
+    if (showPlaces && placeTurn === index) {
+      placesHeading.current?.focus();
+      return;
+    }
+    focusPlaces.current = true;
+    setPlaceReview({ afterTurns: turns.length, index });
   }
   function previewReverse() {
     if (!planning || planning.points.length < 2) return;
@@ -514,18 +539,16 @@ export function AiRouteChat({
                   />
                 )}
                 {namedPlan && planning && !chat.stale && (
-                  <AiNamedRouteProposal
-                    connection={connection}
-                    plan={namedPlan}
-                    points={planning.points}
-                    active={activePreview}
-                    onPreview={(points) => {
-                      setExpanded(false);
-                      planning.onPreview(points);
-                    }}
-                    onDismiss={planning.onDismiss}
-                    onReview={() => previewHeading.current?.focus()}
-                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={Boolean(activePreview)}
+                    onClick={() => reviewPlaces(index)}
+                  >
+                    <MapPin aria-hidden="true" />
+                    {t('Review named stops')}
+                  </Button>
                 )}
               </div>
             ))}
@@ -615,7 +638,8 @@ export function AiRouteChat({
             onApply={() => applyProposal(activePreview)}
           />
         ) : (
-          summary && (
+          summary &&
+          !showPlaces && (
             <details className="route-chat-context">
               <summary>
                 <span className="route-chat-context-icon" aria-hidden="true">
@@ -636,6 +660,29 @@ export function AiRouteChat({
             </details>
           )
         )}
+        {planning &&
+          !chat.stale &&
+          turns.map(
+            ({ namedPlan }, index) =>
+              namedPlan && (
+                <AiNamedRouteProposal
+                  key={index}
+                  connection={connection}
+                  plan={namedPlan}
+                  points={planning.points}
+                  hidden={!showPlaces || index !== placeTurn}
+                  headingRef={showPlaces && index === placeTurn ? placesHeading : undefined}
+                  onPreview={(points) => {
+                    setExpanded(false);
+                    planning.onPreview(points);
+                  }}
+                  onClose={() => {
+                    scroll.current?.focus({ preventScroll: true });
+                    setPlaceReview({ afterTurns: turns.length, index: -1 });
+                  }}
+                />
+              ),
+          )}
         {chat.stale ? (
           <div className="route-chat-context-change">
             <span className="route-chat-avatar" aria-hidden="true">
