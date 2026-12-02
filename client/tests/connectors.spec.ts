@@ -428,6 +428,7 @@ test('route chat resolves named places before automatically routing approved sto
       { label: 'North Park, east', coordinate: [11.41, 47.26] },
     ],
     [{ label: 'City Museum', coordinate: [11.42, 47.27] }],
+    [{ label: 'River Bridge', coordinate: [11.43, 47.28] }],
   ];
   let placeRequests = 0;
   let directions = 0;
@@ -446,7 +447,9 @@ test('route chat resolves named places before automatically routing approved sto
         return route.fulfill({ json: { connected: true } });
       case 'find-places':
         placeRequests++;
-        expect(body).toMatchObject({ names: ['North Park, Innsbruck', 'City Museum, Innsbruck'] });
+        expect(body).toMatchObject({
+          names: ['North Park, Innsbruck', 'City Museum, Innsbruck', 'River Bridge, Innsbruck'],
+        });
         return route.fulfill({ json: { results: places } });
       default:
         return route.fulfill({
@@ -454,10 +457,11 @@ test('route chat resolves named places before automatically routing approved sto
             answer: {
               text: 'Choose a match for each destination.',
               target: null,
-              plan: ['L1', 'L2'],
+              plan: ['L1', 'L2', 'L3'],
               placeQueries: [
                 { name: 'North Park', city: 'Innsbruck' },
                 { name: 'City Museum', city: 'Innsbruck' },
+                { name: 'River Bridge', city: 'Innsbruck' },
               ],
             },
           },
@@ -470,6 +474,7 @@ test('route chat resolves named places before automatically routing approved sto
       coordinates: [
         [11.41, 47.26],
         [11.42, 47.27],
+        [11.43, 47.28],
       ],
     });
     return route.fulfill({
@@ -485,6 +490,7 @@ test('route chat resolves named places before automatically routing approved sto
                 [11.41, 47.26, 600],
                 [11.415, 47.265, 620],
                 [11.42, 47.27, 618],
+                [11.43, 47.28, 625],
               ],
             },
           },
@@ -514,7 +520,7 @@ test('route chat resolves named places before automatically routing approved sto
   await page.getByRole('button', { name: 'Route chat', exact: true }).click();
   const chat = page.getByRole('complementary', { name: 'Route chat' });
   const input = chat.getByRole('textbox', { name: 'Your question' });
-  await input.fill('Build a route from North Park to City Museum in Innsbruck.');
+  await input.fill('Build a route from North Park via City Museum to River Bridge in Innsbruck.');
   await input.press('Enter');
   const picker = chat.getByRole('region', { name: 'Places to find' });
   await expect(picker.getByText('North Park, Innsbruck')).toBeVisible();
@@ -526,16 +532,40 @@ test('route chat resolves named places before automatically routing approved sto
   await picker.getByRole('button', { name: 'Find places' }).click();
   const preview = picker.getByRole('button', { name: 'Preview stops on map' });
   await expect(preview).toBeDisabled();
+  await picker.getByText('Places selected: 0 of 3').focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  const bridge = picker.getByLabel('River Bridge, Innsbruck');
+  await expect(bridge).toBeFocused();
+  await expect(bridge).toHaveCSS('outline-offset', '-3px');
+  const placeLayout = await picker.locator('.route-chat-place-results').evaluate((list) => {
+    const [first, second, last] = [...list.querySelectorAll('select')].map((select) =>
+      select.getBoundingClientRect(),
+    );
+    const pane = list.getBoundingClientRect();
+    return {
+      leftInset: last.left - pane.left,
+      rightInset: pane.right - last.right,
+      verticalGap: second.top - first.bottom,
+      lastFullyVisible: last.top >= pane.top - 1 && last.bottom <= pane.bottom + 1,
+    };
+  });
+  expect(placeLayout.leftInset).toBeGreaterThanOrEqual(8);
+  expect(placeLayout.rightInset).toBeGreaterThanOrEqual(8);
+  expect(placeLayout.verticalGap).toBeGreaterThan(12);
+  expect(placeLayout.lastFullyVisible).toBe(true);
   await picker.getByLabel('North Park, Innsbruck').selectOption({ label: 'North Park, east' });
   await picker.getByLabel('City Museum, Innsbruck').selectOption({ label: 'City Museum' });
-  await expect(picker.getByText('Places selected: 2 of 2')).toBeVisible();
+  await bridge.selectOption({ label: 'River Bridge' });
+  await expect(picker.getByText('Places selected: 3 of 3')).toBeVisible();
   await picker.getByRole('button', { name: 'Hide place selection' }).click();
   await expect(picker).toHaveCount(0);
   await chat.getByRole('button', { name: 'Review named stops' }).click();
   await expect(picker.getByRole('heading')).toBeFocused();
   await preview.click();
   const review = chat.getByRole('region', { name: 'Review route changes' });
-  await expect(review.getByText('Added stops: 2')).toBeVisible();
+  await expect(review.getByText('Added stops: 3')).toBeVisible();
   await expect(picker).toHaveCount(0);
   await review.getByRole('button', { name: 'Dismiss preview' }).click();
   await expect(picker.getByLabel('North Park, Innsbruck')).toHaveValue('1');

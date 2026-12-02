@@ -430,11 +430,12 @@
 
 .route-chat-place-results {
   display: grid;
-  gap: 8px;
+  gap: 12px;
   max-height: min(22vh, 12rem);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 2px;
+  padding: 6px 8px;
+  scroll-padding-block: 6px;
 }
 
 .route-chat-place-label {
@@ -456,7 +457,7 @@
 
 .route-chat-place-proposal label {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -468,6 +469,10 @@
   border-radius: 8px;
   color: var(--foreground);
   background: var(--surface);
+}
+
+.route-chat-place-proposal select:focus-visible {
+  outline-offset: -3px;
 }
 
 .route-chat-place-proposal a {
