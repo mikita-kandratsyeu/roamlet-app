@@ -588,18 +588,6 @@ export function AiRouteChat({
         {!online && (
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
         )}
-        {!showSuggestions && canCompose && !activePreview && stopCount >= 2 && (
-          <Button
-            className="route-chat-reverse-shortcut"
-            variant="outline"
-            size="sm"
-            type="button"
-            onClick={previewReverse}
-          >
-            <ArrowDownUp aria-hidden="true" />
-            {t('Reverse stop order')}
-          </Button>
-        )}
         {planning && activePreview ? (
           <RouteChatPreviewControls
             previous={planning.points}

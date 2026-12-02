@@ -22,7 +22,7 @@ For chat, Roamlet formats approximate durations before sending them to the model
 
 In an editable point-to-point or manual draft with at most 50 stops, the AI can propose an ordered set of stops using existing map points or decimal coordinate pairs you type in `latitude, longitude` order (for example `52.5200, 13.4050`). The provider sees the number and order of existing stops, but not their map coordinates or names unless you type them into the chat. Place-name search and round-trip mode are not supported by chat proposals. **Preview stops on map** shows a dashed line and temporary dots; it does not calculate or edit the route. **Apply stops** changes the draft and lets the existing editor calculate the route in the selected mode. OpenRouteService receives the applied stops only when ordinary automatic routing is needed. Saved and GPX snapshots are read-only in chat until converted through the existing editor flow.
 
-**Reverse stop order** previews the existing stops in reverse using the same local operation as the planner. It sends no AI request, preserves leg modes for the same physical legs, and changes the draft only after **Apply stops**.
+In an empty chat, **Reverse stop order** previews the existing stops in reverse using the same local operation as the planner. It sends no AI request, preserves leg modes for the same physical legs, and changes the draft only after **Apply stops**.
 
 While a preview is active, the **Review route changes** panel above the message field lists the stop counts and any additions, removals or reorderings. **Dismiss preview** leaves the draft unchanged. **Review changes** on the proposal card returns focus to the confirmation panel.
 

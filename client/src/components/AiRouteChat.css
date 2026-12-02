@@ -471,10 +471,6 @@
   border-top: 1px solid var(--border);
 }
 
-.route-chat-reverse-shortcut {
-  justify-self: start;
-}
-
 .route-chat-context-change {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -672,7 +668,6 @@
   .route-chat-proposal > button,
   .route-chat-plan-actions button,
   .route-chat-retry,
-  .route-chat-reverse-shortcut,
   .route-chat-context-change > button {
     min-height: 44px;
     min-width: 44px;

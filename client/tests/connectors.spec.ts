@@ -390,10 +390,17 @@ test('route chat builds and reverses a draft only after approval', async ({ page
   await input.fill('Can we change the route?');
   await input.press('Enter');
   await expect(chat.getByText('This reply has no suggested stops.')).toBeVisible();
+  const reverse = chat.getByRole('button', { name: 'Reverse stop order' });
+  await expect(reverse).toHaveCount(0);
+  await chat.getByRole('button', { name: 'Clear chat' }).click();
+  await page
+    .getByRole('dialog', { name: 'Clear chat?' })
+    .getByRole('button', { name: 'Clear chat' })
+    .click();
   const originalStart = await pins.first().getAttribute('data-waypoint-id');
   const originalFinish = await pins.last().getAttribute('data-waypoint-id');
   if (!originalStart || !originalFinish) throw new Error('Expected the draft markers');
-  await chat.getByRole('button', { name: 'Reverse stop order' }).click();
+  await reverse.click();
   const reversed = chat.getByRole('region', { name: 'Reversed stop order' });
   await expect(reversed.getByRole('listitem').first()).toContainText('52.53000, 13.41000');
   await expect(pins.first()).toHaveAttribute('data-waypoint-id', originalStart);
