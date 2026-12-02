@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPin, Search, X } from 'lucide-react';
+import { ChevronDown, MapPin, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { resolveAiRoutePlan, type NamedRoutePlan } from '../domain/aiRoutePlan';
 import type { Waypoint } from '../domain/types';
@@ -114,20 +114,23 @@ export function AiNamedRouteProposal({
                     <span aria-hidden="true">{formatNumber(index + 1)}</span>
                     {names[index]}
                   </span>
-                  <select
-                    value={choices[index] ?? ''}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setChoices((current) => ({ ...current, [index]: value }));
-                    }}
-                  >
-                    <option value="">{t('Choose a place')}</option>
-                    {matches.map(({ label }, match) => (
-                      <option key={match} value={match}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="route-chat-place-select">
+                    <select
+                      value={choices[index] ?? ''}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setChoices((current) => ({ ...current, [index]: value }));
+                      }}
+                    >
+                      <option value="">{t('Choose a place')}</option>
+                      {matches.map(({ label }, match) => (
+                        <option key={match} value={match}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </span>
                 </label>
               ) : (
                 <p key={index} role="status">

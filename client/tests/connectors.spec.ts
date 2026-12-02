@@ -539,6 +539,11 @@ test('route chat resolves named places before automatically routing approved sto
   const bridge = picker.getByLabel('River Bridge, Innsbruck');
   await expect(bridge).toBeFocused();
   await expect(bridge).toHaveCSS('outline-offset', '-3px');
+  const selectBox = await bridge.boundingBox();
+  const arrowBox = await picker.locator('.route-chat-place-select > svg').last().boundingBox();
+  if (!selectBox || !arrowBox) throw new Error('Expected the dropdown and its arrow');
+  expect(selectBox.x + selectBox.width - arrowBox.x - arrowBox.width).toBeCloseTo(12, 0);
+  expect(selectBox.y + selectBox.height / 2).toBeCloseTo(arrowBox.y + arrowBox.height / 2, 0);
   const placeLayout = await picker.locator('.route-chat-place-results').evaluate((list) => {
     const [first, second, last] = [...list.querySelectorAll('select')].map((select) =>
       select.getBoundingClientRect(),

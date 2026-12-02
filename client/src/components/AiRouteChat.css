@@ -462,13 +462,29 @@
 }
 
 .route-chat-place-proposal select {
+  appearance: none;
+  display: block;
   width: 100%;
   min-height: 44px;
-  padding-inline: 8px;
+  padding-inline: 8px 36px;
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--foreground);
   background: var(--surface);
+}
+
+.route-chat-place-select {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.route-chat-place-select > svg {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 12px;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .route-chat-place-proposal select:focus-visible {
