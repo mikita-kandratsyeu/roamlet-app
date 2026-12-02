@@ -363,17 +363,25 @@ test('route chat builds and reverses a draft only after approval', async ({ page
   }
   const preview = chat.getByRole('button', { name: 'Preview stops on map' });
   await preview.press('Enter');
-  const dismiss = chat.getByRole('button', { name: 'Dismiss preview' });
-  await expect(dismiss).toBeFocused();
+  const review = chat.getByRole('region', { name: 'Review route changes' });
+  const dismiss = review.getByRole('button', { name: 'Dismiss preview' });
+  const apply = review.getByRole('button', { name: 'Apply stops' });
+  await expect(review.getByRole('heading')).toBeFocused();
+  await expect(review.getByText('Stops: 0 → 2')).toBeVisible();
+  await expect(apply).toBeInViewport();
+  const reviewBox = await review.boundingBox();
+  const inputBox = await input.boundingBox();
+  if (!reviewBox || !inputBox) throw new Error('Expected the review panel and composer');
+  expect(reviewBox.y + reviewBox.height).toBeLessThanOrEqual(inputBox.y);
   if (testInfo.project.use.isMobile) {
     await expect(chat.getByRole('button', { name: 'Expand route chat' })).toBeVisible();
   }
   await expect(pins).toHaveCount(0);
   await dismiss.press('Enter');
-  await expect(preview).toBeFocused();
+  await expect(chat.getByRole('region', { name: 'Route chat messages' })).toBeFocused();
   await expect(chat.getByRole('button', { name: 'Apply stops' })).toHaveCount(0);
   await preview.press('Enter');
-  await chat.getByRole('button', { name: 'Apply stops' }).click();
+  await apply.click();
   await expect(pins).toHaveCount(2);
   await expect(chat.getByText('Route changed', { exact: true })).toBeVisible();
   await expect(input).toHaveCount(0);
@@ -389,7 +397,8 @@ test('route chat builds and reverses a draft only after approval', async ({ page
   const reversed = chat.getByRole('region', { name: 'Reversed stop order' });
   await expect(reversed.getByRole('listitem').first()).toContainText('52.53000, 13.41000');
   await expect(pins.first()).toHaveAttribute('data-waypoint-id', originalStart);
-  await reversed.getByRole('button', { name: 'Apply stops' }).click();
+  await expect(review.getByText('Proposed stop order differs')).toBeVisible();
+  await apply.click();
   await expect(pins.first()).toHaveAttribute('data-waypoint-id', originalFinish);
   expect(chatRequests).toBe(2);
   await chat.getByRole('button', { name: 'Collapse route chat' }).click();

@@ -133,7 +133,9 @@ it('adapts starting questions and previews a reversal locally without editing th
       .getAllByRole('listitem')
       .map((item) => item.textContent),
   ).toEqual(['Stop 2', 'Stop 1']);
-  await user.click(within(panel).getByRole('button', { name: 'Apply stops' }));
+  const review = screen.getByRole('region', { name: 'Review route changes' });
+  expect(within(review).getByText('Proposed stop order differs')).toBeVisible();
+  await user.click(within(review).getByRole('button', { name: 'Apply stops' }));
   expect(planning.onApply).toHaveBeenCalledExactlyOnceWith(reversed);
   expect(fetcher).not.toHaveBeenCalled();
 });
@@ -167,7 +169,10 @@ it('keeps a proposed stop private and requires a preview before applying changes
   expect(proposed).toEqual([point, expect.objectContaining({ coordinate: [13.405, 52.52] })]);
   expect(planning.onApply).not.toHaveBeenCalled();
   rerender(<AiRouteChat {...props} route={null} planning={{ ...planning, preview: proposed }} />);
-  await user.click(screen.getByRole('button', { name: 'Apply stops' }));
+  const review = screen.getByRole('region', { name: 'Review route changes' });
+  expect(within(review).getByRole('heading')).toHaveFocus();
+  expect(within(review).getByText('Added stops: 1')).toBeVisible();
+  await user.click(within(review).getByRole('button', { name: 'Apply stops' }));
   expect(planning.onApply).toHaveBeenCalledWith(proposed);
   rerender(
     <AiRouteChat

@@ -24,6 +24,8 @@ In an editable point-to-point or manual draft with at most 50 stops, the AI can 
 
 **Reverse stop order** previews the existing stops in reverse using the same local operation as the planner. It sends no AI request, preserves leg modes for the same physical legs, and changes the draft only after **Apply stops**.
 
+While a preview is active, the **Review route changes** panel above the message field lists the stop counts and any additions, removals or reorderings. **Dismiss preview** leaves the draft unchanged. **Review changes** on the proposal card returns focus to the confirmation panel.
+
 When an answer references the known longest stage or largest sustained climb, **Show on map** focuses the local geometry without editing the route. Folding the panel keeps the conversation in the current tab; reloading or disconnecting clears it. If route context changes, **Start new chat** clears the previous conversation and reopens the message field. **Stop response** cancels waiting, not a provider charge that has already occurred.
 
 Press **Enter** to send or **Shift+Enter** to insert a line break. Use **Copy answer** below an assistant reply to copy just its text. When you scroll back to read earlier messages, use **Go to latest message** to return to the bottom. On phones, tap the chat title to fold the panel or use the adjacent resize button to expand it; previewing stops restores the usual panel height so more of the map is visible. **Clear chat** asks for confirmation, then removes the conversation and unsent message from this tab without changing the route. A failed request shows a notification and keeps the message available to retry.

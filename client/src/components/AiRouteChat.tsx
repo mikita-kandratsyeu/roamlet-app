@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
@@ -28,7 +28,7 @@ import { formatDistance } from '../domain/format';
 import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
 import { reverseWaypoints } from '../domain/waypointLegs';
 import { useAiRouteChat } from '../hooks/useAiRouteChat';
-import { translateMessage } from '../i18n';
+import { formatNumber, translateMessage } from '../i18n';
 import {
   AI_PROVIDERS,
   type AiChatTarget,
@@ -46,18 +46,16 @@ function RouteChatProposal({
   title,
   points,
   active,
-  onToggle,
-  onApply,
+  onReview,
 }: {
   title: string;
   points: readonly Waypoint[];
   active: boolean;
-  onToggle: () => void;
-  onApply: () => void;
+  onReview: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <section className="route-chat-proposal" aria-label={title}>
+    <section className="route-chat-proposal" aria-label={title} data-active={active}>
       <h3>
         <Route size={16} aria-hidden="true" />
         {title}
@@ -67,23 +65,60 @@ function RouteChatProposal({
           <li key={point.id}>{point.name}</li>
         ))}
       </ol>
-      {active && (
-        <p role="status">
-          {t(
-            'The dashed line only shows stop order. Applying replaces the current stops and updates the draft route.',
-          )}
-        </p>
-      )}
+      <Button type="button" size="sm" variant={active ? 'ghost' : 'outline'} onClick={onReview}>
+        <MapPin aria-hidden="true" />
+        {active ? t('Review changes') : t('Preview stops on map')}
+      </Button>
+    </section>
+  );
+}
+
+function RouteChatPreviewControls({
+  previous,
+  next,
+  headingRef,
+  onDismiss,
+  onApply,
+}: {
+  previous: readonly Waypoint[];
+  next: readonly Waypoint[];
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  onDismiss: () => void;
+  onApply: () => void;
+}) {
+  const { t } = useTranslation();
+  const previousIds = new Set(previous.map(({ id }) => id));
+  const nextIds = new Set(next.map(({ id }) => id));
+  const commonBefore = previous.filter(({ id }) => nextIds.has(id));
+  const commonAfter = next.filter(({ id }) => previousIds.has(id));
+  const added = next.length - commonAfter.length;
+  const removed = previous.length - commonBefore.length;
+  const reordered = commonBefore.some(({ id }, index) => commonAfter[index]?.id !== id);
+  return (
+    <section className="route-chat-preview-controls" aria-labelledby="route-chat-preview-heading">
+      <h3 id="route-chat-preview-heading" ref={headingRef} tabIndex={-1}>
+        <MapPin size={16} aria-hidden="true" />
+        {t('Review route changes')}
+      </h3>
+      <ul>
+        <li>
+          {t('Stops: {{before}} → {{after}}', {
+            before: formatNumber(previous.length),
+            after: formatNumber(next.length),
+          })}
+        </li>
+        {added > 0 && <li>{t('Added stops: {{count}}', { count: added })}</li>}
+        {removed > 0 && <li>{t('Removed stops: {{count}}', { count: removed })}</li>}
+        {reordered && <li>{t('Proposed stop order differs')}</li>}
+      </ul>
+      <p>{t('The dashed line shows stop order only. Your draft is unchanged.')}</p>
       <div className="route-chat-plan-actions">
-        <Button type="button" size="sm" variant="outline" onClick={onToggle}>
-          <MapPin aria-hidden="true" />
-          {active ? t('Dismiss preview') : t('Preview stops on map')}
+        <Button type="button" size="sm" variant="outline" onClick={onDismiss}>
+          {t('Dismiss preview')}
         </Button>
-        {active && (
-          <Button type="button" size="sm" onClick={onApply}>
-            {t('Apply stops')}
-          </Button>
-        )}
+        <Button type="button" size="sm" onClick={onApply}>
+          {t('Apply stops')}
+        </Button>
       </div>
     </section>
   );
@@ -126,6 +161,7 @@ export function AiRouteChat({
   const [confirmClear, setConfirmClear] = useState(false);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
   const cancelClear = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const focusAfterRefresh = useRef(false);
@@ -156,7 +192,11 @@ export function AiRouteChat({
     }
   }, [open, chat.stale]);
   const { turns, pending } = chat;
+  const activePreview = !chat.stale ? planning?.preview : undefined;
   const reversedPreview = planning?.previewOrigin === 'reverse' ? planning.preview : undefined;
+  useEffect(() => {
+    if (open && activePreview) previewHeading.current?.focus({ preventScroll: true });
+  }, [open, activePreview]);
   const error = !chat.stale && chat.state.status === 'error' ? chat.state : null;
   useEffect(() => {
     if (error)
@@ -462,15 +502,14 @@ export function AiRouteChat({
                   <RouteChatProposal
                     title={t('Proposed stops')}
                     points={proposal}
-                    active={planning.preview === proposal}
-                    onToggle={() => {
-                      if (planning.preview === proposal) planning.onDismiss();
+                    active={activePreview === proposal}
+                    onReview={() => {
+                      if (activePreview === proposal) previewHeading.current?.focus();
                       else {
                         setExpanded(false);
                         planning.onPreview(proposal);
                       }
                     }}
-                    onApply={() => applyProposal(proposal)}
                   />
                 )}
               </div>
@@ -482,11 +521,7 @@ export function AiRouteChat({
                 title={t('Reversed stop order')}
                 points={reversedPreview}
                 active
-                onToggle={() => {
-                  scroll.current?.focus({ preventScroll: true });
-                  planning.onDismiss();
-                }}
-                onApply={() => applyProposal(reversedPreview)}
+                onReview={() => previewHeading.current?.focus()}
               />
             </div>
           )}
@@ -553,7 +588,7 @@ export function AiRouteChat({
         {!online && (
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
         )}
-        {!showSuggestions && canCompose && !reversedPreview && stopCount >= 2 && (
+        {!showSuggestions && canCompose && !activePreview && stopCount >= 2 && (
           <Button
             className="route-chat-reverse-shortcut"
             variant="outline"
@@ -565,25 +600,38 @@ export function AiRouteChat({
             {t('Reverse stop order')}
           </Button>
         )}
-        {summary && (
-          <details className="route-chat-context">
-            <summary>
-              <span className="route-chat-context-icon" aria-hidden="true">
-                <Route size={16} />
-              </span>
-              <span className="route-chat-context-label">{t('Route context')}</span>
-              <span className="route-chat-context-distance">
-                {formatDistance(summary.distanceMetres)}
-              </span>
-              <ChevronDown className="route-chat-context-chevron" size={16} aria-hidden="true" />
-            </summary>
-            <div className="route-chat-context-body">
-              <p className="route-chat-context-note">
-                {t('This summary is included with each message.')}
-              </p>
-              <AiRouteSummaryPreview summary={summary} />
-            </div>
-          </details>
+        {planning && activePreview ? (
+          <RouteChatPreviewControls
+            previous={planning.points}
+            next={activePreview}
+            headingRef={previewHeading}
+            onDismiss={() => {
+              scroll.current?.focus({ preventScroll: true });
+              planning.onDismiss();
+            }}
+            onApply={() => applyProposal(activePreview)}
+          />
+        ) : (
+          summary && (
+            <details className="route-chat-context">
+              <summary>
+                <span className="route-chat-context-icon" aria-hidden="true">
+                  <Route size={16} />
+                </span>
+                <span className="route-chat-context-label">{t('Route context')}</span>
+                <span className="route-chat-context-distance">
+                  {formatDistance(summary.distanceMetres)}
+                </span>
+                <ChevronDown className="route-chat-context-chevron" size={16} aria-hidden="true" />
+              </summary>
+              <div className="route-chat-context-body">
+                <p className="route-chat-context-note">
+                  {t('This summary is included with each message.')}
+                </p>
+                <AiRouteSummaryPreview summary={summary} />
+              </div>
+            </details>
+          )
         )}
         {chat.stale ? (
           <div className="route-chat-context-change">
