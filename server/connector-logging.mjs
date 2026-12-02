@@ -12,6 +12,8 @@ const CODES = new Set([
   'network',
   'not-found',
   'permission',
+  'places-not-configured',
+  'places-unavailable',
   'quota',
   'remember-unavailable',
   'session-expired',

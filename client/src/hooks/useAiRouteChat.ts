@@ -5,7 +5,7 @@ import {
   chatCoordinates,
 } from '../../../shared/ai-chat.mjs';
 import type { AiRouteSummary } from '../domain/aiReview';
-import { resolveAiRoutePlan } from '../domain/aiRoutePlan';
+import { resolveAiRoutePlan, type NamedRoutePlan } from '../domain/aiRoutePlan';
 import type { PlannedRoute, Waypoint } from '../domain/types';
 import {
   requestAi,
@@ -26,7 +26,12 @@ export function useAiRouteChat(
   const [draft, setDraft] = useState('');
   const [submittedQuestion, setSubmittedQuestion] = useState('');
   const [turns, setTurns] = useState<
-    { question: string; answer: AiChatAnswer; proposal: Waypoint[] | null }[]
+    {
+      question: string;
+      answer: AiChatAnswer;
+      proposal: Waypoint[] | null;
+      namedPlan?: NamedRoutePlan;
+    }[]
   >([]);
   const [context, setContext] = useState<{
     route: PlannedRoute | null;
@@ -87,11 +92,16 @@ export function useAiRouteChat(
           signal,
         ),
       (answer) => {
+        const coordinates = answer.plan ? chatCoordinates(messages) : [];
+        const namedPlan =
+          answer.plan && answer.placeQueries
+            ? { ids: answer.plan, places: answer.placeQueries, coordinates }
+            : undefined;
         const proposal =
-          answer.plan && editablePoints
-            ? resolveAiRoutePlan(answer.plan, editablePoints, chatCoordinates(messages))
+          answer.plan && editablePoints && !namedPlan
+            ? resolveAiRoutePlan(answer.plan, editablePoints, coordinates)
             : null;
-        setTurns((current) => [...current, { question, answer, proposal }]);
+        setTurns((current) => [...current, { question, answer, proposal, namedPlan }]);
       },
     );
   }

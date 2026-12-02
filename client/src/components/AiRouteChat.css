@@ -410,6 +410,34 @@
   justify-self: start;
 }
 
+.route-chat-place-proposal p,
+.route-chat-place-proposal label {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+}
+
+.route-chat-place-proposal label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.route-chat-place-proposal select {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  background: var(--surface);
+}
+
+.route-chat-place-proposal a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .route-chat-preview-controls {
   display: grid;
   gap: 8px;

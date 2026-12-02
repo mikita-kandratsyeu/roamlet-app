@@ -412,6 +412,111 @@ test('route chat builds and reverses a draft only after approval', async ({ page
   await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
 });
 
+test('route chat resolves named places before automatically routing approved stops', async ({
+  page,
+}) => {
+  const places = [
+    [
+      { label: 'North Park, west', coordinate: [11.4, 47.26] },
+      { label: 'North Park, east', coordinate: [11.41, 47.26] },
+    ],
+    [{ label: 'City Museum', coordinate: [11.42, 47.27] }],
+  ];
+  let placeRequests = 0;
+  let directions = 0;
+  await page.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/github?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/ai-assistant', async (route) => {
+    const body = route.request().postDataJSON();
+    switch (body.action) {
+      case 'capabilities':
+        return route.fulfill({ json: { rememberAvailable: false } });
+      case 'check':
+        return route.fulfill({ json: { connected: true } });
+      case 'find-places':
+        placeRequests++;
+        expect(body).toMatchObject({ names: ['North Park, Innsbruck', 'City Museum, Innsbruck'] });
+        return route.fulfill({ json: { results: places } });
+      default:
+        return route.fulfill({
+          json: {
+            answer: {
+              text: 'Choose a match for each destination.',
+              target: null,
+              plan: ['L1', 'L2'],
+              placeQueries: [
+                { name: 'North Park', city: 'Innsbruck' },
+                { name: 'City Museum', city: 'Innsbruck' },
+              ],
+            },
+          },
+        });
+    }
+  });
+  await page.route('**/api/route', (route) => {
+    directions++;
+    expect(route.request().postDataJSON()).toMatchObject({
+      coordinates: [
+        [11.41, 47.26],
+        [11.42, 47.27],
+      ],
+    });
+    return route.fulfill({
+      json: {
+        type: 'FeatureCollection',
+        features: [
+          {
+            type: 'Feature',
+            properties: { summary: { distance: 1600, duration: 500 } },
+            geometry: {
+              type: 'LineString',
+              coordinates: [
+                [11.41, 47.26, 600],
+                [11.415, 47.265, 620],
+                [11.42, 47.27, 618],
+              ],
+            },
+          },
+        ],
+      },
+    });
+  });
+  await openConnections(page);
+  await page
+    .getByRole('list', { name: 'Planning assistant' })
+    .getByRole('button', { name: 'Set up connection' })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(setup).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await page.getByRole('button', { name: 'Route chat', exact: true }).click();
+  const chat = page.getByRole('complementary', { name: 'Route chat' });
+  const input = chat.getByRole('textbox', { name: 'Your question' });
+  await input.fill('Build a route from North Park to City Museum in Innsbruck.');
+  await input.press('Enter');
+  const picker = chat.getByRole('region', { name: 'Places to find' });
+  await expect(picker.getByText('North Park, Innsbruck')).toBeVisible();
+  expect(placeRequests).toBe(0);
+  await picker.getByRole('button', { name: 'Find places' }).click();
+  const preview = picker.getByRole('button', { name: 'Preview stops on map' });
+  await expect(preview).toBeDisabled();
+  await picker.getByLabel('North Park, Innsbruck').selectOption({ label: 'North Park, east' });
+  await picker.getByLabel('City Museum, Innsbruck').selectOption({ label: 'City Museum' });
+  await preview.click();
+  const review = chat.getByRole('region', { name: 'Review route changes' });
+  await expect(review.getByText('Added stops: 2')).toBeVisible();
+  expect(directions).toBe(0);
+  await review.getByRole('button', { name: 'Apply stops' }).click();
+  await expect.poll(() => directions).toBe(1);
+  expect(placeRequests).toBe(1);
+});
+
 test('AI review is opt-in and sends only the previewed route summary', async ({
   page,
   context,

@@ -1,11 +1,14 @@
 import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
 import type { TimeScenarioComparison } from '../../domain/timeScenario';
+import type { LocatedStop } from '../../domain/aiRoutePlan';
 import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
 import {
   CHAT_ANSWER_LIMIT,
   CHAT_MAP_TARGETS,
   chatCoordinates,
+  chatPlaceQueries,
   validChatPlan,
+  type ChatPlaceQuery,
 } from '../../../../shared/ai-chat.mjs';
 
 export const AI_PROVIDERS = {
@@ -24,7 +27,12 @@ export type RememberedAiConnection = {
 export type AiConnectionState = AiCredentials | RememberedAiConnection;
 export type AiChatMessage = { role: 'user' | 'assistant'; content: string };
 export type AiChatTarget = (typeof CHAT_MAP_TARGETS)[number];
-export type AiChatAnswer = { text: string; target: AiChatTarget | null; plan?: string[] };
+export type AiChatAnswer = {
+  text: string;
+  target: AiChatTarget | null;
+  plan?: string[];
+  placeQueries?: ChatPlaceQuery[];
+};
 export type AiOperation =
   | { action: 'check'; remember?: true }
   | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary }
@@ -40,6 +48,10 @@ export type AiOperation =
 export function aiErrorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : '';
   switch (code) {
+    case 'places-not-configured':
+      return 'Place search is not configured here. Choose a point on the map or enter coordinates.';
+    case 'places-unavailable':
+      return 'Place search is unavailable. Try again or enter coordinates.';
     case 'auth':
       return 'The provider rejected the API key.';
     case 'not-found':
@@ -160,16 +172,27 @@ export async function requestAi(
       'target' in answer &&
       (answer.target === null || CHAT_MAP_TARGETS.some((target) => target === answer.target))
     ) {
+      const placeQueries =
+        'placeQueries' in answer ? chatPlaceQueries(answer.placeQueries, operation.messages) : [];
       const plan =
         operation.pointCount !== undefined &&
         'plan' in answer &&
-        validChatPlan(answer.plan, operation.pointCount, chatCoordinates(operation.messages).length)
+        validChatPlan(
+          answer.plan,
+          operation.pointCount,
+          chatCoordinates(operation.messages).length,
+          placeQueries.length,
+        ) &&
+        placeQueries.every(
+          (_, index) => Array.isArray(answer.plan) && answer.plan.includes(`L${index + 1}`),
+        )
           ? answer.plan
           : null;
       return {
         text: answer.text,
         target: CHAT_MAP_TARGETS.find((target) => target === answer.target) ?? null,
         ...(plan && { plan }),
+        ...(plan && placeQueries.length && { placeQueries }),
       };
     }
   }
@@ -182,6 +205,51 @@ export async function requestAi(
   )
     return normalizeComparisonDurations(data.explanation, operation.language);
   throw new Error('unavailable');
+}
+
+function isLocatedStop(value: unknown): value is LocatedStop {
+  if (!value || typeof value !== 'object' || !('label' in value) || !('coordinate' in value))
+    return false;
+  const { label, coordinate } = value;
+  return (
+    typeof label === 'string' &&
+    Boolean(label.trim()) &&
+    label.length <= 200 &&
+    Array.isArray(coordinate) &&
+    coordinate.length === 2 &&
+    coordinate.every(Number.isFinite) &&
+    Math.abs(coordinate[0]) <= 180 &&
+    Math.abs(coordinate[1]) <= 90
+  );
+}
+
+export async function findAiChatPlaces(
+  connection: AiConnectionState,
+  names: string[],
+  signal: AbortSignal,
+): Promise<LocatedStop[][]> {
+  const data = await postAi(
+    {
+      action: 'find-places',
+      provider: connection.provider,
+      model: connection.model,
+      names,
+      ...('sessionId' in connection && { sessionId: connection.sessionId }),
+    },
+    signal,
+    'key' in connection ? { key: connection.key } : { cookies: true },
+  );
+  if (
+    !('results' in data) ||
+    !Array.isArray(data.results) ||
+    data.results.length !== names.length ||
+    !data.results.every(
+      (result) => Array.isArray(result) && result.length <= 4 && result.every(isLocatedStop),
+    )
+  ) {
+    throw new Error('places-unavailable');
+  }
+  return data.results;
 }
 
 function isAiReview(value: unknown): value is AiReviewResult {

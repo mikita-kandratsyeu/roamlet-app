@@ -5,14 +5,18 @@ import {
   CHAT_ANSWER_LIMIT,
   CHAT_HISTORY_TURNS,
   CHAT_MAP_TARGETS,
+  CHAT_PLACE_LIMIT,
   CHAT_POINT_LIMIT,
   CHAT_QUESTION_LIMIT,
   chatCoordinates,
+  chatPlaceQueries,
   validChatPlan,
+  validPlaceQuery,
 } from '../shared/ai-chat.mjs';
 import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
 import { RequestError } from './routing-contract.mjs';
 import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
+import { routingApiKey } from './routing-config.mjs';
 import {
   aiSessionCookies,
   aiSessionKey,
@@ -28,6 +32,7 @@ const ENDPOINTS = {
 };
 const MAX_RESPONSE = 32 * 1024;
 const MAX_TEXT = 3000;
+const PLACE_ENDPOINT = 'https://api.heigit.org/pelias/v1/search';
 const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
 const MAX_REVIEW_SECTION = 600;
 const BEARER = /^Bearer [\x21-\x7e]{1,512}$/;
@@ -37,6 +42,8 @@ const errors = {
   'invalid-review': 'The provider did not return a complete route review.',
   'invalid-chat': 'The provider did not return a usable route chat reply.',
   'incomplete-chat': 'The provider stopped before completing the route chat reply.',
+  'places-not-configured': 'Place search is not configured on this deployment.',
+  'places-unavailable': 'The place provider could not complete the search.',
   'too-large': 'AI assistant request exceeds the size limit.',
   permission: 'AI assistant request is not permitted.',
   configuration: 'AI assistant is not enabled on this deployment.',
@@ -215,6 +222,7 @@ function validRequest(input) {
         'sessionId',
         'messages',
         'pointCount',
+        'names',
       ],
     )
   )
@@ -229,11 +237,19 @@ function validRequest(input) {
       (!Object.hasOwn(input, 'remember') || typeof input.remember === 'boolean')
     );
   if (
-    (Object.hasOwn(input, 'sessionId') &&
-      (typeof input.sessionId !== 'string' || !SESSION_ID.test(input.sessionId))) ||
-    !['en', 'ru'].includes(input.language)
+    Object.hasOwn(input, 'sessionId') &&
+    (typeof input.sessionId !== 'string' || !SESSION_ID.test(input.sessionId))
   )
     return false;
+  if (input.action === 'find-places')
+    return (
+      hasFields(input, [...base, 'names'], ['sessionId']) &&
+      Array.isArray(input.names) &&
+      input.names.length > 0 &&
+      input.names.length <= CHAT_PLACE_LIMIT &&
+      input.names.every(validPlaceQuery)
+    );
+  if (!['en', 'ru'].includes(input.language)) return false;
   if (input.action === 'compare') {
     if (!hasFields(input, [...base, 'language', 'comparison'], ['sessionId'])) return false;
     const { comparison } = input;
@@ -373,6 +389,7 @@ Conversation:
 
 Route proposals:
 ${planning}
+${input.pointCount === undefined ? '' : `For stops named by the user, also return "placeQueries": an array of at most ${CHAT_PLACE_LIMIT} objects {"name":"...","city":"..."}, referenced in plan as L1, L2, etc. Copy names and any explicitly stated city verbatim from user messages, never add a city or use the map area by inference. Omit city if absent. These stops need a separate search and user selection; do not guess their coordinates or say that a match has already been found. Only include names actually needed by the plan. You can mix P, C and L references.`}
 
 Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
       },
@@ -381,7 +398,8 @@ Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
   };
 }
 
-function readChatAnswer(text, { targets, coordinateCount }, pointCount) {
+function readChatAnswer(text, { targets, coordinateCount }, input) {
+  const { pointCount, messages } = input;
   const value = parseModelObject(text);
   const content = text.trim();
   if (
@@ -391,15 +409,17 @@ function readChatAnswer(text, { targets, coordinateCount }, pointCount) {
   )
     return { text: content, target: null };
   if (
-    !hasFields(value, ['text'], ['target', 'plan']) ||
+    !hasFields(value, ['text'], ['target', 'plan', 'placeQueries']) ||
     typeof value.text !== 'string' ||
     !value.text.trim() ||
     value.text.length > CHAT_ANSWER_LIMIT
   )
     return null;
+  const placeQueries = chatPlaceQueries(value.placeQueries, messages);
   const plan =
     pointCount !== undefined &&
-    validChatPlan(value.plan, pointCount, coordinateCount) &&
+    validChatPlan(value.plan, pointCount, coordinateCount, placeQueries.length) &&
+    placeQueries.every((_, index) => value.plan.includes(`L${index + 1}`)) &&
     !(value.plan.length === pointCount && value.plan.every((id, index) => id === `P${index + 1}`))
       ? value.plan
       : null;
@@ -407,7 +427,46 @@ function readChatAnswer(text, { targets, coordinateCount }, pointCount) {
     text: value.text.trim(),
     target: targets.includes(value.target) ? value.target : null,
     ...(plan && { plan }),
+    ...(plan && placeQueries.length && { placeQueries }),
   };
+}
+
+async function searchPlace(name, key, fetcher, signal) {
+  const endpoint = new URL(PLACE_ENDPOINT);
+  endpoint.searchParams.set('text', name);
+  endpoint.searchParams.set('size', '4');
+  const response = await fetcher(endpoint, {
+    headers: { Authorization: key },
+    redirect: 'error',
+    signal,
+  });
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error('Place provider rejected search.');
+  }
+  const data = await readProviderJson(response, signal);
+  if (!Array.isArray(data?.features)) throw new Error('Place provider returned an invalid result.');
+  const matches = data.features.slice(0, 4).flatMap((feature) => {
+    const label = feature?.properties?.label;
+    const coordinates = feature?.geometry?.coordinates;
+    if (
+      typeof label !== 'string' ||
+      !label.trim() ||
+      label.length > 200 ||
+      feature.geometry.type !== 'Point' ||
+      !Array.isArray(coordinates) ||
+      coordinates.length !== 2 ||
+      !Number.isFinite(coordinates[0]) ||
+      !Number.isFinite(coordinates[1]) ||
+      Math.abs(coordinates[0]) > 180 ||
+      Math.abs(coordinates[1]) > 90
+    )
+      return [];
+    return [{ label: label.trim(), coordinate: coordinates }];
+  });
+  if (data.features.length && !matches.length)
+    throw new Error('Place provider returned no valid match data.');
+  return matches;
 }
 
 async function readProviderJson(response, signal) {
@@ -447,6 +506,7 @@ export function createAiAssistantHandler({
   timeout = 15_000,
   sessionKey = () => aiSessionKey(process.env.AI_ASSISTANT_SESSION_SECRET),
   now = Date.now,
+  placeKey = routingApiKey,
 } = {}) {
   return async (req, res) => {
     const started = performance.now();
@@ -527,6 +587,14 @@ export function createAiAssistantHandler({
     res.once('close', onClose);
     try {
       if (res.destroyed) return;
+      if (action === 'find-places') {
+        const key = placeKey();
+        if (!key) return fail(503, 'places-not-configured');
+        const results = await Promise.all(
+          input.names.map((name) => searchPlace(name, key, fetcher, signal)),
+        );
+        return reply(res, 200, { results });
+      }
       const check = action === 'check';
       const comparing = action === 'compare';
       const chat = action === 'chat' ? chatMessages(input) : null;
@@ -600,7 +668,7 @@ export function createAiAssistantHandler({
         return reply(res, 200, { explanation });
       }
       if (chat) {
-        const answer = readChatAnswer(text, chat, input.pointCount);
+        const answer = readChatAnswer(text, chat, input);
         if (!answer) return fail(502, 'invalid-chat', 'provider');
         return reply(res, 200, { answer });
       }
@@ -632,6 +700,10 @@ export function createAiAssistantHandler({
       return reply(res, 200, { connected: true });
     } catch {
       if (disconnected.signal.aborted) return;
+      if (action === 'find-places') {
+        disconnected.abort();
+        return fail(deadline.aborted ? 504 : 502, 'places-unavailable', 'provider');
+      }
       return deadline.aborted
         ? fail(504, 'timeout', 'provider')
         : fail(502, 'unavailable', 'provider');
@@ -645,10 +717,12 @@ export const aiAssistantHandler = createAiAssistantHandler();
 
 export function localAiAssistantApi(loadEnv) {
   let secret;
+  let placesKey = '';
   const localKey = randomBytes(32);
   const handler = createAiAssistantHandler({
     enabled: () => true,
     sessionKey: () => (secret ? aiSessionKey(secret) : localKey),
+    placeKey: () => placesKey,
   });
   const attach = (server) => {
     server.middlewares.use((req, res, next) => {
@@ -661,6 +735,7 @@ export function localAiAssistantApi(loadEnv) {
     config(_, { mode }) {
       const root = new URL('../', import.meta.url).pathname;
       secret = loadEnv(mode, root, 'AI_ASSISTANT_').AI_ASSISTANT_SESSION_SECRET;
+      placesKey = routingApiKey(loadEnv(mode, root, 'ORS_'));
     },
     configureServer: attach,
     configurePreviewServer: attach,

@@ -35,6 +35,7 @@ import {
   type AiConnectionState,
 } from '../services/connectors/aiAssistant';
 import { AiRouteSummaryPreview } from './AiRouteReview';
+import { AiNamedRouteProposal } from './AiNamedRouteProposal';
 import { Dialog } from './Dialog';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
@@ -460,7 +461,7 @@ export function AiRouteChat({
             </div>
           )}
           <div className="route-chat-log" role="log" aria-label={t('Route chat conversation')}>
-            {turns.map(({ question, answer, proposal }, index) => (
+            {turns.map(({ question, answer, proposal, namedPlan }, index) => (
               <div className="route-chat-turn" key={index}>
                 <p className="route-chat-question">
                   <span className="sr-only">{t('Your question')}: </span>
@@ -510,6 +511,20 @@ export function AiRouteChat({
                         planning.onPreview(proposal);
                       }
                     }}
+                  />
+                )}
+                {namedPlan && planning && !chat.stale && (
+                  <AiNamedRouteProposal
+                    connection={connection}
+                    plan={namedPlan}
+                    points={planning.points}
+                    active={activePreview}
+                    onPreview={(points) => {
+                      setExpanded(false);
+                      planning.onPreview(points);
+                    }}
+                    onDismiss={planning.onDismiss}
+                    onReview={() => previewHeading.current?.focus()}
                   />
                 )}
               </div>

@@ -214,6 +214,64 @@ it('copies only the answer text and reports clipboard denial', async () => {
   }
 });
 
+it('searches only approved names and previews selected matches without applying them', async () => {
+  await i18n.changeLanguage('en');
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        answer: {
+          text: 'Choose the places.',
+          target: null,
+          plan: ['L1', 'L2'],
+          placeQueries: [
+            { name: 'North Park', city: 'Springfield' },
+            { name: 'City Museum', city: 'Springfield' },
+          ],
+        },
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        results: [
+          [
+            { label: 'North Park, west entrance', coordinate: [11, 47] },
+            { label: 'North Park, east entrance', coordinate: [11.01, 47] },
+          ],
+          [{ label: 'City Museum', coordinate: [11.02, 47] }],
+        ],
+      }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  const planning = { points: [], onPreview: vi.fn(), onDismiss: vi.fn(), onApply: vi.fn() };
+  render(<AiRouteChat {...props} route={null} planning={planning} />);
+  const user = userEvent.setup();
+  await user.type(
+    screen.getByRole('textbox', { name: 'Your question' }),
+    'From North Park to City Museum in Springfield.{Enter}',
+  );
+  const search = await screen.findByRole('button', { name: 'Find places' });
+  expect(fetcher).toHaveBeenCalledOnce();
+  await user.click(search);
+  expect(JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body))).toEqual({
+    action: 'find-places',
+    provider: 'openai',
+    model: 'gpt-4.1-mini',
+    names: ['North Park, Springfield', 'City Museum, Springfield'],
+  });
+  const preview = await screen.findByRole('button', { name: 'Preview stops on map' });
+  expect(preview).toBeDisabled();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'North Park, Springfield' }), '1');
+  expect(preview).toBeDisabled();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'City Museum, Springfield' }), '0');
+  await user.click(preview);
+  expect(planning.onPreview).toHaveBeenCalledWith([
+    expect.objectContaining({ name: 'North Park, east entrance', coordinate: [11.01, 47] }),
+    expect.objectContaining({ name: 'City Museum', coordinate: [11.02, 47] }),
+  ]);
+  expect(planning.onApply).not.toHaveBeenCalled();
+});
+
 it('shows request errors in Sonner and keeps the question available to retry', async () => {
   await i18n.changeLanguage('en');
   const fetcher = vi

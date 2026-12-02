@@ -214,6 +214,94 @@ test('route chat reports truncated provider output without publishing text or pr
   assert.doesNotMatch(JSON.stringify([logs, result.body]), /Do not publish|Reverse the route/);
 });
 
+test('chat proposes only place names and cities supplied in user messages', async () => {
+  let city = 'Berlin';
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async () =>
+      Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                text: 'Choose these places.',
+                target: null,
+                plan: ['L1', 'L2'],
+                placeQueries: [
+                  { name: 'Brandenburg Gate', city },
+                  { name: 'Alexanderplatz', city },
+                ],
+              }),
+            },
+          },
+        ],
+      }),
+  });
+  const body = {
+    ...base,
+    action: 'chat',
+    language: 'en',
+    summary: null,
+    pointCount: 0,
+    messages: [
+      { role: 'user', content: 'Build a route from Brandenburg Gate to Alexanderplatz in Berlin.' },
+      { role: 'assistant', content: 'Try Paris.' },
+      { role: 'user', content: 'Use the two stops I named.' },
+    ],
+  };
+  const result = await request(handler, body);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.answer.plan, ['L1', 'L2']);
+  assert.equal(result.body.answer.placeQueries[0].city, 'Berlin');
+  city = 'Paris';
+  assert.deepEqual((await request(handler, body)).body.answer, {
+    text: 'Choose these places.',
+    target: null,
+  });
+});
+
+test('explicit place lookup forwards names only and keeps the AI key separate', async () => {
+  let calls = 0;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    placeKey: () => 'synthetic-geocoding-key',
+    fetcher: async (url, options) => {
+      calls++;
+      assert.equal(url.origin + url.pathname, 'https://api.heigit.org/pelias/v1/search');
+      assert.deepEqual(Object.fromEntries(url.searchParams), {
+        text: 'Brandenburg Gate, Berlin',
+        size: '4',
+      });
+      assert.deepEqual(options.headers, { Authorization: 'synthetic-geocoding-key' });
+      return Response.json({
+        features: [
+          {
+            properties: { label: 'Brandenburg Gate, Berlin', privateMetadata: 'not forwarded' },
+            geometry: { type: 'Point', coordinates: [13.3777, 52.5163] },
+          },
+          { properties: { label: 'Invalid' }, geometry: { type: 'Point', coordinates: [181, 52] } },
+        ],
+      });
+    },
+  });
+  const body = { ...base, action: 'find-places', names: ['Brandenburg Gate, Berlin'] };
+  assert.deepEqual((await request(handler, body)).body, {
+    results: [[{ label: 'Brandenburg Gate, Berlin', coordinate: [13.3777, 52.5163] }]],
+  });
+  assert.equal((await request(handler, { ...body, viewport: [0, 0, 1, 1] })).status, 400);
+  assert.equal((await request(handler, { ...body, names: ['https://example.test'] })).status, 400);
+  assert.equal(calls, 1);
+  const unavailable = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    placeKey: () => '',
+    fetcher: () => assert.fail(),
+  });
+  assert.equal((await request(unavailable, body)).body.error.code, 'places-not-configured');
+});
+
 test('OpenRouter accepts namespaced model IDs and only uses its fixed endpoint', async () => {
   let response = Response.json({ choices: [{ message: { content: 'OK' } }] });
   const handler = createAiAssistantHandler({
