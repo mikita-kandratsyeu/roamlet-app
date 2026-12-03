@@ -239,6 +239,25 @@ test('Russian dark tour fits a narrow, short viewport and respects reduced motio
   const next = tour.getByRole('button', { name: 'Далее' });
   await expect(tour.locator('.onboarding-route')).toHaveCSS('animation-name', 'none');
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  const labelOffset = await next.getByText('Далее', { exact: true }).evaluate(async (label) => {
+    await document.fonts.ready;
+    const text = Array.from(label.childNodes).find((node) => node.nodeType === Node.TEXT_NODE)!;
+    const range = document.createRange();
+    range.selectNode(text);
+    const { top } = range.getBoundingClientRect();
+    const { fontWeight, fontSize, fontFamily } = getComputedStyle(label);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+    const metrics = context.measureText(text.textContent!);
+    // The glyphs are not necessarily centered within the font's bounding box.
+    const inkCenter =
+      top +
+      metrics.fontBoundingBoxAscent +
+      (metrics.actualBoundingBoxDescent - metrics.actualBoundingBoxAscent) / 2;
+    const button = label.closest('button')!.getBoundingClientRect();
+    return inkCenter - (button.top + button.height / 2);
+  });
+  expect(Math.abs(labelOffset)).toBeLessThanOrEqual(1);
   const actions = tour.locator('.onboarding-step-actions');
   const [actionsBounds, nextBounds] = await Promise.all([
     actions.boundingBox(),

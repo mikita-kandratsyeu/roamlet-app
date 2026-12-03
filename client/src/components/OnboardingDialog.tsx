@@ -115,13 +115,15 @@ export function OnboardingDialog({
                 else setIndex(index + 1);
               }}
             >
-              {waiting
-                ? t('Checking for a saved draft…')
-                : safety
-                  ? t('Understood')
-                  : last
-                    ? t('Start planning')
-                    : t('Next step')}
+              <span className="onboarding-primary-label">
+                {waiting
+                  ? t('Checking for a saved draft…')
+                  : safety
+                    ? t('Understood')
+                    : last
+                      ? t('Start planning')
+                      : t('Next step')}
+              </span>
               <span className="onboarding-primary-icon" aria-hidden="true">
                 <ArrowRight />
               </span>

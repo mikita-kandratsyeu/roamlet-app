@@ -295,6 +295,11 @@
   box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 36%, transparent);
 }
 
+.onboarding-primary-label {
+  position: relative;
+  inset-block-start: -1px;
+}
+
 .onboarding-primary-icon {
   display: grid;
   flex: none;
