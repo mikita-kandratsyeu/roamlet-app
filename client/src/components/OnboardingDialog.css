@@ -8,7 +8,8 @@
   width: min(820px, calc(100vw - 32px));
   max-width: none;
   padding: clamp(16px, 3vw, 24px);
-  gap: clamp(12px, 2vw, 16px);
+  padding-block: clamp(20px, 4vh, 28px);
+  gap: clamp(16px, 2.5vw, 20px);
   border-radius: 28px;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 24%),
@@ -203,7 +204,7 @@
 }
 
 .onboarding-copy h3 {
-  margin-block: 0 12px;
+  margin-block: 0 14px;
   color: var(--foreground);
   font-size: clamp(1.5rem, 3.5vw, 2.25rem);
   font-weight: 800;
@@ -221,6 +222,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: clamp(12px, 2vw, 16px);
+  padding-block: 16px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--muted);
@@ -243,7 +245,7 @@
 
 .onboarding-actions {
   justify-content: space-between;
-  padding-top: 12px;
+  padding-top: 14px;
   border-top: 1px solid var(--border);
 }
 
@@ -335,7 +337,7 @@
 @media (max-width: 620px) {
   .onboarding-actions {
     display: block;
-    padding-top: 10px;
+    padding-top: 12px;
   }
 
   .onboarding-step-actions {
@@ -360,7 +362,7 @@
 
   .onboarding-story {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: 16px;
   }
 
   .onboarding-art {
@@ -383,6 +385,10 @@
 
   .onboarding-notice {
     padding: 10px;
+  }
+
+  .onboarding-actions {
+    padding-top: 10px;
   }
 
   .onboarding-art,

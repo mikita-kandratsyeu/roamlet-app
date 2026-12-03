@@ -230,7 +230,7 @@ test('first-run tour teaches the steps, remembers completion and can be replayed
 test('Russian dark tour fits a narrow, short viewport and respects reduced motion', async ({
   page,
 }, testInfo) => {
-  await page.setViewportSize({ width: 320, height: 450 });
+  await page.setViewportSize({ width: 500, height: 610 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     localStorage.setItem('roamlet-language', 'ru');
@@ -239,6 +239,18 @@ test('Russian dark tour fits a narrow, short viewport and respects reduced motio
   await page.goto('/');
   const disclaimer = page.getByRole('dialog', { name: 'Перед планированием' });
   const notice = disclaimer.getByRole('note').locator('p');
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  const art = disclaimer.locator('.onboarding-art');
+  await expect(art).toBeInViewport({ ratio: 1 });
+  const [titleBounds, artBounds, headingBounds] = await Promise.all([
+    disclaimer.getByRole('heading', { level: 2 }).boundingBox(),
+    art.boundingBox(),
+    disclaimer.getByRole('heading', { level: 3 }).boundingBox(),
+  ]);
+  expect(artBounds!.y - (titleBounds!.y + titleBounds!.height)).toBeGreaterThanOrEqual(16);
+  expect(headingBounds!.y - (artBounds!.y + artBounds!.height)).toBeGreaterThanOrEqual(16);
+
+  await page.setViewportSize({ width: 320, height: 450 });
   await expect(notice).toBeInViewport({ ratio: 1 });
   await expect(notice).toHaveCSS('font-size', '16px');
   const confirm = disclaimer.getByRole('button', { name: 'Понятно' });
