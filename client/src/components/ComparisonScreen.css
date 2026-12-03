@@ -322,47 +322,43 @@ body:has(.comparison-screen[data-state='open'])
   display: block;
   color: var(--muted-foreground);
 }
-.panel-collapsed .comparison-screen-panel {
-  width: 44px;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
-}
-.panel-collapsed .comparison-screen-panel-title,
-.panel-collapsed .comparison-screen-overview-label {
-  display: none;
-}
-.panel-collapsed .comparison-screen-panel-header,
-.panel-collapsed .comparison-screen-panel-actions {
-  padding: 0;
-  border: 0;
-}
-.panel-collapsed .comparison-screen-panel-actions {
-  margin-top: 8px;
-}
-.panel-collapsed .comparison-screen-collapse,
-.panel-collapsed .comparison-screen-overview {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: var(--shadow-surface);
-}
-.panel-collapsed .comparison-screen-error {
-  position: absolute;
-  left: 56px;
-  top: 0;
-  width: min(360px, calc(100vw - 100px));
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: var(--shadow-surface);
-}
-.panel-collapsed .comparison-screen-overview {
-  width: 44px;
-  padding: 8px;
+@media (width > 700px) {
+  .panel-collapsed .comparison-screen-panel {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    width: max-content;
+    max-height: none;
+    padding: 4px;
+    overflow: visible;
+  }
+  .panel-collapsed .comparison-screen-panel-title {
+    display: none;
+  }
+  .panel-collapsed .comparison-screen-panel-header,
+  .panel-collapsed .comparison-screen-panel-actions {
+    padding: 0;
+    border-bottom: 0;
+  }
+  .panel-collapsed .comparison-screen-panel-header {
+    padding-inline-end: 4px;
+    border-inline-end: 1px solid var(--border);
+  }
+  .panel-collapsed .comparison-screen-overview {
+    width: auto;
+    padding-inline: 12px;
+    font-weight: 600;
+  }
+  .panel-collapsed .comparison-screen-error {
+    position: absolute;
+    inset-inline-start: 0;
+    top: calc(100% + 8px);
+    width: min(360px, calc(100vw - 2 * var(--space, 24px)));
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: var(--shadow-surface);
+  }
 }
 @media (max-width: 700px) {
   .comparison-screen-workspace,
@@ -375,8 +371,7 @@ body:has(.comparison-screen[data-state='open'])
     position: relative;
     inset: auto;
   }
-  .comparison-screen-panel,
-  .panel-collapsed .comparison-screen-panel {
+  .comparison-screen-panel {
     position: relative;
     top: auto;
     left: auto;
@@ -399,7 +394,8 @@ body:has(.comparison-screen[data-state='open'])
     padding: 12px;
     padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
-  .comparison-screen-desktop-toggle {
+  .comparison-screen-desktop-toggle,
+  .panel-collapsed .comparison-screen-overview-label {
     display: none;
   }
   .comparison-screen-mobile-toggle {
@@ -437,7 +433,6 @@ body:has(.comparison-screen[data-state='open'])
     display: grid;
     align-items: center;
     min-height: 72px;
-    margin-top: 0;
     padding: 8px 12px 8px 4px;
   }
   .panel-collapsed .comparison-screen-collapse,
@@ -451,11 +446,7 @@ body:has(.comparison-screen[data-state='open'])
     box-shadow: none;
   }
   .panel-collapsed .comparison-screen-error {
-    position: static;
-    width: auto;
     grid-column: 1 / -1;
-    border: 0;
-    box-shadow: none;
   }
 }
 @media (max-height: 550px) and (max-width: 700px) {

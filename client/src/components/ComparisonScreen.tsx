@@ -194,7 +194,7 @@ export function ComparisonScreen({
             </div>
             <div className="comparison-screen-panel-actions">
               <Button
-                variant="outline"
+                variant={expanded ? 'outline' : 'ghost'}
                 className="comparison-screen-overview"
                 onClick={showAll}
                 aria-label={t('Show all routes')}

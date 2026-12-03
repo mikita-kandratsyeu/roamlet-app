@@ -215,6 +215,54 @@ test('schedule pause errors stay below editable inputs in English and Russian', 
   }
 });
 
+test('comparison toolbar keeps actions accessible when collapsed', async ({ page }, testInfo) => {
+  const desktop = testInfo.project.name === 'desktop';
+  if (desktop) await page.setViewportSize({ width: 701, height: 800 });
+  await save(page, 'Lake');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'My routes', exact: true }).click();
+  await page.getByRole('button', { name: 'More actions for Lake', exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Duplicate Lake', exact: true }).press('Enter');
+  const selections = page.getByRole('checkbox', { name: /^Select .* for comparison$/ });
+  await expect(selections).toHaveCount(2);
+  for (const checkbox of await selections.all()) {
+    await checkbox.press('Space');
+    await expect(checkbox).toBeChecked();
+  }
+  await page.getByRole('button', { name: 'Compare routes', exact: true }).press('Enter');
+
+  const dialog = page.getByRole('dialog', { name: 'Compare saved routes' });
+  const collapse = dialog.getByRole('button', { name: 'Hide comparison panel' });
+  await collapse.press('Enter');
+  const reopen = dialog.getByRole('button', { name: 'Show comparison panel', exact: true });
+  const overview = dialog.getByRole('button', { name: 'Show all routes', exact: true });
+  await expect(reopen).toBeFocused();
+  await expect(reopen).toHaveText('');
+  const reopenBox = (await reopen.boundingBox())!;
+  const overviewBox = (await overview.boundingBox())!;
+  expect(reopenBox.y).toBe(overviewBox.y);
+  expect(reopenBox.x + reopenBox.width).toBeLessThanOrEqual(overviewBox.x);
+  expect(reopenBox.width).toBe(44);
+  expect(reopenBox.height).toBeGreaterThanOrEqual(44);
+  expect(overviewBox.height).toBeGreaterThanOrEqual(44);
+  if (desktop) {
+    await expect(overview.getByText('Show all routes', { exact: true })).toBeVisible();
+    const panel = (await dialog
+      .getByRole('complementary', { name: 'Comparison controls' })
+      .boundingBox())!;
+    expect(panel.height).toBeLessThanOrEqual(60);
+    expect(overviewBox.x + overviewBox.width).toBeLessThan(panel.x + panel.width);
+  } else {
+    await expect(overview.getByText('Show all routes', { exact: true })).toBeHidden();
+    await expect(dialog.getByRole('heading', { name: 'Routes to compare' })).toBeVisible();
+  }
+  await page.keyboard.press('Tab');
+  await expect(overview).toBeFocused();
+  await reopen.press('Enter');
+  await expect(collapse).toBeFocused();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+});
+
 test('comparison preserves editor and closes back to the selected library routes', async ({
   page,
 }, testInfo) => {
@@ -326,9 +374,6 @@ test('comparison preserves editor and closes back to the selected library routes
       })
       .toBeGreaterThan(beforeCollapse.width * beforeCollapse.height);
   } else {
-    const compactPanel = (await dialog.locator('.comparison-screen-panel').boundingBox())!;
-    expect(compactPanel.width).toBe(44);
-    expect(compactPanel.height).toBeLessThanOrEqual(100);
     expect((await map.boundingBox())!.width).toBe(viewport.width);
   }
   expect(await map.evaluate((element, original) => element === original, mapHandle)).toBe(true);
