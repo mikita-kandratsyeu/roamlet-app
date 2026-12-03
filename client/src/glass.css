@@ -33,7 +33,7 @@
         [data-slot='dropdown-menu-sub-content'],
         [data-slot='select-content']
       ),
-    body .workspace .map-style-picker.map-top-label {
+    body .workspace .map-control-surface {
       background-color: var(--glass-surface);
       background-image: var(--glass-shine);
       -webkit-backdrop-filter: var(--glass-filter);
@@ -55,7 +55,11 @@
       background-image: var(--glass-shine);
     }
 
-    :root body .workspace .map-region .map-control:not([aria-pressed='true']):not(:hover),
+    :root
+      body
+      .workspace
+      .map-region
+      .map-control:not(.map-control-surface > .map-control, [aria-pressed='true'], :hover),
     :root body .workspace .map-bottom-toolbar .map-hint {
       background-color: var(--glass-floating);
       background-image: var(--glass-shine);

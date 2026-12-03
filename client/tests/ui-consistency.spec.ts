@@ -70,16 +70,41 @@ test.beforeEach(async ({ page }) => {
 
 test('glass surfaces follow the theme and become solid with reduced transparency', async ({
   page,
+  isMobile,
 }, testInfo) => {
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   const header = page.locator('.app-header');
   const planner = page.getByRole('complementary', { name: 'Route planner' });
   const menuButton = page.getByRole('button', { name: 'Menu', exact: true });
+  const picker = page.locator('.map-style-picker');
+  const toolbar = page.getByRole('group', { name: 'Map controls' });
+  const trigger = toolbar.getByRole('button', { name: 'More map tools' });
+  const frameStyle = (element: Element) => {
+    const style = getComputedStyle(element);
+    return {
+      backdropFilter: style.backdropFilter,
+      backgroundColor: style.backgroundColor,
+      backgroundImage: style.backgroundImage,
+      border: style.border,
+      borderRadius: style.borderRadius,
+      boxShadow: style.boxShadow,
+      gap: style.gap,
+      padding: style.padding,
+    };
+  };
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
     await expect(header).toHaveCSS('backdrop-filter', /blur/);
     await expect(planner).toHaveCSS('backdrop-filter', /blur/);
-    await expect(page.locator('.map-style-picker')).toHaveCSS('backdrop-filter', /blur/);
+    await expect(picker).toHaveCSS('backdrop-filter', /blur/);
+    if (isMobile) {
+      expect(await toolbar.evaluate(frameStyle)).toEqual(await picker.evaluate(frameStyle));
+      const idle = toolbar.getByRole('button', { name: 'Use my location' });
+      await expect(idle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(idle).toHaveCSS('background-image', 'none');
+      await expect(idle).toHaveCSS('border-radius', '6px');
+    }
     await menuButton.click();
     const menu = page.getByRole('menu');
     await expect(menu).toHaveCSS('backdrop-filter', /blur/);
@@ -91,7 +116,14 @@ test('glass surfaces follow the theme and become solid with reduced transparency
     const help = page.getByRole('dialog', { name: 'Help and data sources' });
     await expect(help).toHaveCSS('backdrop-filter', /blur/);
     await help.getByRole('button', { name: 'Close dialog' }).click();
-    await page.getByRole('button', { name: 'More map tools' }).click();
+    await trigger.click();
+    if (isMobile) {
+      const selected = picker.getByRole('radio', { checked: true });
+      const selectedColor = await selected.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      );
+      await expect(trigger).toHaveCSS('background-color', selectedColor);
+    }
     const tools = page.getByRole('dialog', { name: 'Map controls' });
     await expect(tools).toHaveCSS('backdrop-filter', /blur/);
     const report = tools.getByRole('link', { name: /Report a map issue/ });
@@ -106,6 +138,10 @@ test('glass surfaces follow the theme and become solid with reduced transparency
   });
   await expect(planner).toHaveCSS('backdrop-filter', 'none');
   await expect(planner).toHaveCSS('background-image', 'none');
+  if (isMobile) {
+    await expect(toolbar).toHaveCSS('backdrop-filter', 'none');
+    expect(await toolbar.evaluate(frameStyle)).toEqual(await picker.evaluate(frameStyle));
+  }
   await menuButton.click();
   await expect(page.getByRole('menu')).toHaveCSS('backdrop-filter', 'none');
 });

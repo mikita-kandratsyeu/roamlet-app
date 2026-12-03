@@ -1,23 +1,42 @@
-.workspace .map-style-picker.map-top-label {
+.workspace .map-control-surface {
   display: inline-flex;
-  left: var(--map-style-left, calc(var(--panel-width) + var(--space) * 2));
-  top: var(--map-style-top, var(--space));
   padding: 4px;
   gap: 4px;
+  flex-wrap: nowrap;
+  border: 1px solid var(--border);
   border-radius: 10px;
+  background-color: var(--surface);
   box-shadow: var(--shadow-surface);
 }
 
-.map-style-picker .map-style-option {
+.workspace .map-style-picker.map-top-label {
+  left: var(--map-style-left, calc(var(--panel-width) + var(--space) * 2));
+  top: var(--map-style-top, var(--space));
+}
+
+.workspace .map-control-surface > :is(.map-style-option, .map-control) {
   width: 44px;
   height: 44px;
   min-width: 44px;
+  min-height: 44px;
+  margin: 0;
   padding: 0;
-  color: var(--foreground);
+  border: 0;
   border-radius: 6px;
+  background: transparent;
+  color: var(--foreground);
 }
 
-.map-style-picker .map-style-option[data-state='on'] {
+.workspace
+  .map-control-surface
+  > :is(.map-style-option, .map-control):where(:hover:not(:disabled)) {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.workspace
+  .map-control-surface
+  > :is(.map-style-option[data-state='on'], .map-tools-trigger[data-state='open']) {
   background: var(--primary);
   color: var(--primary-foreground);
 }
@@ -307,27 +326,6 @@
   font-size: var(--font-size-helper);
 }
 @media (max-width: 700px) {
-  .workspace .map-region .map-extra-controls {
-    gap: 4px;
-    flex-wrap: nowrap;
-    padding: 4px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    box-shadow: var(--shadow-surface);
-  }
-  .workspace .map-region .map-extra-controls .map-control {
-    margin: 0;
-    border: 0;
-    border-radius: calc(var(--radius) - 2px);
-    background: transparent;
-    color: var(--foreground);
-  }
-  .workspace .map-region .map-extra-controls .map-control:hover:not(:disabled),
-  .workspace .map-region .map-extra-controls .map-tools-trigger[data-state='open'] {
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
   .map-bottom-trailing .map-issue {
     display: none;
   }

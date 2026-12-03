@@ -1343,7 +1343,7 @@ export function RouteMap(props: Props) {
       {!props.comparisonMode && (
         <ToggleGroup
           type="single"
-          className="map-style-picker map-top-label"
+          className="map-style-picker map-top-label map-control-surface"
           aria-label={t('Map style')}
           value={style}
           onValueChange={changeStyle}
@@ -1363,7 +1363,11 @@ export function RouteMap(props: Props) {
         </ToggleGroup>
       )}
 
-      <div className="map-extra-controls" role="group" aria-label={t('Map controls')}>
+      <div
+        className={compactControls ? 'map-extra-controls map-control-surface' : 'map-extra-controls'}
+        role="group"
+        aria-label={t('Map controls')}
+      >
         {!compactControls && navigationControls}
         <Button
           variant="ghost"
