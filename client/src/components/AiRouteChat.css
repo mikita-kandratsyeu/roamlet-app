@@ -320,6 +320,12 @@
   color: var(--accent-foreground);
 }
 
+.route-chat-steps {
+  flex-basis: 100%;
+  padding-inline-start: 1.25em;
+  list-style: disc;
+}
+
 .route-chat-dots i {
   width: 4px;
   height: 4px;
@@ -330,6 +336,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .route-chat-suggestions,
   .route-chat-reply,
+  .route-chat-step,
   .route-chat-turn[role='status'] .route-chat-question,
   .route-chat-latest {
     animation: route-chat-appear 180ms ease-out both;

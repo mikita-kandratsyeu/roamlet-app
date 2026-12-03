@@ -615,7 +615,7 @@ test('route chat builds and reverses a draft only after approval', async ({ page
   await expect(page.getByRole('button', { name: 'Save route', exact: true })).toBeEnabled();
 });
 
-test('route chat resolves named places before automatically routing approved stops', async ({
+test('DeepSeek route chat resolves named places before automatically routing approved stops', async ({
   page,
 }) => {
   const places = [
@@ -640,6 +640,8 @@ test('route chat resolves named places before automatically routing approved sto
       case 'capabilities':
         return route.fulfill({ json: { rememberAvailable: false } });
       case 'check':
+        expect(body).toMatchObject({ provider: 'deepseek', model: 'deepseek-v4-flash' });
+        expect(route.request().headers().authorization).toBe('Bearer synthetic-deepseek-key');
         return route.fulfill({ json: { connected: true } });
       case 'find-places':
         placeRequests++;
@@ -700,7 +702,10 @@ test('route chat resolves named places before automatically routing approved sto
     .getByRole('button', { name: 'Set up connection' })
     .click();
   const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
-  await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
+  await setup.getByLabel('API key', { exact: true }).fill('discard-on-provider-change');
+  await setup.getByRole('radio', { name: 'DeepSeek' }).check();
+  await expect(setup.getByLabel('API key', { exact: true })).toHaveValue('');
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-deepseek-key');
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(setup).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to map' }).click();

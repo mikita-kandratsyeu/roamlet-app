@@ -223,7 +223,7 @@ export function AiRouteChat({
       input.current?.focus({ preventScroll: true });
     }
   }, [open, chat.stale]);
-  const { turns, pending } = chat;
+  const { turns, pending, progress } = chat;
   const activePreview = !chat.stale ? planning?.preview : undefined;
   const reversedPreview = planning?.previewOrigin === 'reverse' ? planning.preview : undefined;
   const placeTurn = placeReview?.afterTurns === turns.length ? placeReview.index : turns.length - 1;
@@ -254,7 +254,7 @@ export function AiRouteChat({
   useEffect(() => {
     const list = scroll.current;
     if (open && list && followLatest.current) list.scrollTop = list.scrollHeight;
-  }, [open, pending, turns, reversedPreview]);
+  }, [open, pending, progress, turns, reversedPreview]);
 
   useEffect(() => {
     const list = scroll.current;
@@ -662,7 +662,20 @@ export function AiRouteChat({
                       <i />
                       <i />
                     </span>
-                    <span>{t('AI is replying…')}</span>
+                    <span key={progress.length} className="route-chat-step">
+                      {progress.length ? t('Preparing the final reply…') : t('AI is replying…')}
+                    </span>
+                    {progress.length > 0 && (
+                      <ul className="route-chat-steps">
+                        {progress.map((step) => (
+                          <li key={step} className="route-chat-step">
+                            {step === 'compare_time_budget'
+                              ? t('Checked the route against the time limit')
+                              : t('Prepared place names for your approval')}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
               ) : (

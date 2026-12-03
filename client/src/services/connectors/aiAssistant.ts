@@ -17,6 +17,7 @@ import {
 export const AI_PROVIDERS = {
   openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
   openrouter: { label: 'OpenRouter', defaultModel: 'openai/gpt-6-luna' },
+  deepseek: { label: 'DeepSeek', defaultModel: 'deepseek-v4-flash' },
 } as const;
 
 export type AiProvider = keyof typeof AI_PROVIDERS;
@@ -30,6 +31,7 @@ export type RememberedAiConnection = {
 export type AiConnectionState = AiCredentials | RememberedAiConnection;
 export type AiChatMessage = { role: 'user' | 'assistant'; content: string };
 export type AiChatTarget = (typeof CHAT_MAP_TARGETS)[number];
+export type AiChatProgress = 'compare_time_budget' | 'prepare_place_search';
 export type AiChatAnswer = {
   text: string;
   target: AiChatTarget | null;
@@ -86,16 +88,59 @@ export function aiErrorMessage(error: unknown) {
   }
 }
 
+async function readChatProgress(
+  response: Response,
+  signal: AbortSignal,
+  onProgress: (step: AiChatProgress) => void,
+): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('invalid-chat');
+  const decoder = new TextDecoder();
+  let pending = '';
+  let size = 0;
+  let result: unknown;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 16_384) throw new Error('invalid-chat');
+      pending += decoder.decode(value, { stream: true });
+      let end: number;
+      while ((end = pending.indexOf('\n')) >= 0) {
+        const frame: unknown = JSON.parse(pending.slice(0, end));
+        pending = pending.slice(end + 1);
+        if (!frame || typeof frame !== 'object' || result !== undefined)
+          throw new Error('invalid-chat');
+        if ('progress' in frame) {
+          if (frame.progress !== 'compare_time_budget' && frame.progress !== 'prepare_place_search')
+            throw new Error('invalid-chat');
+          onProgress(frame.progress);
+        } else if ('answer' in frame || 'error' in frame) {
+          result = frame;
+        } else throw new Error('invalid-chat');
+      }
+    }
+    if (pending || result === undefined) throw new Error('invalid-chat');
+    return result;
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 async function postAi(
   body: object,
   signal: AbortSignal,
-  options: { key?: string; cookies?: boolean } = {},
+  options: { key?: string; cookies?: boolean; onProgress?: (step: AiChatProgress) => void } = {},
 ) {
   const response = await fetch('/api/ai-assistant', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Roamlet-Request': '1',
+      ...(options.onProgress && { Accept: 'application/x-ndjson, application/json' }),
       ...(options.key !== undefined && { Authorization: `Bearer ${options.key}` }),
     },
     cache: 'no-store',
@@ -105,9 +150,15 @@ async function postAi(
     signal,
   });
   if (response.status === 429) throw new Error('quota');
-  const data: unknown = await response.json();
+  const streamed =
+    options.onProgress &&
+    response.headers.get('Content-Type')?.split(';')[0] === 'application/x-ndjson';
+  const data: unknown =
+    streamed && options.onProgress
+      ? await readChatProgress(response, signal, options.onProgress)
+      : await response.json();
   if (typeof data !== 'object' || data === null) throw new Error('unavailable');
-  if (!response.ok) {
+  if (!response.ok || (streamed && 'error' in data)) {
     const error = 'error' in data ? data.error : null;
     const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
     throw new Error(typeof code === 'string' ? code : 'unavailable');
@@ -134,11 +185,13 @@ export async function requestAi(
   credentials: AiConnectionState,
   operation: Extract<AiOperation, { action: 'chat' }>,
   signal: AbortSignal,
+  onProgress?: (step: AiChatProgress) => void,
 ): Promise<AiChatAnswer>;
 export async function requestAi(
   connection: AiConnectionState,
   operation: AiOperation,
   signal: AbortSignal,
+  onProgress?: (step: AiChatProgress) => void,
 ): Promise<AiConnectionState | AiReviewResult | AiChatAnswer | string> {
   const { provider, model } = connection;
   const key = 'key' in connection ? connection.key : undefined;
@@ -153,6 +206,7 @@ export async function requestAi(
     {
       key,
       cookies: key === undefined || operation.action === 'check',
+      onProgress,
     },
   );
   if (operation.action === 'check' && 'connected' in data && data.connected === true) {
@@ -296,7 +350,9 @@ export async function restoreAiConnection(
     'connected' in data &&
     data.connected === true &&
     'provider' in data &&
-    (data.provider === 'openai' || data.provider === 'openrouter') &&
+    (data.provider === 'openai' ||
+      data.provider === 'openrouter' ||
+      data.provider === 'deepseek') &&
     'model' in data &&
     typeof data.model === 'string' &&
     data.model.length > 0 &&

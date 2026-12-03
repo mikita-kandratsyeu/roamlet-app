@@ -29,16 +29,96 @@ async function request(handler, body, overrides = {}) {
   };
   const res = new EventEmitter();
   const headers = {};
+  const events = [];
   let json;
   res.setHeader = (name, value) => {
     headers[name] = value;
   };
+  res.write = (value) => events.push(JSON.parse(value));
   res.end = (value) => {
     json = JSON.parse(value);
   };
   await handler(req, res);
-  return { status: res.statusCode, headers, body: json };
+  return { status: res.statusCode, headers, body: json, events };
 }
+
+test('all AI providers can run bounded local chat tools before replying', async (t) => {
+  const providers = [
+    ['openai', 'gpt-6-luna', 'https://api.openai.com/v1/chat/completions'],
+    ['openrouter', 'openai/gpt-6-luna', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['deepseek', 'deepseek-v4-flash', 'https://api.deepseek.com/chat/completions'],
+  ];
+  for (const [provider, model, endpoint] of providers) {
+    await t.test(provider, async () => {
+      const requests = [];
+      const handler = createAiAssistantHandler({
+        enabled: () => true,
+        placeKey: () => assert.fail('Chat cannot initiate geocoding'),
+        fetcher: async (url, { body }) => {
+          assert.equal(url, endpoint);
+          const payload = JSON.parse(body);
+          requests.push(payload);
+          if (provider === 'deepseek') {
+            assert.deepEqual(payload.thinking, { type: 'disabled' });
+            assert.equal(payload.max_tokens, 900);
+            assert.equal(payload.max_completion_tokens, undefined);
+          }
+          const choice = requests.length === 1
+            ? {
+                finish_reason: 'tool_calls',
+                message: { tool_calls: [
+                  { id: 'budget', type: 'function', function: { name: 'compare_time_budget', arguments: '{"minutes":35}' } },
+                  { id: 'places', type: 'function', function: { name: 'prepare_place_search', arguments: '{"places":[{"name":"North Park"}]}' } },
+                ] },
+              }
+            : { message: { content: '{"text":"You may overrun.","target":null}' } };
+          return Response.json({ choices: [choice] });
+        },
+      });
+      const result = await request(handler, {
+        provider, model, action: 'chat', language: 'en', pointCount: 2,
+        summary: { ...review.summary, details: { geometry: 'continuous', totalRange: { lowerSeconds: 1920, upperSeconds: 2400 } } },
+        messages: [{ role: 'user', content: 'Can I fit in 35 minutes and stop at North Park?' }],
+      }, { accept: 'application/x-ndjson, application/json' });
+      assert.equal(result.status, 200);
+      assert.equal(result.headers['Content-Type'], 'application/x-ndjson; charset=utf-8');
+      assert.deepEqual(result.events, [{ progress: 'compare_time_budget' }, { progress: 'prepare_place_search' }]);
+      assert.deepEqual(result.body, { answer: { text: 'You may overrun.', target: null } });
+      assert.equal(requests.length, 2);
+      assert.deepEqual(requests[0].tools.map((tool) => tool.function.name), ['compare_time_budget', 'prepare_place_search']);
+      assert.equal(requests[1].tools, undefined);
+      const toolMessages = requests[1].messages.filter(({ role }) => role === 'tool');
+      assert.deepEqual(toolMessages.map(({ tool_call_id, content }) => [tool_call_id, JSON.parse(content)]), [
+        ['budget', { result: 'may_overrun', budget: '35 min' }],
+        ['places', { places: [{ name: 'North Park' }], searchRequiresConfirmation: true }],
+      ]);
+    });
+  }
+});
+
+test('chat rejects unknown and repeated tool calls without running another request', async () => {
+  for (const name of ['find_places', 'prepare_place_search']) {
+    let calls = 0;
+    const handler = createAiAssistantHandler({
+      enabled: () => true,
+      logger: () => {},
+      placeKey: () => assert.fail('Chat cannot initiate geocoding'),
+      fetcher: async () => {
+        calls++;
+        return Response.json({ choices: [{
+          finish_reason: 'tool_calls',
+          message: { tool_calls: [{ id: 'call', type: 'function', function: { name, arguments: '{"places":[{"name":"North Park"}]}' } }] },
+        }] });
+      },
+    });
+    const result = await request(handler, {
+      ...base, action: 'chat', language: 'en', summary: null, pointCount: 0,
+      messages: [{ role: 'user', content: 'Go to North Park.' }],
+    }, { accept: 'application/x-ndjson' });
+    assert.equal(result.body.error.code, 'invalid-chat');
+    assert.equal(calls, name === 'find_places' ? 1 : 2);
+  }
+});
 
 test('AI check sends no route and reviews forward only the approved summary', async () => {
   const upstream = [];

@@ -22,6 +22,7 @@ import { Label } from './ui/label';
 const providerOptions = [
   { value: 'openai', label: AI_PROVIDERS.openai.label },
   { value: 'openrouter', label: AI_PROVIDERS.openrouter.label },
+  { value: 'deepseek', label: AI_PROVIDERS.deepseek.label },
 ] satisfies ReadonlyArray<{ value: AiProvider; label: string }>;
 
 export function AiConnection({
@@ -256,7 +257,7 @@ function AiSettingsDialog({
           >
             <fieldset className="min-w-0" disabled={busy}>
               <legend className="mb-1.5 text-sm font-semibold">{t('AI provider')}</legend>
-              <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted/40 p-1">
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted/40 p-1">
                 {providerOptions.map(({ value, label }) => (
                   <label key={value}>
                     <input

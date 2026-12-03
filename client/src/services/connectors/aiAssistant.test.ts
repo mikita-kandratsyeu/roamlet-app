@@ -1,0 +1,39 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { requestAi } from './aiAssistant';
+
+const connection = { provider: 'deepseek', model: 'deepseek-v4-flash', key: 'synthetic-key' } as const;
+const operation = {
+  action: 'chat',
+  language: 'en',
+  summary: null,
+  pointCount: 0,
+  messages: [{ role: 'user', content: 'Find North Park.' }],
+} as const;
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('reports a validated progress event before the final answer arrives', async () => {
+  const encoder = new TextEncoder();
+  const { readable, writable } = new TransformStream<Uint8Array>();
+  const writer = writable.getWriter();
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(readable, {
+    headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' },
+  })));
+  const progress = vi.fn();
+  const received = requestAi(connection, { ...operation, messages: [...operation.messages] }, new AbortController().signal, progress);
+  await writer.write(encoder.encode('{"progress":"prepare_'));
+  expect(progress).not.toHaveBeenCalled();
+  await writer.write(encoder.encode('place_search"}\n'));
+  expect(progress).toHaveBeenCalledExactlyOnceWith('prepare_place_search');
+  await writer.write(encoder.encode('{"answer":{"text":"Choose a match.","target":null}}\n'));
+  await writer.close();
+  await expect(received).resolves.toEqual({ text: 'Choose a match.', target: null });
+});
+
+it('surfaces an error reported after progress instead of treating it as an answer', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+    '{"progress":"prepare_place_search"}\n{"error":{"code":"timeout"}}\n',
+    { headers: { 'Content-Type': 'application/x-ndjson' } },
+  )));
+  await expect(requestAi(connection, { ...operation, messages: [...operation.messages] }, new AbortController().signal, vi.fn())).rejects.toThrow('timeout');
+});

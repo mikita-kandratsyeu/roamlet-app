@@ -13,6 +13,7 @@ import {
   requestAi,
   type AiChatAnswer,
   type AiChatMessage,
+  type AiChatProgress,
   type AiConnectionState,
 } from '../services/connectors/aiAssistant';
 import { useAiRequest } from './useAiRequest';
@@ -32,6 +33,7 @@ export function useAiRouteChat(
   const [conditions, setConditions] = useState(emptyConditions);
   const [firstCurrentTurn, setFirstCurrentTurn] = useState(0);
   const [submittedQuestion, setSubmittedQuestion] = useState('');
+  const [progress, setProgress] = useState<AiChatProgress[]>([]);
   const [turns, setTurns] = useState<
     {
       question: string;
@@ -93,6 +95,7 @@ export function useAiRouteChat(
     const pinned = conditions.map((value) => value.trim()).filter(Boolean);
     setContext({ route, revision, connection, editablePoints });
     setSubmittedQuestion(question);
+    setProgress([]);
     if (draft.trim() === question) setDraft('');
     void run(
       (signal) =>
@@ -111,6 +114,10 @@ export function useAiRouteChat(
                 }),
           },
           signal,
+          (step) => {
+            if (!signal.aborted)
+              setProgress((current) => (current.includes(step) ? current : [...current, step]));
+          },
         ),
       (answer) => {
         const coordinates = answer.plan ? chatCoordinates(messages) : [];
@@ -158,6 +165,7 @@ export function useAiRouteChat(
     state,
     stale,
     pending,
+    progress,
     send,
     stop,
     firstCurrentTurn,

@@ -32,6 +32,7 @@ import {
 const ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
   openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+  deepseek: 'https://api.deepseek.com/chat/completions',
 };
 const MAX_TEXT = 3000;
 const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
@@ -217,7 +218,8 @@ The numerical units are metres and seconds; use readable kilometres and minutes 
 
 function validModel({ provider, model }) {
   return (
-    (provider === 'openai' || provider === 'openrouter') &&
+    typeof provider === 'string' &&
+    Object.hasOwn(ENDPOINTS, provider) &&
     typeof model === 'string' &&
     model.length <= 128 &&
     (provider === 'openrouter'
@@ -429,7 +431,7 @@ Conversation:
 
 Route proposals:
 ${planning}
-${input.pointCount === undefined ? '' : `For stops named by the user, also return "placeQueries": an array of at most ${CHAT_PLACE_LIMIT} objects {"name":"...","city":"..."}, referenced in plan as L1, L2, etc. Copy names and any explicitly stated city verbatim from user messages, never add a city or use the map area by inference. Omit city if absent. These stops need a separate search and user selection; do not guess their coordinates or say that a match has already been found. Only include names actually needed by the plan. You can mix P, C and L references.`}
+${input.pointCount === undefined ? '' : `For stops named by the user, use prepare_place_search when available. In the final reply, include "placeQueries": an array of at most ${CHAT_PLACE_LIMIT} objects {"name":"...","city":"..."}, referenced in plan as L1, L2, etc. Copy names and any explicitly stated city verbatim from user messages, never add a city or use the map area by inference. Omit city if absent. These stops need a separate search and user selection; do not guess their coordinates or say that a match has already been found. Only include names actually needed by the plan. You can mix P, C and L references.`}
 
 Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
       },
@@ -461,6 +463,104 @@ Use the route numbers shown below, not invented names. Answer the latest questio
 Compare the metrics relevant to the user's priority. When two routes suit different priorities, say which route fits each priority and why. If a missing metric could change the choice, name it instead of declaring a winner.
 Distance and elevation figures are in metres and describe the saved track, which may be incomplete. Saved durations are not forecasts or personal estimates and are not directly comparable across activities. Do not infer steepness from total ascent, treat missing heights as flat, or invent weather, daylight, terrain, route conditions, coordinates or safety. Say what is missing when it matters.
 Comparison facts: ${JSON.stringify(facts)}`;
+}
+
+function chatTools(input) {
+  const tools = new Map();
+  const add = (name, description, properties, required, run) => {
+    tools.set(name, {
+      definition: {
+        type: 'function',
+        function: {
+          name,
+          description,
+          parameters: { type: 'object', properties, required, additionalProperties: false },
+        },
+      },
+      run,
+    });
+  };
+  const range = input.summary?.details?.totalRange;
+  if (range) {
+    add(
+      'compare_time_budget',
+      'Compare the recorded total time range with an explicit user time budget in minutes. Use for a user-supplied time limit, not for arrival times.',
+      {
+        minutes: { type: 'integer', minimum: 1, maximum: 100_000 },
+      },
+      ['minutes'],
+      (args) => {
+        if (
+          !hasFields(args, ['minutes']) ||
+          !Number.isInteger(args.minutes) ||
+          !inRange(args.minutes, 1, 100_000)
+        )
+          return null;
+        const budget = args.minutes * 60;
+        return {
+          result:
+            range.upperSeconds <= budget
+              ? 'fits_estimate'
+              : range.lowerSeconds > budget
+                ? 'over_budget'
+                : 'may_overrun',
+          budget: readableTime(budget, input.language),
+        };
+      },
+    );
+  }
+  if (input.pointCount !== undefined) {
+    add(
+      'prepare_place_search',
+      'Validate user-supplied place names for an editable route proposal. This does not search or select a match; the user must approve any search.',
+      {
+        places: {
+          type: 'array',
+          minItems: 1,
+          maxItems: CHAT_PLACE_LIMIT,
+          items: {
+            type: 'object',
+            properties: { name: { type: 'string' }, city: { type: 'string' } },
+            required: ['name'],
+            additionalProperties: false,
+          },
+        },
+      },
+      ['places'],
+      (args) => {
+        if (!hasFields(args, ['places'])) return null;
+        const places = chatPlaceQueries(args.places, input.messages);
+        return places.length ? { places, searchRequiresConfirmation: true } : null;
+      },
+    );
+  }
+  return tools;
+}
+
+function readToolCalls(value, tools) {
+  if (!Array.isArray(value) || !value.length || value.length > tools.size) return null;
+  const ids = new Set();
+  const names = new Set();
+  const calls = [];
+  for (const call of value) {
+    const { id, type, function: fn } = call ?? {};
+    const tool = tools.get(fn?.name);
+    if (
+      type !== 'function' ||
+      typeof id !== 'string' ||
+      !/^[\w-]{1,128}$/.test(id) ||
+      ids.has(id) ||
+      !tool ||
+      names.has(fn.name) ||
+      typeof fn.arguments !== 'string' ||
+      fn.arguments.length > 2000
+    )
+      return null;
+    ids.add(id);
+    names.add(fn.name);
+    calls.push({ id, type, function: { name: fn.name, arguments: fn.arguments }, run: tool.run });
+  }
+  return calls;
 }
 
 function readChatAnswer(text, { targets, coordinateCount }, input) {
@@ -508,9 +608,30 @@ export function createAiAssistantHandler({
   return async (req, res) => {
     const started = performance.now();
     let action = 'unknown';
+    let streaming = false;
+    const finish = (status, body) => {
+      if (!streaming) return reply(res, status, body);
+      res.end(`${JSON.stringify(body)}\n`);
+    };
     const fail = (status, code, stage = 'request') => {
       logConnectorFailure(logger, 'ai-assistant', action, stage, code, { code }, status, started);
-      reply(res, status, { error: { code, message: errors[code] } });
+      finish(status, { error: { code, message: errors[code] } });
+    };
+    const progress = (event) => {
+      if (
+        !header(req, 'accept')
+          .split(',')
+          .some((value) => value.trim() === 'application/x-ndjson')
+      )
+        return;
+      if (!streaming) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store, no-transform');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        streaming = true;
+      }
+      res.write(`${JSON.stringify({ progress: event })}\n`);
     };
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST');
@@ -602,52 +723,97 @@ export function createAiAssistantHandler({
         : comparing
           ? 'Compare these two time scenarios.'
           : 'Review this route plan.';
-      const response = await fetcher(ENDPOINTS[input.provider], {
-        method: 'POST',
-        headers: { Authorization: authorization, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: input.model,
-          ...(input.provider === 'openrouter'
-            ? {
-                max_tokens: tokenLimit,
-                ...(input.model === 'openai/gpt-6-luna' && { reasoning: { effort: 'none' } }),
-              }
-            : {
-                store: false,
-                max_completion_tokens: tokenLimit,
-                ...(input.model === 'gpt-6-luna' && { reasoning_effort: 'none' }),
-              }),
-          messages: chat
-            ? chat.messages
-            : check
-              ? [{ role: 'user', content: question }]
-              : [
-                  {
-                    role: 'system',
-                    content: comparing
-                      ? `Answer in ${input.language === 'ru' ? 'Russian' : 'English'} in plain text, in two or three short sentences, no more than 1200 characters. Start with the practical takeaway: which plan has the shorter upper estimate and by how much, or that neither is shorter. Explain the trade-off in moving time and pauses; suggest one concrete adjustment only if the figures support it. Use the supplied approximate durations in hours and minutes as written. Never output raw seconds, repeat both full ranges, or compute new estimates. Total ranges already include pauses. Do not assume a deadline, departure time, safety rating, or route conditions.`
-                      : reviewInstructions(input.language, detailed),
-                  },
-                  {
-                    role: 'user',
-                    content: `${question}\n${JSON.stringify(comparing ? comparisonFacts(input.comparison, input.language) : input.summary)}`,
-                  },
-                ],
-        }),
-        redirect: 'error',
-        signal,
-      });
-      if (!response.ok) {
+      const tools = chat ? chatTools(input) : new Map();
+      const requestProvider = (messages, withTools) =>
+        fetcher(ENDPOINTS[input.provider], {
+          method: 'POST',
+          headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: input.model,
+            ...(input.provider === 'deepseek'
+              ? { max_tokens: tokenLimit, thinking: { type: 'disabled' } }
+              : input.provider === 'openrouter'
+                ? {
+                    max_tokens: tokenLimit,
+                    ...(input.model === 'openai/gpt-6-luna' && { reasoning: { effort: 'none' } }),
+                  }
+                : {
+                    store: false,
+                    max_completion_tokens: tokenLimit,
+                    ...(input.model === 'gpt-6-luna' && { reasoning_effort: 'none' }),
+                  }),
+            ...(withTools && { tools: [...tools.values()].map(({ definition }) => definition) }),
+            messages:
+              messages ??
+              (chat
+                ? chat.messages
+                : check
+                  ? [{ role: 'user', content: question }]
+                  : [
+                      {
+                        role: 'system',
+                        content: comparing
+                          ? `Answer in ${input.language === 'ru' ? 'Russian' : 'English'} in plain text, in two or three short sentences, no more than 1200 characters. Start with the practical takeaway: which plan has the shorter upper estimate and by how much, or that neither is shorter. Explain the trade-off in moving time and pauses; suggest one concrete adjustment only if the figures support it. Use the supplied approximate durations in hours and minutes as written. Never output raw seconds, repeat both full ranges, or compute new estimates. Total ranges already include pauses. Do not assume a deadline, departure time, safety rating, or route conditions.`
+                          : reviewInstructions(input.language, detailed),
+                      },
+                      {
+                        role: 'user',
+                        content: `${question}\n${JSON.stringify(comparing ? comparisonFacts(input.comparison, input.language) : input.summary)}`,
+                      },
+                    ]),
+          }),
+          redirect: 'error',
+          signal,
+        });
+      const providerFailure = (response) => {
         void response.body?.cancel().catch(() => {});
         if (response.status === 401 || response.status === 403)
           return fail(401, 'auth', 'provider');
-        if (response.status === 429 || (input.provider === 'openrouter' && response.status === 402))
+        if (response.status === 429 || (input.provider !== 'openai' && response.status === 402))
           return fail(429, 'quota', 'provider');
         if ([400, 404, 422].includes(response.status)) return fail(422, 'not-found', 'provider');
         return fail(502, 'unavailable', 'provider');
+      };
+      const response = await requestProvider(null, tools.size > 0);
+      if (!response.ok) return providerFailure(response);
+      let choice = (await readProviderJson(response, signal))?.choices?.[0];
+      if (chat && (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)) {
+        const calls = readToolCalls(choice.message?.tool_calls, tools);
+        if (!calls || choice.finish_reason !== 'tool_calls')
+          return fail(502, 'invalid-chat', 'provider');
+        const results = calls.map(({ id, function: fn, run }) => {
+          const result = run(parseModelObject(fn.arguments));
+          if (result) progress(fn.name);
+          return {
+            role: 'tool',
+            tool_call_id: id,
+            content: JSON.stringify(
+              result ?? { error: 'Invalid arguments. Do not guess missing information.' },
+            ),
+          };
+        });
+        const next = await requestProvider(
+          [
+            ...chat.messages,
+            {
+              role: 'assistant',
+              content: null,
+              tool_calls: calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })),
+            },
+            ...results,
+            {
+              role: 'user',
+              content:
+                'Use the tool results to answer the original request. Return only the requested reply format. Do not call more tools.',
+            },
+          ],
+          false,
+        );
+        if (!next.ok) return providerFailure(next);
+        choice = (await readProviderJson(next, signal))?.choices?.[0];
+        if (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)
+          return fail(502, 'invalid-chat', 'provider');
       }
-      const data = await readProviderJson(response, signal);
-      const choice = data?.choices?.[0];
       if (chat && choice?.finish_reason === 'length')
         return fail(502, 'incomplete-chat', 'provider');
       const text = choice?.message?.content;
@@ -667,7 +833,7 @@ export function createAiAssistantHandler({
       if (chat) {
         const answer = readChatAnswer(text, chat, input);
         if (!answer) return fail(502, 'invalid-chat', 'provider');
-        return reply(res, 200, { answer });
+        return finish(200, { answer });
       }
       if (detailed) {
         const review = readStructuredReview(text);
