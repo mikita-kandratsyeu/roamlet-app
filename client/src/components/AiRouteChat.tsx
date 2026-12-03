@@ -829,9 +829,6 @@ export function AiRouteChat({
             </kbd>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          {t('Only the last two exchanges about this route version are sent to the AI.')}
-        </p>
         <span className="sr-only" id="route-chat-disclosure">
           {disclosure}
         </span>
@@ -840,8 +837,7 @@ export function AiRouteChat({
         <Dialog
           title={t('Pinned conditions')}
           description={t(
-            'These conditions are sent with each message to {{provider}}. Do not include personal information.',
-            { provider },
+            'Tell the assistant what matters to you. It can use these conditions in future replies without you having to repeat them, even after you change the route.',
           )}
           compact
           returnFocusRef={conditionsButton}
@@ -855,6 +851,11 @@ export function AiRouteChat({
                 <Textarea
                   rows={1}
                   value={value}
+                  placeholder={t(
+                    index === 0
+                      ? 'For example: keep the trip under four hours'
+                      : 'For example: avoid steep climbs',
+                  )}
                   maxLength={CHAT_CONDITION_LENGTH}
                   onChange={(event) => {
                     const next = event.currentTarget.value;
@@ -865,6 +866,15 @@ export function AiRouteChat({
                 />
               </label>
             ))}
+            <p className="text-sm text-muted-foreground">
+              {t('One condition is enough. To remove a condition, clear its field.')}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {t(
+                'Your conditions go to {{provider}} only when you send a chat message. Leave out personal details.',
+                { provider },
+              )}
+            </p>
           </div>
         </Dialog>
       )}

@@ -361,6 +361,8 @@ it('keeps older replies and pinned conditions locally but sends only current bou
   const pinned = screen.getByRole('button', { name: 'Pinned conditions' });
   await user.click(pinned);
   const editor = screen.getByRole('dialog', { name: 'Pinned conditions' });
+  expect(within(editor).getByPlaceholderText('For example: avoid steep climbs')).toBeVisible();
+  expect(within(editor).getByText(/go to OpenAI only when you send a chat message/)).toBeVisible();
   await user.type(
     within(editor).getByRole('textbox', { name: 'Condition 1' }),
     'At most four hours',
