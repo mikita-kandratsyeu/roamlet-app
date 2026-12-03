@@ -916,6 +916,21 @@
   gap: 16px;
   padding: 0;
 }
+.library-route-group + .library-route-group {
+  margin-top: 24px;
+}
+.library-route-group-heading {
+  margin: 0 0 12px;
+  color: var(--foreground);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.library-route-group-heading span {
+  margin-inline-start: 4px;
+  color: var(--library-quiet);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .library-loading-title {
   margin: 0 0 6px;
   color: var(--foreground);

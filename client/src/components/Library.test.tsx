@@ -92,6 +92,7 @@ it('loads with search focus, route count, activity and distance, and reopens the
   const { onOpen } = await openLibrary();
   expect(screen.getByRole('textbox', { name: 'Search saved routes' })).toHaveFocus();
   expect(screen.getByRole('status')).toHaveTextContent('Saved routes 2');
+  expect(screen.queryByRole('list', { name: 'Favorites' })).not.toBeInTheDocument();
   expect(routeNames()[0]).toContain('Woodland walk');
   const savedRoutes = screen.getByRole('list', { name: 'Saved routes' });
   expect(within(savedRoutes).getAllByRole('listitem')).toHaveLength(2);
@@ -435,14 +436,18 @@ it('combines activity, favorite, tag, distance, search and sort filters and rese
   fireEvent.change(screen.getByRole('textbox', { name: 'Search saved routes' }), {
     target: { value: 'mountain' },
   });
-  expect(routeNames()).toHaveLength(1);
-  expect(routeNames()[0]).toContain('Alpine');
+  expect(
+    within(screen.getByRole('list', { name: 'Favorites' })).getAllByRole('listitem'),
+  ).toHaveLength(1);
+  expect(screen.getByRole('list', { name: 'Favorites' })).toHaveTextContent('Alpine loop');
+  expect(screen.queryByRole('list', { name: 'Saved routes' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('spinbutton', { name: 'Maximum length (km)' }), {
     target: { value: '3' },
   });
   expect(screen.getByText(i18next.t('No routes match your search.'))).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
-  expect(routeNames()).toHaveLength(2);
+  expect(routeNames()).toHaveLength(1);
+  expect(routeNames()[0]).toContain('Woodland walk');
   expect(loadPreferences().library).toEqual({
     sort: 'updated',
     query: '',
@@ -452,6 +457,37 @@ it('combines activity, favorite, tag, distance, search and sort filters and rese
     minKm: '',
     maxKm: '',
   });
+});
+
+it('moves a route between sections without losing its comparison selection or keyboard focus', async () => {
+  const user = userEvent.setup();
+  await openLibrary(vi.fn());
+  await user.click(screen.getByRole('checkbox', { name: 'Select Alpine loop for comparison' }));
+  const actions = () => within(screen.getByRole('group', { name: 'Actions for Alpine loop' }));
+  const star = actions().getByRole('button', { name: 'Add to favorites' });
+  vi.mocked(listRoutes).mockResolvedValue([woodland, { ...alpine, favorite: true }]);
+  star.focus();
+  await user.keyboard('{Enter}');
+
+  const favorites = await screen.findByRole('list', { name: 'Favorites' });
+  const saved = screen.getByRole('list', { name: 'Saved routes' });
+  expect(favorites.compareDocumentPosition(saved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(saved).not.toHaveTextContent('Alpine loop');
+  expect(
+    within(favorites).getByRole('checkbox', { name: 'Select Alpine loop for comparison' }),
+  ).toBeChecked();
+  const unstar = actions().getByRole('button', { name: 'Remove from favorites' });
+  await waitFor(() => expect(unstar).toHaveFocus());
+
+  vi.mocked(listRoutes).mockResolvedValue([woodland, alpine]);
+  await user.keyboard('{Enter}');
+  await waitFor(() =>
+    expect(screen.queryByRole('list', { name: 'Favorites' })).not.toBeInTheDocument(),
+  );
+  expect(saved).toHaveTextContent('Alpine loop');
+  await waitFor(() =>
+    expect(actions().getByRole('button', { name: 'Add to favorites' })).toHaveFocus(),
+  );
 });
 
 it('loads library filters lazily from preferences and persists changes across reopening', async () => {
@@ -575,7 +611,9 @@ it('reminds the user to back up the library with a warning and hides it after di
   const notice = await screen.findByText(/only in this browser/);
   const item = notice.closest('[data-sonner-toast]');
   expect(item).toHaveAttribute('data-type', 'warning');
-  fireEvent.click(within(item as HTMLElement).getByRole('button', { name: 'Dismiss notification' }));
+  fireEvent.click(
+    within(item as HTMLElement).getByRole('button', { name: 'Dismiss notification' }),
+  );
   await waitFor(() => expect(screen.queryByText(/only in this browser/)).not.toBeInTheDocument());
 });
 

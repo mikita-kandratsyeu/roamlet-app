@@ -42,9 +42,13 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
 });
 
-test('export mini-map fits the route and keeps GPX download available without a basemap', async ({ page }) => {
+test('export mini-map fits the route and keeps GPX download available without a basemap', async ({
+  page,
+}) => {
   await page.getByLabel('Import GPX file').setInputFiles({
-    name: 'segments.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(gpx),
+    name: 'segments.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(gpx),
   });
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Export route', exact: true });
@@ -166,6 +170,8 @@ test('favorites, tags and combined library filters survive reload and backup', a
     .locator('.library-route')
     .getByRole('button', { name: /Add to favorites/ })
     .click();
+  const favorites = page.getByRole('list', { name: 'Favorites', exact: true });
+  await expect(favorites.getByRole('button', { name: 'Remove from favorites' })).toBeFocused();
   await page.getByRole('button', { name: 'More actions for Segmented ride', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Edit Segmented ride', exact: true }).click();
   await page.getByLabel('Tags', { exact: true }).fill('ridge, weekend');
@@ -183,6 +189,7 @@ test('favorites, tags and combined library filters survive reload and backup', a
   expect(backup.routes[0].tags).toEqual(['ridge', 'weekend']);
   await page.reload();
   await library(page);
+  await expect(favorites.getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Favorites only', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',

@@ -272,6 +272,7 @@ export function Library({
   const editTitleId = useId();
   const deleteTitleId = useId();
   const screenDescriptionId = useId();
+  const routeActionId = useId();
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<PlannedRoute | null>(null);
   const [deleting, setDeleting] = useState<PlannedRoute | null>(null);
@@ -318,9 +319,17 @@ export function Library({
     else if (backup) importCancel.current?.focus();
     else if (restoreFocus.current) {
       restoreFocus.current = false;
-      const target = actionTrigger.current;
+      const previous = actionTrigger.current;
+      const actionsId = previous?.closest('.library-actions')?.id;
+      const actionSelector = previous?.matches('.library-favorite-action')
+        ? '.library-favorite-action'
+        : '.library-more-action';
       const focus = () => {
-        if (target?.isConnected && !target.disabled) target.focus({ preventScroll: true });
+        const target = previous?.isConnected
+          ? previous
+          : actionsId && document.getElementById(actionsId)?.querySelector(actionSelector);
+        if (target instanceof HTMLButtonElement && !target.disabled)
+          target.focus({ preventScroll: true });
         else searchInput.current?.focus({ preventScroll: true });
       };
       focus();
@@ -448,6 +457,15 @@ export function Library({
           : Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
       return difference || a.name.localeCompare(b.name, locale());
     });
+  const favorites = filtered.filter((route) => route.favorite);
+  const routeGroups = [
+    { label: t('Favorites'), heading: t('Favorites'), routes: favorites },
+    {
+      label: t('Saved routes'),
+      heading: favorites.length ? t('Other saved routes') : null,
+      routes: filtered.filter((route) => !route.favorite),
+    },
+  ].filter((group) => group.routes.length > 0);
   return (
     <section
       className="library-screen"
@@ -940,162 +958,176 @@ export function Library({
               </Button>
             </div>
           ) : (
-            <ul className="library-list" aria-label={t('Saved routes')} aria-busy={busy}>
-              {filtered.map((route) => (
-                <li
-                  className="library-route"
-                  key={route.id}
-                  data-selected={editing?.id === route.id || deleting?.id === route.id || undefined}
-                  data-comparable={!!onCompare || undefined}
-                  data-comparison-selected={comparisonIds.includes(route.id) || undefined}
-                >
-                  {onCompare ? (
-                    <label className="library-comparison-checkbox">
-                      <input
-                        type="checkbox"
-                        className="library-comparison-input"
-                        checked={comparisonIds.includes(route.id)}
-                        disabled={
-                          busy ||
-                          (!comparisonIds.includes(route.id) &&
-                            comparisonRoutes.length >= MAX_COMPARISON_ROUTES)
-                        }
-                        aria-label={t('Select {{name}} for comparison', { name: route.name })}
-                        aria-describedby={comparisonHelpId}
-                        onChange={() => toggleComparison(route.id)}
-                      />
-                      <RouteThumbnail route={route} />
-                      <span className="library-route-body">
-                        <RouteCardDetails route={route} />
-                      </span>
-                    </label>
-                  ) : (
-                    <>
-                      <RouteThumbnail route={route} />
-                      <Button
-                        variant="ghost"
-                        className="library-open library-route-body"
-                        title={route.name}
-                        disabled={busy}
-                        onClick={() => onOpen(route)}
-                      >
-                        <RouteCardDetails route={route} />
-                      </Button>
-                    </>
-                  )}
-                  <div
-                    className="library-actions"
-                    role="group"
-                    aria-label={t('Actions for {{name}}', { name: route.name })}
-                  >
-                    <Button
-                      variant="ghost"
-                      disabled={busy}
-                      className="icon-button library-favorite-action"
-                      title={t(route.favorite ? 'Remove from favorites' : 'Add to favorites')}
-                      aria-label={t(route.favorite ? 'Remove from favorites' : 'Add to favorites')}
-                      aria-pressed={route.favorite ?? false}
-                      onClick={(event) => {
-                        actionTrigger.current = event.currentTarget;
-                        void mutate(
-                          () => saveRoute({ ...route, favorite: !route.favorite }),
-                          'favorite:' + route.id,
-                        );
-                      }}
+            routeGroups.map(({ label, heading, routes }) => (
+              <div key={label} className="library-route-group">
+                {heading && (
+                  <h2 className="library-route-group-heading">
+                    {heading} <span>{routes.length}</span>
+                  </h2>
+                )}
+                <ul className="library-list" aria-label={label} aria-busy={busy}>
+                  {routes.map((route) => (
+                    <li
+                      className="library-route"
+                      key={route.id}
+                      data-selected={
+                        editing?.id === route.id || deleting?.id === route.id || undefined
+                      }
+                      data-comparable={!!onCompare || undefined}
+                      data-comparison-selected={comparisonIds.includes(route.id) || undefined}
                     >
-                      <Star size={18} aria-hidden="true" />
-                    </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+                      {onCompare ? (
+                        <label className="library-comparison-checkbox">
+                          <input
+                            type="checkbox"
+                            className="library-comparison-input"
+                            checked={comparisonIds.includes(route.id)}
+                            disabled={
+                              busy ||
+                              (!comparisonIds.includes(route.id) &&
+                                comparisonRoutes.length >= MAX_COMPARISON_ROUTES)
+                            }
+                            aria-label={t('Select {{name}} for comparison', { name: route.name })}
+                            aria-describedby={comparisonHelpId}
+                            onChange={() => toggleComparison(route.id)}
+                          />
+                          <RouteThumbnail route={route} />
+                          <span className="library-route-body">
+                            <RouteCardDetails route={route} />
+                          </span>
+                        </label>
+                      ) : (
+                        <>
+                          <RouteThumbnail route={route} />
+                          <Button
+                            variant="ghost"
+                            className="library-open library-route-body"
+                            title={route.name}
+                            disabled={busy}
+                            onClick={() => onOpen(route)}
+                          >
+                            <RouteCardDetails route={route} />
+                          </Button>
+                        </>
+                      )}
+                      <div
+                        className="library-actions"
+                        id={`${routeActionId}-${route.id}`}
+                        role="group"
+                        aria-label={t('Actions for {{name}}', { name: route.name })}
+                      >
                         <Button
                           variant="ghost"
-                          className="icon-button library-more-action"
                           disabled={busy}
-                          aria-label={t('More actions for {{name}}', { name: route.name })}
+                          className="icon-button library-favorite-action"
+                          title={t(route.favorite ? 'Remove from favorites' : 'Add to favorites')}
+                          aria-label={t(
+                            route.favorite ? 'Remove from favorites' : 'Add to favorites',
+                          )}
+                          aria-pressed={route.favorite ?? false}
                           onClick={(event) => {
                             actionTrigger.current = event.currentTarget;
-                          }}
-                          onKeyDown={(event) => {
-                            if (
-                              event.key === 'Enter' ||
-                              event.key === ' ' ||
-                              event.key === 'ArrowDown' ||
-                              event.key === 'ArrowUp'
-                            )
-                              actionTrigger.current = event.currentTarget;
+                            void mutate(
+                              () => saveRoute({ ...route, favorite: !route.favorite }),
+                              'favorite:' + route.id,
+                            );
                           }}
                         >
-                          <MoreHorizontal size={18} aria-hidden="true" />
+                          <Star size={18} aria-hidden="true" />
                         </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className="library-route-menu"
-                        collisionPadding={12}
-                        onCloseAutoFocus={(event) => {
-                          if (!suppressMenuFocus.current) return;
-                          suppressMenuFocus.current = false;
-                          event.preventDefault();
-                        }}
-                      >
-                        <DropdownMenuItem
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              className="icon-button library-more-action"
+                              disabled={busy}
+                              aria-label={t('More actions for {{name}}', { name: route.name })}
+                              onClick={(event) => {
+                                actionTrigger.current = event.currentTarget;
+                              }}
+                              onKeyDown={(event) => {
+                                if (
+                                  event.key === 'Enter' ||
+                                  event.key === ' ' ||
+                                  event.key === 'ArrowDown' ||
+                                  event.key === 'ArrowUp'
+                                )
+                                  actionTrigger.current = event.currentTarget;
+                              }}
+                            >
+                              <MoreHorizontal size={18} aria-hidden="true" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="library-route-menu"
+                            collisionPadding={12}
+                            onCloseAutoFocus={(event) => {
+                              if (!suppressMenuFocus.current) return;
+                              suppressMenuFocus.current = false;
+                              event.preventDefault();
+                            }}
+                          >
+                            <DropdownMenuItem
+                              disabled={busy}
+                              aria-label={t('Edit {{name}}', { name: route.name })}
+                              onSelect={() => {
+                                suppressMenuFocus.current = true;
+                                restoreFocus.current = false;
+                                setEditing(route);
+                                setDeleting(null);
+                                setName(route.name);
+                                setDescription(route.description);
+                                setTags((route.tags ?? []).join(', '));
+                                setFavorite(route.favorite ?? false);
+                              }}
+                            >
+                              <Pencil size={18} aria-hidden="true" />
+                              {t('Edit')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={busy}
+                              aria-label={t('Duplicate {{name}}', { name: route.name })}
+                              onSelect={() => {
+                                void mutate(() => duplicateRoute(route), `duplicate:${route.id}`);
+                              }}
+                            >
+                              <Copy size={18} aria-hidden="true" />
+                              {t('Copy')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={busy}
+                              variant="destructive"
+                              className="library-delete-action"
+                              aria-label={t('Delete {{name}}', { name: route.name })}
+                              onSelect={() => {
+                                suppressMenuFocus.current = true;
+                                restoreFocus.current = false;
+                                setDeleting(route);
+                                setEditing(null);
+                              }}
+                            >
+                              <Trash2 size={18} aria-hidden="true" />
+                              {t('Delete')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                        <Button
+                          variant="outline"
+                          className="library-open-action"
+                          aria-label={t('Open {{name}}', { name: route.name })}
                           disabled={busy}
-                          aria-label={t('Edit {{name}}', { name: route.name })}
-                          onSelect={() => {
-                            suppressMenuFocus.current = true;
-                            restoreFocus.current = false;
-                            setEditing(route);
-                            setDeleting(null);
-                            setName(route.name);
-                            setDescription(route.description);
-                            setTags((route.tags ?? []).join(', '));
-                            setFavorite(route.favorite ?? false);
-                          }}
+                          onClick={() => onOpen(route)}
                         >
-                          <Pencil size={18} aria-hidden="true" />
-                          {t('Edit')}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={busy}
-                          aria-label={t('Duplicate {{name}}', { name: route.name })}
-                          onSelect={() => {
-                            void mutate(() => duplicateRoute(route), `duplicate:${route.id}`);
-                          }}
-                        >
-                          <Copy size={18} aria-hidden="true" />
-                          {t('Copy')}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={busy}
-                          variant="destructive"
-                          className="library-delete-action"
-                          aria-label={t('Delete {{name}}', { name: route.name })}
-                          onSelect={() => {
-                            suppressMenuFocus.current = true;
-                            restoreFocus.current = false;
-                            setDeleting(route);
-                            setEditing(null);
-                          }}
-                        >
-                          <Trash2 size={18} aria-hidden="true" />
-                          {t('Delete')}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                    <Button
-                      variant="outline"
-                      className="library-open-action"
-                      aria-label={t('Open {{name}}', { name: route.name })}
-                      disabled={busy}
-                      onClick={() => onOpen(route)}
-                    >
-                      <ArrowUpRight size={18} aria-hidden="true" />
-                      <span className="library-open-label">{t('Open')}</span>
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                          <ArrowUpRight size={18} aria-hidden="true" />
+                          <span className="library-open-label">{t('Open')}</span>
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
           )}
           {editing && (
             <Dialog
