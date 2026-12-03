@@ -138,6 +138,18 @@ test('schedule edits persist and do not reroute; arrivals cross midnight', async
   const pause = schedule.getByLabel(/^Pause \(minutes\):/).first();
   await pause.fill('10');
   await pause.press('Tab');
+  const stopType = schedule.getByRole('button', { name: /^Stop type:/ }).first();
+  const chevronInset = await stopType.evaluate((button) => {
+    const chevron = button.querySelector('svg');
+    if (!chevron) throw new Error('Stop type menu has no chevron');
+    return button.getBoundingClientRect().right - chevron.getBoundingClientRect().right;
+  });
+  expect(chevronInset).toBeGreaterThanOrEqual(10);
+  await stopType.press('Enter');
+  await page.getByRole('menuitemradio', { name: 'Water stop', exact: true }).click();
+  await expect(stopType).toBeFocused();
+  const stopMarker = page.getByRole('button', { name: /· Water stop/ });
+  await expect(stopMarker.locator('svg')).toBeVisible();
   await expect(schedule.getByRole('listitem').first().locator('time').nth(1)).toHaveAttribute(
     'datetime',
     '2026-10-30T00:09',
@@ -158,6 +170,7 @@ test('schedule edits persist and do not reroute; arrivals cross midnight', async
   await expect(scheduleDetails).toHaveAttribute('open');
   await expect(departure).toHaveValue('2026-10-29T23:59');
   await expect(pause).toHaveValue('10');
+  await expect(stopType).toHaveText('Water stop');
   await page.waitForTimeout(500);
   expect(requests).toBe(0);
 });

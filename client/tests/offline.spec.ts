@@ -65,6 +65,52 @@ test.afterEach(() => {
   expect(forbiddenRequests).toEqual([]);
 });
 
+test('categorizes a stop offline and reopens it on the route outline and roadbook', async ({
+  page,
+  context,
+}) => {
+  allowCalendarSession = true;
+  await page.route('**/api/google-calendar?action=session', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await context.setOffline(true);
+  await page.getByLabel('Import GPX file').setInputFiles({
+    name: 'rest-stop.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(`<gpx version="1.1">
+      <wpt lat="47.265" lon="11.405"><name>Bench</name></wpt>
+      <trk><trkseg><trkpt lat="47.26" lon="11.4"/><trkpt lat="47.265" lon="11.405"/>
+      <trkpt lat="47.27" lon="11.41"/></trkseg></trk>
+    </gpx>`),
+  });
+  const schedule = page.locator('.planner-details > summary').filter({ hasText: 'Route schedule' });
+  await schedule.click();
+  await page.getByRole('button', { name: 'Stop type: Bench' }).click();
+  await page.getByRole('menuitemradio', { name: 'Rest stop', exact: true }).click();
+  await page.getByRole('button', { name: 'Save route', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Route name', exact: true }).fill('Offline rest stop');
+  await page.getByRole('button', { name: 'Save to library', exact: true }).click();
+  await expect(page.getByText('Saved route', { exact: true })).toBeVisible();
+
+  await page.reload();
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.click();
+  await page.getByRole('menuitem', { name: 'My routes', exact: true }).click();
+  await page.getByRole('button', { name: 'Open Offline rest stop', exact: true }).click();
+  const outline = page.getByRole('img', { name: 'Offline route outline' });
+  await expect(
+    outline.locator('g').filter({ hasText: 'Bench · Rest stop' }).locator('svg'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Route actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+  await page.getByRole('button', { name: 'Export format', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: 'Roadbook', exact: true }).click();
+  await expect(page.locator('.roadbook-stop-role').filter({ hasText: 'Rest stop' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Print roadbook' })).toBeVisible();
+});
+
 test('installation metadata and branded icons stay available in the production offline shell', async ({
   page,
   context,

@@ -10,6 +10,7 @@ import { validateRoute } from './routeValidation';
 import { calculateStats } from './stats';
 import { isFitness, isSurface, type Fitness, type Surface } from './time';
 import { validDepartureLocal, validPauseMinutes } from './schedule';
+import { isStopKind, withStopDetails } from './waypointStop';
 
 export interface EditorSnapshot {
   identity: { id: string; createdAt: string };
@@ -103,7 +104,8 @@ export function validateSnapshot(value: unknown): asserts value is EditorSnapsho
       ids.has(p.id) ||
       typeof p.name !== 'string' ||
       !validLegMode(p.legMode) ||
-      (p.pauseMinutes !== undefined && !validPauseMinutes(p.pauseMinutes))
+      (p.pauseMinutes !== undefined && !validPauseMinutes(p.pauseMinutes)) ||
+      (p.stopKind !== undefined && !isStopKind(p.stopKind))
     )
       throw new Error('Invalid draft points.');
     ids.add(p.id);
@@ -127,10 +129,7 @@ export function withEditorSchedule(
     ...(snapshot.departureLocal === undefined ? {} : { departureLocal: snapshot.departureLocal }),
     waypoints: route.waypoints.map((point) => {
       const edited = points.get(point.id);
-      if (!edited) return point;
-      const { pauseMinutes: _pause, ...rest } = point;
-      void _pause;
-      return { ...rest, ...(edited.pauseMinutes === undefined ? {} : { pauseMinutes: edited.pauseMinutes }) };
+      return edited ? withStopDetails(point, edited) : point;
     }),
   };
 }

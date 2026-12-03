@@ -7,6 +7,9 @@ import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { Popover } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { OfflineRoutePreview } from './OfflineRoutePreview';
+import { createPortal } from 'react-dom';
+import { StopIcon } from './StopIcon';
+import { stopLabels } from '../domain/waypointStop';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { Coordinate, Waypoint } from '../domain/types';
@@ -134,6 +137,15 @@ interface Props {
 }
 export function RouteMap(props: Props) {
   const { t } = useTranslation();
+  const stopIcons = useMemo(
+    () =>
+      new Map(
+        props.waypoints.flatMap(({ id, stopKind }) =>
+          stopKind ? [[id, { kind: stopKind, element: document.createElement('span') }]] : [],
+        ),
+      ),
+    [props.waypoints],
+  );
   const accuracyId = useId();
   const slopeDescriptionId = useId();
   const { resolvedTheme, look } = useTheme();
@@ -987,12 +999,15 @@ export function RouteMap(props: Props) {
       element.setAttribute('aria-pressed', String(selected));
       element.type = 'button';
       element.dataset.waypointId = point.id;
-      element.textContent = formatNumber(index + 1);
-      const label = point.id.endsWith('-display-start')
+      const icon = stopIcons.get(point.id);
+      if (icon) element.append(icon.element);
+      else element.textContent = formatNumber(index + 1);
+      const name = point.id.endsWith('-display-start')
         ? t('Track start')
         : point.id.endsWith('-display-finish')
           ? t('Track finish')
           : point.name;
+      const label = icon ? [name, t(stopLabels[icon.kind])].filter(Boolean).join(' · ') : name;
       const draggable = props.editable && !props.lockedWaypointIds?.includes(point.id);
       element.title = `${label}${draggable ? t(' — drag to reposition') : ''}`;
       element.setAttribute('aria-label', element.title);
@@ -1074,7 +1089,15 @@ export function RouteMap(props: Props) {
           : null;
       markers.forEach((marker) => marker.remove());
     };
-  }, [ready, props.waypoints, props.editable, props.lockedWaypointIds, props.selectedWaypointId, t]);
+  }, [
+    ready,
+    props.waypoints,
+    props.editable,
+    props.lockedWaypointIds,
+    props.selectedWaypointId,
+    stopIcons,
+    t,
+  ]);
   useEffect(() => {
     const labels = [
       ['.maplibregl-ctrl-zoom-in', t('Zoom in')],
@@ -1326,6 +1349,10 @@ export function RouteMap(props: Props) {
   return (
     <section className="map-region" aria-label={t('Interactive route map')}>
       <div ref={container} className="map-canvas" />
+      {ready &&
+        Array.from(stopIcons, ([id, { kind, element }]) =>
+          createPortal(<StopIcon kind={kind} />, element, id),
+        )}
       {ready && accuracy !== null && (
         <span id={accuracyId} className="sr-only" role="status">
           {t('Location accuracy: ±{{meters}} m', { meters: formatNumber(Math.round(accuracy)) })}

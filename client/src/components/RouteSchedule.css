@@ -94,6 +94,17 @@
 .route-schedule-pause {
   max-width: 160px;
 }
+.route-schedule-stop-kind {
+  display: grid;
+  gap: 4px;
+  max-width: 220px;
+  font-size: var(--font-size-label, 13px);
+}
+.route-schedule-stop-kind > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .route-schedule-finish {
   margin: 0;
   font-size: var(--font-size-label, 13px);

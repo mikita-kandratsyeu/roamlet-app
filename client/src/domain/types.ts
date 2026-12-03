@@ -13,6 +13,7 @@ export interface RoutingOptions {
   avoidFerries?: boolean;
   avoidSteps?: boolean;
 }
+export type StopKind = 'water' | 'food' | 'rest';
 export interface Waypoint {
   id: string;
   name: string;
@@ -21,6 +22,7 @@ export interface Waypoint {
   legMode?: LegMode;
   /** Pause after arrival, in whole minutes (0–10080); omitted means zero. */
   pauseMinutes?: number;
+  stopKind?: StopKind;
 }
 export interface RouteStats {
   distance: number;

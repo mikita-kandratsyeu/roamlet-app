@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { projectRouteCardGeometry } from '../domain/routeCard';
 import type { Coordinate, Waypoint } from '../domain/types';
+import { isStopKind, stopLabels } from '../domain/waypointStop';
+import { StopIcon } from './StopIcon';
 
 function equal([lng, lat]: Coordinate, [otherLng, otherLat]: Coordinate) {
   return lat === otherLat && (lng === otherLng || Math.abs(lng - otherLng) === 360);
@@ -13,7 +15,8 @@ function draw(segments: Coordinate[][], waypoints: Waypoint[]) {
   if (!first) return null;
   const last = lines.at(-1)?.at(-1) ?? waypoints.at(-1)?.coordinate ?? first;
   const stops = waypoints.filter(
-    ({ coordinate }) => !equal(coordinate, first) && !equal(coordinate, last),
+    ({ coordinate, stopKind }) =>
+      stopKind || (!equal(coordinate, first) && !equal(coordinate, last)),
   );
   const points = projectRouteCardGeometry(
     [
@@ -28,9 +31,10 @@ function draw(segments: Coordinate[][], waypoints: Waypoint[]) {
     start: points[lines.length][0],
     finish: points[lines.length + 1][0],
     showFinish: lines.some((line) => line.length > 1) || waypoints.length > 1,
-    stops: stops.map(({ id, name }, index) => ({
+    stops: stops.map(({ id, name, stopKind }, index) => ({
       id,
       name,
+      stopKind,
       point: points[lines.length + 2 + index][0],
     })),
   };
@@ -68,11 +72,13 @@ export function OfflineRoutePreview({
             />
           ),
         )}
-        {stops.map(({ id, name, point: [x, y] }) => (
-          <circle key={id} cx={x} cy={y} r={3} className="offline-route-marker">
-            {name && <title>{name}</title>}
-          </circle>
-        ))}
+        {stops.map(({ id, name, stopKind, point: [x, y] }) =>
+          stopKind ? null : (
+            <circle key={id} cx={x} cy={y} r={3} className="offline-route-marker">
+              {name && <title>{name}</title>}
+            </circle>
+          ),
+        )}
         {showFinish && (
           <rect
             x={finish[0] - 6}
@@ -93,6 +99,16 @@ export function OfflineRoutePreview({
         >
           <title>{t('Start')}</title>
         </circle>
+        {stops.map(
+          ({ id, name, stopKind, point: [x, y] }) =>
+            stopKind && (
+              <g key={id} transform={`translate(${x - 8} ${y - 8})`}>
+                <title>{[name, t(stopLabels[stopKind])].filter(Boolean).join(' · ')}</title>
+                <circle cx={8} cy={8} r={9} className="offline-route-marker" />
+                <StopIcon kind={stopKind} />
+              </g>
+            ),
+        )}
       </svg>
       <figcaption>
         <span>
@@ -103,11 +119,21 @@ export function OfflineRoutePreview({
             <b aria-hidden="true">□</b> {t('Finish')}
           </span>
         )}
-        {stops.length > 0 && (
+        {stops.some(({ stopKind }) => !stopKind) && (
           <span>
             <b aria-hidden="true">◦</b> {t('Route stops')}
           </span>
         )}
+        {Object.keys(stopLabels)
+          .filter(isStopKind)
+          .map(
+            (kind) =>
+              stops.some(({ stopKind }) => stopKind === kind) && (
+                <span key={kind} className="inline-flex items-center gap-1">
+                  <StopIcon kind={kind} size={14} /> {t(stopLabels[kind])}
+                </span>
+              ),
+          )}
       </figcaption>
     </figure>
   );

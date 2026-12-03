@@ -3,7 +3,8 @@ import type { SetStateAction } from 'react';
 import { initialEditor, migrateSnapshot, withEditorSchedule, type EditorSnapshot } from '../domain/editorSnapshot';
 import { normalizeRoutingOptions } from '../domain/routingOptions';
 import { validDepartureLocal, validPauseMinutes } from '../domain/schedule';
-import type { Waypoint } from '../domain/types';
+import type { StopKind, Waypoint } from '../domain/types';
+import { withoutStopDetails, withStopDetails } from '../domain/waypointStop';
 
 export interface EditorHistory {
   present: EditorSnapshot;
@@ -18,8 +19,12 @@ function timingFlags(entries: EditorSnapshot[], flags?: boolean[]): boolean[] {
 function restoreTiming(present: EditorSnapshot, target: EditorSnapshot): EditorSnapshot {
   const points = new Map(target.waypoints.map((point) => [point.id, point]));
   const resultPoints = new Map(target.result?.waypoints.map((point) => [point.id, point]));
-  const resultChanged = present.result?.waypoints.some((point) =>
-    resultPoints.has(point.id) && resultPoints.get(point.id)!.pauseMinutes !== point.pauseMinutes);
+  const resultChanged = present.result?.waypoints.some((point) => {
+    const saved = resultPoints.get(point.id);
+    return (
+      saved && (saved.pauseMinutes !== point.pauseMinutes || saved.stopKind !== point.stopKind)
+    );
+  });
   const result = resultChanged && present.result
     ? withEditorSchedule(present.result, {
       departureLocal: present.result.departureLocal, waypoints: target.result?.waypoints ?? [],
@@ -27,10 +32,13 @@ function restoreTiming(present: EditorSnapshot, target: EditorSnapshot): EditorS
   return { ...present, result, departureLocal: target.departureLocal,
     waypoints: present.waypoints.map((point) => {
       const saved = points.get(point.id);
-      if (!saved || (saved.pauseMinutes === point.pauseMinutes && saved.name === point.name)) return point;
-      const { pauseMinutes: _pause, ...rest } = point;
-      void _pause;
-      return { ...rest, name: saved.name, ...(saved.pauseMinutes === undefined ? {} : { pauseMinutes: saved.pauseMinutes }) };
+      if (
+        !saved ||
+        (saved.pauseMinutes === point.pauseMinutes &&
+          saved.stopKind === point.stopKind &&
+          saved.name === point.name)
+      ) return point;
+      return withStopDetails({ ...point, name: saved.name }, saved);
     }),
   };
 }
@@ -38,11 +46,12 @@ type Action =
   | { type: 'patch'; key: keyof EditorSnapshot; value: unknown }
   | { type: 'departure'; value: string | undefined }
   | { type: 'pause'; id: string; value: number | undefined }
+  | { type: 'stop-kind'; id: string; value: StopKind | undefined }
   | { type: 'checkpoint'; localOnly?: boolean }
   | { type: 'undo' | 'redo' }
   | { type: 'reset'; snapshot: EditorSnapshot };
 export function editorReducer(state: EditorHistory, action: Action): EditorHistory {
-  if (action.type === 'departure' || action.type === 'pause') {
+  if (action.type === 'departure' || action.type === 'pause' || action.type === 'stop-kind') {
     let present: EditorSnapshot;
     if (action.type === 'departure') {
       if (action.value !== undefined && !validDepartureLocal(action.value))
@@ -50,21 +59,28 @@ export function editorReducer(state: EditorHistory, action: Action): EditorHisto
       if (state.present.departureLocal === action.value) return state;
       present = { ...state.present, departureLocal: action.value };
     } else {
-      if (action.value !== undefined && !validPauseMinutes(action.value))
+      if (action.type === 'pause' && action.value !== undefined && !validPauseMinutes(action.value))
         throw new Error('Invalid waypoint pause.');
       const editorPoint = state.present.waypoints.find((point) => point.id === action.id);
       const point = editorPoint ?? state.present.result?.waypoints.find((point) => point.id === action.id);
-      if (!point || point.pauseMinutes === action.value) return state;
-      const update = (point: Waypoint) => {
-        if (point.id !== action.id) return point;
-        const { pauseMinutes: _pause, ...rest } = point;
-        void _pause;
-        return { ...rest, ...(action.value === undefined ? {} : { pauseMinutes: action.value }) };
-      };
+      const key = action.type === 'pause' ? 'pauseMinutes' : 'stopKind';
+      if (!point || point[key] === action.value) return state;
+      const update = (point: Waypoint) =>
+        point.id !== action.id
+          ? point
+          : withStopDetails(
+              point,
+              action.type === 'pause'
+                ? { ...point, pauseMinutes: action.value }
+                : { ...point, stopKind: action.value },
+            );
+      const result = state.present.result;
       present = editorPoint
         ? { ...state.present, waypoints: state.present.waypoints.map(update) }
-        : { ...state.present, result: { ...state.present.result!,
-          waypoints: state.present.result!.waypoints.map(update) } };
+        : {
+            ...state.present,
+            result: result && { ...result, waypoints: result.waypoints.map(update) },
+          };
     }
     return { present, past: [...state.past, state.present].slice(-50), future: [],
       pastTiming: [...timingFlags(state.past, state.pastTiming), true].slice(-50), futureTiming: [] };
@@ -114,11 +130,7 @@ export function useRouteEditor(initial: EditorSnapshot = initialEditor()) {
     [history.present.routingOptions],
   );
   // Timing remains editor-local and is overlaid onto router results when rendering or saving.
-  const routingWaypointsKey = JSON.stringify(history.present.waypoints.map((point) => {
-    const { pauseMinutes: _pause, ...rest } = point;
-    void _pause;
-    return rest;
-  }));
+  const routingWaypointsKey = JSON.stringify(history.present.waypoints.map(withoutStopDetails));
   const routingWaypoints = useMemo<Waypoint[]>(
     () => JSON.parse(routingWaypointsKey) as Waypoint[], [routingWaypointsKey],
   );
@@ -146,6 +158,8 @@ export function useRouteEditor(initial: EditorSnapshot = initialEditor()) {
       setStopsMinutes: setter('stopsMinutes'),
       setDepartureLocal: (value: string | undefined) => dispatch({ type: 'departure', value }),
       setWaypointPause: (id: string, value: number | undefined) => dispatch({ type: 'pause', id, value }),
+      setWaypointStopKind: (id: string, value: StopKind | undefined) =>
+        dispatch({ type: 'stop-kind', id, value }),
       setFitness: setter('fitness'),
       setSurface: setter('surface'),
       setSavedRouteId: setter('savedRouteId'),

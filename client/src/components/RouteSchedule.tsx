@@ -13,13 +13,25 @@ import {
   type ScheduleUnavailable,
 } from '../domain/schedule';
 import { formatUtcOffset } from '../domain/zonedTime';
-import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
+import type { Coordinate, PlannedRoute, StopKind, Waypoint } from '../domain/types';
+import { isStopKind, stopLabels } from '../domain/waypointStop';
+import { PlannerChoice } from './PlannerChoice';
+import { StopIcon } from './StopIcon';
 import { RouteCalendarActions, type RouteCalendarInput } from './RouteCalendarActions';
 
 import './RouteSchedule.css';
 import './disclosures.css';
 
 const emptySegments: Coordinate[][] = [];
+const stopOptions = [
+  { value: '', label: 'No stop type' },
+  ...Object.keys(stopLabels)
+    .filter(isStopKind)
+    .map((kind) => ({
+      value: kind,
+      label: stopLabels[kind],
+    })),
+] satisfies { value: StopKind | ''; label: string }[];
 
 export interface RouteScheduleProps {
   route: PlannedRoute | null;
@@ -39,6 +51,7 @@ export interface RouteScheduleProps {
   timeZone?: string;
   onDepartureLocal: (value: string | undefined) => void;
   onWaypointPause: (id: string, value: number) => void;
+  onWaypointStopKind?: (id: string, value: StopKind | undefined) => void;
 }
 const reasons: Record<ScheduleUnavailable, string> = {
   departure: 'Choose a local departure date and time to see arrivals.',
@@ -166,6 +179,7 @@ export function RouteSchedule({
   calendar,
   onDepartureLocal,
   onWaypointPause,
+  onWaypointStopKind,
 }: RouteScheduleProps) {
   const { t, i18n } = useTranslation();
   const segments = geometryCurrent ? (route?.segments ?? emptySegments) : emptySegments;
@@ -254,6 +268,20 @@ export function RouteSchedule({
               </div>
             </dl>
             <PauseField waypoint={row.waypoint} onCommit={onWaypointPause} />
+            {onWaypointStopKind && (
+              <div className="route-schedule-stop-kind">
+                <span>
+                  {row.waypoint.stopKind && <StopIcon kind={row.waypoint.stopKind} />}
+                  {t('Stop type')}
+                </span>
+                <PlannerChoice<StopKind | ''>
+                  label={`${t('Stop type')}: ${row.waypoint.name || index + 1}`}
+                  value={row.waypoint.stopKind ?? ''}
+                  options={stopOptions}
+                  onChange={(value) => onWaypointStopKind(row.waypoint.id, value || undefined)}
+                />
+              </div>
+            )}
             {row.unavailable && row.unavailable !== schedule.unavailable && (
               <p className="fine-print">{t(reasons[row.unavailable])}</p>
             )}

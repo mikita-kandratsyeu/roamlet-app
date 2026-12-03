@@ -157,7 +157,13 @@ describe('ExportDialog', () => {
           departureLocal: '2026-06-01T08:00',
           stats: { ...route.stats, ascent: 30, descent: 0 },
           waypoints: [
-            { id: 'start', name: 'Trailhead', coordinate: [11.4, 47.2], pauseMinutes: 10 },
+            {
+              id: 'start',
+              name: 'Trailhead',
+              coordinate: [11.4, 47.2],
+              pauseMinutes: 10,
+              stopKind: 'water',
+            },
             { id: 'finish', name: 'Shelter', coordinate: [11.5, 47.3] },
           ],
         }}
@@ -166,6 +172,8 @@ describe('ExportDialog', () => {
       />,
     );
     await chooseExportFormat(user, 'Roadbook');
+    expect(screen.getByText('Start · Water stop')).toBeVisible();
+    expect(screen.getByText('Start · Water stop').closest('li')?.querySelector('svg')).not.toBeNull();
     const timeFor = (label: string) =>
       screen.getByText(label, { selector: 'dt' }).nextElementSibling?.querySelector('time');
     expect(timeFor('Departure')).toHaveAttribute('datetime', '2026-06-01T08:00');

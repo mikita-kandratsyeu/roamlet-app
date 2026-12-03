@@ -1113,7 +1113,7 @@ export default function App() {
   const mapWaypoints = useMemo(() => {
     if (result?.source === 'gpx') {
       const points = result.segments.flat();
-      if (!points.length) return result.waypoints;
+      if (!points.length) return editor.scheduleWaypoints;
       // Display-only endpoint markers must never alter imported/exported GPX waypoints.
       const endpoints: Waypoint[] = [
         { id: `${result.id}-display-start`, name: 'Track start', coordinate: points[0] },
@@ -1123,10 +1123,10 @@ export default function App() {
           coordinate: points[points.length - 1],
         },
       ];
-      return [endpoints[0], ...result.waypoints, endpoints[1]];
+      return [endpoints[0], ...editor.scheduleWaypoints, endpoints[1]];
     }
-    return result && planningMode === 'loop' ? result.waypoints : waypoints;
-  }, [result, planningMode, waypoints]);
+    return editor.scheduleWaypoints;
+  }, [result, editor.scheduleWaypoints]);
   const canUseRoute = isRouteResultCurrent(editor.snapshot) && !busy && !routeStale;
   const canSearchPlaces =
     online &&
@@ -2138,6 +2138,10 @@ export default function App() {
                       }}
                       onWaypointPause={(id, value) => {
                         editor.setWaypointPause(id, value);
+                        setDirty(true);
+                      }}
+                      onWaypointStopKind={(id, value) => {
+                        editor.setWaypointStopKind(id, value);
                         setDirty(true);
                       }}
                       timeZone={deviceTimeZone()}

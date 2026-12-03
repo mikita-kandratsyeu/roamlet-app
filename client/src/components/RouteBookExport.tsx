@@ -16,6 +16,8 @@ import type { PlannedRoute } from '../domain/types';
 import { formatNumber } from '../i18n';
 import { Button } from './ui/button';
 import { ExportRouteMap } from './ExportRouteMap';
+import { StopIcon } from './StopIcon';
+import { stopLabels } from '../domain/waypointStop';
 import './RouteBookExport.css';
 
 function BrandMark() {
@@ -554,10 +556,13 @@ export function RouteBookExport({
                         }`}
                         aria-hidden="true"
                       >
-                        {index + 1}
+                        {waypoint.stopKind ? <StopIcon kind={waypoint.stopKind} /> : index + 1}
                       </span>
                       <div className="roadbook-stop-content">
-                        <p className="roadbook-stop-role">{role}</p>
+                        <p className="roadbook-stop-role">
+                          {role}
+                          {waypoint.stopKind && ` · ${t(stopLabels[waypoint.stopKind])}`}
+                        </p>
                         <h3>{waypoint.name.trim() || coordinates(waypoint.coordinate)}</h3>
                         {waypoint.name.trim() && (
                           <p className="roadbook-stop-coordinates">

@@ -113,3 +113,20 @@ it('stores the surface choice with the route and reads older routes as unknown',
   expect((await listRoutes()).find((value) => value.id === 'legacy')?.surface).toBe('unknown');
   expect(() => validateRoute({ ...route, surface: 'gravel' })).toThrow();
 });
+
+it('preserves stop types in drafts and library backups, and rejects unsupported types', async () => {
+  const route = fixture();
+  const waypoints = [{ ...route.waypoints[0], stopKind: 'water' as const }, route.waypoints[1]];
+  const writer = draftWriter(vi.fn());
+  writer.schedule({ ...initialEditor(), mode: 'snapshot', result: route, waypoints });
+  expect(await writer.flush()).toBe(true);
+  const restored = await loadDraft();
+  expect(restored?.snapshot.waypoints[0].stopKind).toBe('water');
+  const saved = withEditorSchedule(route, { waypoints: restored?.snapshot.waypoints ?? [] });
+  await saveRoute(saved);
+  const [reopened] = await listRoutes();
+  expect(parseBackup(exportBackup([reopened])).routes[0].waypoints).toEqual(waypoints);
+  const invalid = [{ ...waypoints[0], stopKind: 'gas' }];
+  expect(() => validateRoute({ ...route, waypoints: invalid })).toThrow();
+  expect(() => validateSnapshot({ ...initialEditor(), waypoints: invalid })).toThrow();
+});

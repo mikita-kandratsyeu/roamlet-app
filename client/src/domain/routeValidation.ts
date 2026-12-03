@@ -2,6 +2,7 @@ import type { PlannedRoute } from './types';
 import { validRoutingOptions } from './routingOptions';
 import { validLegMode } from './waypointLegs';
 import { validDepartureLocal, validPauseMinutes } from './schedule';
+import { isStopKind } from './waypointStop';
 import { isSurface } from './time';
 import { validRouteSurface } from './routeSurface';
 
@@ -82,7 +83,8 @@ export function validateRoute(value: unknown): asserts value is PlannedRoute {
       !text(waypoint.name) ||
       !coordinate(waypoint.coordinate) ||
       !validLegMode(waypoint.legMode) ||
-      (waypoint.pauseMinutes !== undefined && !validPauseMinutes(waypoint.pauseMinutes))
+      (waypoint.pauseMinutes !== undefined && !validPauseMinutes(waypoint.pauseMinutes)) ||
+      (waypoint.stopKind !== undefined && !isStopKind(waypoint.stopKind))
     )
       throw new Error('Invalid route waypoint.');
     ids.add(waypoint.id);

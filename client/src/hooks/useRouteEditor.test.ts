@@ -149,6 +149,25 @@ it('edits generated loop waypoint pauses without turning them into routing input
   expect(result.current.result!.segments).toBe(geometry);
 });
 
+it('undoes and clears stop categories without changing a pause or routing inputs', () => {
+  const initial = initialEditor();
+  initial.waypoints = [{ id: 'a', name: 'Fountain', coordinate: [0, 0], pauseMinutes: 5 }];
+  const { result } = renderHook(() => useRouteEditor(initial));
+  const routingPoints = result.current.routingSnapshot.waypoints;
+
+  act(() => result.current.setWaypointStopKind('a', 'water'));
+  expect(result.current.waypoints[0]).toMatchObject({ stopKind: 'water', pauseMinutes: 5 });
+  expect(result.current.routingSnapshot.waypoints).toBe(routingPoints);
+  expect(result.current.undoChangesGeometry).toBe(false);
+  act(() => result.current.undo());
+  expect(result.current.waypoints[0]).not.toHaveProperty('stopKind');
+  act(() => result.current.redo());
+  expect(result.current.waypoints[0].stopKind).toBe('water');
+  act(() => result.current.setWaypointStopKind('a', undefined));
+  expect(result.current.waypoints[0]).not.toHaveProperty('stopKind');
+  expect(result.current.waypoints[0].pauseMinutes).toBe(5);
+});
+
 it('edits schedule atomically with undo/redo while keeping routing inputs, permission and geometry stable', () => {
   const initial = initialEditor();
   initial.waypoints = [
