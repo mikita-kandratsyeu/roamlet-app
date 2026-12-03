@@ -4,6 +4,7 @@ import { ConnectorCard } from './ConnectorCard';
 import { Dialog } from './Dialog';
 import { Notification } from './Notification';
 import { Button } from './ui/button';
+import { ConnectorSignInButton } from './ConnectorSignInButton';
 import type { useGoogleCalendarSession } from '../hooks/useGoogleCalendarSession';
 import { googleCalendarErrors } from '../services/connectors/googleCalendar';
 
@@ -95,12 +96,11 @@ export function GoogleCalendarConnection({
               )}
             </p>
             {(!connected || google.error === 'auth') && (
-              <Button
+              <ConnectorSignInButton
+                provider="google"
                 disabled={google.loading || !google.session?.available}
                 onClick={() => window.location.assign('/api/google-calendar?action=start')}
-              >
-                {t('Sign in with Google')}
-              </Button>
+              />
             )}
             {google.session?.available === false && (
               <p role="status">{t(googleCalendarErrors.unavailable)}</p>

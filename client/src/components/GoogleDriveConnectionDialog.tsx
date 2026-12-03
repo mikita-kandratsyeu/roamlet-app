@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
+import { ConnectorSignInButton } from './ConnectorSignInButton';
 import { StorageBackupDialog } from './StorageBackupDialog';
 import type { useStorageConnector, ConnectorFailure } from '../hooks/useStorageConnector';
 import type { useGoogleDriveSession } from '../hooks/useGoogleDriveSession';
@@ -59,12 +60,11 @@ export function GoogleDriveConnectionDialog({
               </div>
             </section>
             {error === 'auth' && (
-              <Button
+              <ConnectorSignInButton
+                provider="google"
                 disabled={busy}
                 onClick={() => window.location.assign('/api/google-drive?action=start')}
-              >
-                {t('Sign in with Google')}
-              </Button>
+              />
             )}
             {!storage.connection && (
               <Button
@@ -82,12 +82,11 @@ export function GoogleDriveConnectionDialog({
                 'Connect Google Drive to keep encrypted copies of your route library. Roamlet can access only its own data, not your other files.',
               )}
             </p>
-            <Button
+            <ConnectorSignInButton
+              provider="google"
               disabled={busy || !google.session?.available}
               onClick={() => window.location.assign('/api/google-drive?action=start')}
-            >
-              {t('Sign in with Google')}
-            </Button>
+            />
             {google.session?.available === false && (
               <p role="status">
                 {t(

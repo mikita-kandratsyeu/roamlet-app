@@ -32,6 +32,53 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto('/');
   await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
 });
+test('connector sign-in buttons show their brand marks and open the correct authorization flow', async ({
+  page,
+}) => {
+  for (const connector of ['google-drive', 'google-calendar', 'github']) {
+    await page.route(`**/api/${connector}?**`, (route) => {
+      const action = new URL(route.request().url()).searchParams.get('action');
+      return action === 'start'
+        ? route.fulfill({ status: 302, headers: { Location: `/?test-oauth=${connector}` } })
+        : route.fulfill({ json: { available: true, connected: false } });
+    });
+  }
+  for (const [name, provider, endpoint] of [
+    ['Google Drive', 'Google', 'google-drive'],
+    ['Google Calendar', 'Google', 'google-calendar'],
+    ['GitHub', 'GitHub', 'github'],
+  ]) {
+    await openConnections(page);
+    const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name }) });
+    await card.getByRole('button', { name: 'Set up connection' }).click();
+    const dialog = page.getByRole('dialog', { name: `${name} connection settings` });
+    const signIn = dialog.getByRole('button', { name: `Sign in with ${provider}`, exact: true });
+    const logo = signIn.locator('img');
+    await expect(signIn).toBeEnabled();
+    await expect(signIn).toHaveCSS(
+      'background-color',
+      provider === 'Google' ? 'rgb(255, 255, 255)' : 'rgb(36, 41, 47)',
+    );
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveCSS('width', '18px');
+    await expect(logo).toHaveCSS('height', '18px');
+    expect(
+      await signIn.evaluate((button: HTMLButtonElement) => {
+        const parent = button.parentElement!;
+        const style = getComputedStyle(parent);
+        const contentWidth =
+          parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return Math.abs(button.offsetWidth - contentWidth);
+      }),
+    ).toBeLessThan(1);
+    await expect
+      .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    await signIn.press('Enter');
+    await expect(page).toHaveURL(`/?test-oauth=${endpoint}`);
+  }
+});
+
 test('time scenarios work offline without an AI connection or changes to the plan', async ({
   page,
   context,

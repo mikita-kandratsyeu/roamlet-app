@@ -23,6 +23,10 @@ UI components are generated from [shadcn/ui](https://github.com/shadcn-ui/ui/blo
 
 The connector uses the unmodified [official GitHub Mark](https://github.githubassets.com/assets/GitHub-Mark-ea2971cee799.png), bundled locally as `client/public/github-mark.png`, to identify GitHub integration. GitHub and its mark are trademarks of GitHub, Inc., not Roamlet artwork or ISC-licensed Lucide icons. Follow [GitHub's logo usage guidelines](https://github.com/logos). This integration is not endorsed by GitHub. The mark is loaded from the app origin at runtime, not from GitHub's CDN.
 
+## Connector sign-in brand assets
+
+The Google sign-in buttons for Drive and Calendar use the [official color Google G](https://developers.google.com/static/identity/images/g-logo.png) from Google's [sign-in branding guidelines](https://developers.google.com/identity/branding-guidelines). The GitHub sign-in button uses the white Invertocat from the [official GitHub logo kit](https://brand.github.com/GitHub_Logos.zip). Both assets are bundled locally in `client/src/assets`; they are provider trademarks, not Roamlet artwork.
+
 ## Google Drive connector brand asset
 
 The connector identifies Google Drive using the unmodified [official 2026 Google Drive product icon](https://www.gstatic.com/images/branding/productlogos/drive_2026/v2/web-64dp/logo_drive_2026_color_2x_web_64dp.png), bundled as `client/public/google-drive-2026.png` and served only from the application origin at runtime. Google Drive and its icon are Google trademarks, not Roamlet artwork or Lucide icons. Follow [Google's brand guidance](https://about.google/brand-resource-center/) and applicable [Drive branding guidance](https://developers.google.com/workspace/drive/api/guides/branding). This integration is not endorsed by Google.

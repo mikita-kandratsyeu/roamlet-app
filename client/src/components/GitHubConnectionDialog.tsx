@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
+import { ConnectorSignInButton } from './ConnectorSignInButton';
 import { PlannerChoice } from './PlannerChoice';
 import { StorageBackupDialog } from './StorageBackupDialog';
 import type { useStorageConnector, ConnectorFailure } from '../hooks/useStorageConnector';
@@ -83,12 +84,11 @@ export function GitHubConnectionDialog({
                 <li>
                   <strong>{t('2. Sign in with GitHub')}</strong>
                   <p>{t('After granting access, return here and sign in to finish connecting.')}</p>
-                  <Button
+                  <ConnectorSignInButton
+                    provider="github"
                     disabled={busy || !github.session?.available}
                     onClick={() => window.location.assign('/api/github?action=start')}
-                  >
-                    {t('Sign in with GitHub')}
-                  </Button>
+                  />
                 </li>
               </ol>
             </>
@@ -125,12 +125,11 @@ export function GitHubConnectionDialog({
                 )}
               </section>
               {error === 'auth' && (
-                <Button
+                <ConnectorSignInButton
+                  provider="github"
                   disabled={busy}
                   onClick={() => window.location.assign('/api/github?action=start')}
-                >
-                  {t('Sign in with GitHub')}
-                </Button>
+                />
               )}
               {configuring ? (
                 <fieldset className="connector-fields" disabled={busy}>
