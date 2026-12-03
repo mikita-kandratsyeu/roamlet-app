@@ -1,3 +1,4 @@
+import { chooseSetting, closeSettings, openSettings } from './headerSettings';
 import { clickMapTool, mapTool } from './mapControls';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -113,10 +114,7 @@ test('export summary shows route metrics and GPX counts without overflowing smal
   });
   await expect(page.locator('.stat-card')).toHaveCount(6);
   for (const language of ['en', 'ru']) {
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page
-      .getByRole('menuitemradio', { name: language === 'ru' ? 'Русский' : 'English' })
-      .click();
+    await chooseSetting(page, language === 'ru' ? 'Русский' : 'English');
     await page.getByRole('button', { name: /^(Export|Экспорт)$/, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /^(Export route|Экспорт маршрута)$/ });
     const summary = dialog.locator('.export-route-overview');
@@ -299,10 +297,8 @@ test('manual controls keep logical order and remain reachable at 320px in Russia
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await clickMapTool(page, 'Manual drawing');
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+  await chooseSetting(page, 'Dark');
+  await chooseSetting(page, 'Русский');
   const tool = await mapTool(page, 'Ручное рисование');
   await expect(tool).toHaveAttribute('aria-pressed', 'true');
   await expect(tool).toHaveCSS('background-color', 'rgb(155, 197, 167)');
@@ -587,8 +583,7 @@ test('round trips route intermediate points with bounded search; responsive cont
   }
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 740 });
   for (const language of ['en', 'ru']) {
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page.getByRole('menuitemradio', { name: language === 'ru' ? 'Русский' : 'English' }).click();
+    await chooseSetting(page, language === 'ru' ? 'Русский' : 'English');
     const card = page.locator('.loop-planner .alternatives button');
     await expect(card).toContainText(language === 'ru' ? 'Длина маршрута:' : 'Actual distance:');
     await expect(card.locator('.route-distance-delta')).toContainText(
@@ -629,8 +624,7 @@ test('Manrope loads Latin and Cyrillic faces and keeps Russian controls within a
   expect(statuses.length).toBeGreaterThanOrEqual(2);
   expect(statuses.every((status) => status === 'loaded')).toBe(true);
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Русский' }).click();
+  await chooseSetting(page, 'Русский');
   await expect(page.getByRole('menu')).not.toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await page.getByRole('button', { name: 'Меню', exact: true }).click();
@@ -654,7 +648,7 @@ test('header supports desktop creation and an accessible compact menu', async ({
     compact ? 1 : 2,
   );
   const firstItem = page.getByRole('menuitem', {
-    name: compact ? 'New route' : 'My routes',
+    name: 'My routes',
     exact: true,
   });
   await expect(
@@ -673,29 +667,20 @@ test('header supports desktop creation and an accessible compact menu', async ({
   const preferences = page.getByRole('menu');
   await expect(preferences).toHaveCSS('width', '338px');
   await expect(firstItem).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  const selectedLanguage = page.getByRole('menuitemradio', { name: 'English' });
-  await expect(selectedLanguage.locator('.preference-check')).toBeVisible();
-  await expect(selectedLanguage.locator(':scope > span').first()).toHaveCSS('display', 'none');
-  const row = await selectedLanguage.boundingBox();
-  const check = await selectedLanguage.locator('.preference-check').boundingBox();
-  expect(Math.abs(row!.x + row!.width - check!.x - check!.width - 12)).toBeLessThan(1);
-  await expect(preferences.locator('.header-menu-note')).toHaveCount(2);
-  await expect(preferences.getByRole('menuitem', { name: 'Reset settings', exact: true })).toHaveCSS(
-    'justify-content',
-    'normal',
-  );
+  await expect(preferences.getByRole('menuitem')).toHaveCount(compact ? 6 : 5);
+  await expect(preferences.getByRole('menuitemradio')).toHaveCount(0);
   await page.keyboard.press('End');
   await expect(page.getByRole('menuitem', { name: 'Help and data sources' })).toBeFocused();
   await page.keyboard.press('Home');
   await expect(firstItem).toBeFocused();
   if (compact) {
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('menuitem', { name: 'My routes' })).toBeFocused();
+    await expect(page.getByRole('menuitem', { name: 'New route' })).toBeFocused();
   }
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitemradio', { name: 'Русский' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Connections' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitemradio', { name: 'English' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
   await expect(page.getByRole('menu')).not.toBeVisible();
@@ -715,26 +700,24 @@ test('header supports desktop creation and an accessible compact menu', async ({
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
   await expect(trigger).toBeFocused();
-  await trigger.click();
-  await page.getByRole('menuitemradio', { name: 'Русский' }).click();
+  await chooseSetting(page, 'Русский');
   await expect(page.getByRole('menu')).not.toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   if (testInfo.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 740 });
   if (!compact)
     await expect(page.getByRole('button', { name: 'Новый маршрут', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Меню', exact: true }).click();
-  await expect(page.getByRole('menuitemradio', { name: 'Русский' })).toHaveAttribute(
+  const settings = await openSettings(page);
+  await expect(settings.getByRole('radio', { name: 'Русский' })).toHaveAttribute(
     'aria-checked',
     'true',
   );
-  const panel = await page.getByRole('menu').boundingBox();
+  const panel = await settings.boundingBox();
   expect(panel?.x).toBeGreaterThanOrEqual(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-  await page.getByRole('button', { name: 'Меню', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'English' }).click();
+  await chooseSetting(page, 'English');
   await expect(page.getByRole('menu')).not.toBeVisible();
   await createRoute(page);
   await trigger.click();
@@ -743,7 +726,8 @@ test('header supports desktop creation and an accessible compact menu', async ({
   await expect(page.getByRole('dialog', { name: 'Leave this route?' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(creationFocus).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Export' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Route actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Export' })).toBeEnabled();
 });
 
 test('focus indicators are single and keyboard focus follows fields, dialogs, library actions and map controls', async ({
@@ -876,8 +860,7 @@ test('persists light and dark themes across reloads and themes dialogs and map c
   await page.goto('/');
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   const menu = page.getByRole('button', { name: 'Menu', exact: true });
-  await menu.click();
-  await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
+  await chooseSetting(page, 'Dark');
   await expect(page.getByRole('menu')).not.toBeVisible();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.reload();
@@ -885,19 +868,20 @@ test('persists light and dark themes across reloads and themes dialogs and map c
   const darkSurface = await page
     .locator('.app-header')
     .evaluate((element) => getComputedStyle(element).backgroundColor);
-  await menu.click();
-  await expect(page.getByRole('menuitemradio', { name: 'Dark', exact: true })).toHaveAttribute(
+  const settings = await openSettings(page);
+  await expect(settings.getByRole('radio', { name: 'Dark', exact: true })).toHaveAttribute(
     'aria-checked',
     'true',
   );
+  await closeSettings(page);
+  await menu.click();
   await page.getByRole('menuitem', { name: 'Help and data sources' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCSS('background-color', darkSurface);
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
   await expect(menu).toBeFocused();
-  await menu.click();
-  await page.getByRole('menuitemradio', { name: 'Light', exact: true }).click();
+  await chooseSetting(page, 'Light');
   await expect(page.getByRole('menu')).not.toBeVisible();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await expect
@@ -905,8 +889,7 @@ test('persists light and dark themes across reloads and themes dialogs and map c
       page.locator('.app-header').evaluate((element) => getComputedStyle(element).backgroundColor),
     )
     .not.toBe(darkSurface);
-  await menu.click();
-  await page.getByRole('menuitemradio', { name: 'System', exact: true }).click();
+  await chooseSetting(page, 'Follow system');
   await expect(page.getByRole('menu')).not.toBeVisible();
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveClass(/dark/);
@@ -1014,8 +997,7 @@ test('route overview precedes collapsed details and settings survive disclosure 
   await expect(speed).not.toBeVisible();
   await settings.locator('summary').click();
   await expect(speed).toHaveValue('12.5');
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+  await chooseSetting(page, 'Русский');
   await expect(settings).toHaveAttribute('open');
   await expect(page.getByLabel('Личная скорость (км/ч)', { exact: true })).toHaveValue('12.5');
   await page.locator('.planner-details > summary').filter({ hasText: 'Расписание маршрута' }).press('Enter');
@@ -1037,10 +1019,7 @@ test('planner never scrolls horizontally with long content, elevation and viewpo
   });
   await expect(page.locator('.planner .elevation-box')).toHaveCount(1);
   for (const language of ['en', 'ru']) {
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page
-      .getByRole('menuitemradio', { name: language === 'ru' ? 'Русский' : 'English', exact: true })
-      .click();
+    await chooseSetting(page, language === 'ru' ? 'Русский' : 'English');
     for (const width of [320, 390, 700, 844, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       const sheet = page.locator('.mobile-sheet-toggle');
@@ -1198,10 +1177,7 @@ test('planner header stays visible while its guidance and controls scroll', asyn
   const scroll = page.locator('.planner-scroll');
   const status = page.locator('.planner-route-status');
   for (const language of ['en', 'ru']) {
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page
-      .getByRole('menuitemradio', { name: language === 'ru' ? 'Русский' : 'English' })
-      .click();
+    await chooseSetting(page, language === 'ru' ? 'Русский' : 'English');
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
       await scroll.evaluate((element) => {
@@ -1304,8 +1280,7 @@ for (const hidden of [false, true]) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     if (hidden) {
       await page.getByRole('button', { name: 'Hide planner' }).click();
-      await page.getByRole('button', { name: 'Menu', exact: true }).click();
-      await page.getByRole('menuitemradio', { name: 'Русский' }).click();
+      await chooseSetting(page, 'Русский');
     }
     const selectors = [
       '.planner',

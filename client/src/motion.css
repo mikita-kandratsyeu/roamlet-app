@@ -135,11 +135,11 @@
     }
   }
 
-  html[data-look='newyear'] .header-menu-newyear-item svg {
+  html[data-look='newyear'] .settings-look-newyear svg:first-child {
     animation: newyear-mark-twinkle 800ms var(--motion-ease) both;
   }
 
-  html[data-look='vice'] .header-menu-vice-item svg {
+  html[data-look='vice'] .settings-look-vice svg:first-child {
     animation: vice-mark-pulse 600ms var(--motion-ease) both;
   }
 

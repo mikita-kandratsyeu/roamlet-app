@@ -26,6 +26,7 @@ afterEach(() => {
 function setup(
   pwaInstalled = false,
   connectionStatus?: ComponentProps<typeof HeaderMenu>['connectionStatus'],
+  pwaInstallAvailable = false,
 ) {
   const actions = {
     onNewRoute: vi.fn(),
@@ -36,13 +37,24 @@ function setup(
   };
   render(
     <ThemeProvider>
-      <HeaderMenu {...actions} pwaInstalled={pwaInstalled} connectionStatus={connectionStatus} />
+      <HeaderMenu
+        {...actions}
+        pwaInstalled={pwaInstalled}
+        pwaInstallAvailable={pwaInstallAvailable}
+        connectionStatus={connectionStatus}
+      />
     </ThemeProvider>,
   );
+  const user = userEvent.setup();
+  const trigger = screen.getByRole('button', { name: 'Menu' });
   return {
-    user: userEvent.setup(),
+    user,
     actions,
-    trigger: screen.getByRole('button', { name: 'Menu' }),
+    trigger,
+    async openSettings() {
+      await user.click(trigger);
+      await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    },
   };
 }
 
@@ -130,6 +142,14 @@ it('hides the app information menu item when Roamlet is installed', async () => 
   expect(screen.getByRole('menuitem', { name: 'Connections' })).toBeVisible();
 });
 
+it('offers installation when the browser provides a prompt', async () => {
+  const { user, trigger, actions } = setup(false, undefined, true);
+  await user.click(trigger);
+  expect(screen.queryByRole('menuitem', { name: 'App on this device' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('menuitem', { name: 'Install app' }));
+  expect(actions.onPwa).toHaveBeenCalledOnce();
+});
+
 it('groups the direct route action and menu trigger, and focuses the first menu action', async () => {
   const { user, trigger } = setup();
   expect(screen.getAllByRole('button')).toHaveLength(2);
@@ -140,119 +160,63 @@ it('groups the direct route action and menu trigger, and focuses the first menu 
   await user.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('menu')).toHaveAttribute('id', trigger.getAttribute('aria-controls'));
-  expect(screen.getByRole('menuitem', { name: 'App on this device' })).toHaveFocus();
+  expect(screen.getByRole('menuitem', { name: 'My routes' })).toHaveFocus();
   expect(screen.getByRole('menu')).toHaveAttribute('data-keyboard-navigation', 'false');
-  expect(screen.getByRole('menuitemradio', { name: 'English' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
-});
-
-it('shows Figma preference order, selected checks and explanatory notes', async () => {
-  const { user, trigger } = setup();
-  await user.click(trigger);
-  const choices = screen.getAllByRole('menuitemradio');
-  expect(choices.map((choice) => choice.getAttribute('aria-label') ?? choice.textContent)).toEqual([
-    'Русский',
-    'English',
-    'Light',
-    'Dark',
-    'System',
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+    'My routes',
+    'Connections',
+    'Settings',
+    'App on this device',
+    'Help and data sources',
   ]);
-  for (const choice of choices) {
-    expect(choice.querySelector('.preference-check') !== null).toBe(
-      !choice.classList.contains('header-menu-theme-option') &&
-        choice.getAttribute('aria-checked') === 'true',
-    );
-  }
-  expect(screen.getByText('LANGUAGE / ЯЗЫК')).toBeInTheDocument();
-  expect(
-    screen.getByText('System theme follows OS settings. Language and theme are saved locally.'),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByText('Theme and language do not change the route, calculation or map position.'),
-  ).toBeInTheDocument();
+  expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
 });
 
-it('uses matching left-aligned icon actions for library, reset and help', async () => {
+it('opens settings from the keyboard, applies a labeled theme and restores focus on Escape', async () => {
   const { user, trigger } = setup();
-  await user.click(trigger);
-  for (const name of ['My routes', 'Reset settings', 'Help and data sources']) {
-    const item = screen.getByRole('menuitem', { name });
-    expect(item).toHaveClass('header-menu-item');
-    expect(item).not.toHaveClass('header-menu-action-item');
-    expect(item.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
-    expect(item.querySelector('span')?.textContent).toBe(name);
-  }
-});
-
-it('uses labeled icon choices with horizontal keyboard navigation without changing theme on focus', async () => {
-  const { user, trigger } = setup();
-  await user.click(trigger);
-  const light = screen.getByRole('menuitemradio', { name: 'Light' });
-  const dark = screen.getByRole('menuitemradio', { name: 'Dark' });
-  const system = screen.getByRole('menuitemradio', { name: 'System' });
-  for (const choice of [light, dark, system]) {
-    expect(choice).toHaveAttribute('title', choice.getAttribute('aria-label'));
-    expect(choice).toHaveTextContent('');
-    expect(choice).toHaveClass('header-menu-theme-option');
-    expect(choice.parentElement).toBe(light.parentElement);
-  }
-  light.focus();
-  await user.keyboard('{ArrowRight}');
-  expect(dark).toHaveFocus();
-  await user.keyboard('{ArrowRight}');
-  expect(system).toHaveFocus();
-  await user.keyboard('{ArrowRight}');
-  expect(light).toHaveFocus();
-  await user.keyboard('{ArrowLeft}');
-  expect(system).toHaveFocus();
-  expect(system).toHaveAttribute('aria-checked', 'true');
-  expect(light).toHaveAttribute('aria-checked', 'false');
+  trigger.focus();
   await user.keyboard('{ArrowDown}');
-  await waitFor(() =>
-    expect(screen.getByRole('menuitemcheckbox', { name: 'New Year' })).toHaveFocus(),
-  );
-  await user.keyboard('d');
-  expect(dark).toHaveFocus();
+  await user.keyboard('s{Enter}');
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  const system = screen.getByRole('radio', { name: 'Follow system' });
+  const dark = screen.getByRole('radio', { name: 'Dark' });
+  system.focus();
+  await user.keyboard('{ArrowLeft}');
+  await waitFor(() => expect(dark).toHaveFocus());
+  expect(system).toHaveAttribute('aria-checked', 'true');
   await user.keyboard('{Enter}');
   expect(document.documentElement).toHaveClass('dark');
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-  expect(trigger).toHaveFocus();
+  expect(dark).toHaveAttribute('aria-checked', 'true');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(trigger).toHaveFocus());
 });
 
-it('toggles new year and vice looks exclusively from the menu', async () => {
-  const { user, trigger } = setup();
-  await user.click(trigger);
-  const newYear = screen.getByRole('menuitemcheckbox', { name: 'New Year' });
-  const vice = screen.getByRole('menuitemcheckbox', { name: 'Welcome to Vice City' });
-  expect(newYear).toHaveAttribute('aria-checked', 'false');
-  expect(vice).toHaveAttribute('aria-checked', 'false');
-  expect(
-    screen
-      .getAllByRole('menuitemradio')
-      .filter((item) => item.classList.contains('header-menu-theme-option'))
-      .map((item) => item.getAttribute('aria-label')),
-  ).toEqual(['Light', 'Dark', 'System']);
+it('toggles new year and vice looks exclusively without leaving settings', async () => {
+  const ui = setup();
+  await ui.openSettings();
+  const { user } = ui;
+  const newYear = screen.getByRole('button', { name: 'New Year' });
+  const vice = screen.getByRole('button', { name: 'Welcome to Vice City' });
+  expect(newYear).toHaveAttribute('aria-pressed', 'false');
   await user.click(newYear);
   expect(localStorage.getItem(LOOK_STORAGE_KEY)).toBe('newyear');
   expect(document.documentElement).toHaveAttribute('data-look', 'newyear');
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-  await user.click(trigger);
-  await waitFor(() => expect(screen.getByRole('menu')).toBeInTheDocument());
-  await user.click(screen.getByRole('menuitemcheckbox', { name: 'Welcome to Vice City' }));
+  await user.click(vice);
   expect(localStorage.getItem(LOOK_STORAGE_KEY)).toBe('vice');
   expect(document.documentElement).toHaveAttribute('data-look', 'vice');
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-  expect(trigger).toHaveFocus();
+  expect(newYear).toHaveAttribute('aria-pressed', 'false');
+  expect(vice).toHaveAttribute('aria-pressed', 'true');
+  await user.click(vice);
+  expect(document.documentElement).not.toHaveAttribute('data-look');
 });
 
 it('supports arrows, wrapping, Home/End, type-ahead and Escape with focus restoration', async () => {
   const { user, trigger } = setup();
   trigger.focus();
   await user.keyboard('{ArrowUp}');
-  const first = screen.getByRole('menuitem', { name: 'App on this device' });
-  const last = screen.getByRole('menuitem', { name: 'Reset settings' });
+  const first = screen.getByRole('menuitem', { name: 'My routes' });
+  const last = screen.getByRole('menuitem', { name: 'Help and data sources' });
   await waitFor(() => expect(last).toHaveFocus());
   expect(screen.getByRole('menu')).toHaveAttribute('data-keyboard-navigation', 'true');
   await user.keyboard('{ArrowDown}');
@@ -309,7 +273,7 @@ it.each([false, true])(
       ? screen.getByRole('button', { name: 'New route' })
       : screen.getByRole('textbox', { name: 'Next page control' });
     await user.click(trigger);
-    expect(screen.getByRole('menuitem', { name: 'App on this device' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'My routes' })).toHaveFocus();
     await user.tab({ shift: backward });
     expect(destination).toHaveFocus();
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -349,18 +313,17 @@ it('keeps new route a direct action and closes an open menu without invoking ano
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 });
 
-it('switches language and shows the selected language after reopening', async () => {
-  const { user, trigger } = setup();
-  await user.click(trigger);
-  await user.click(screen.getByRole('menuitemradio', { name: 'Русский' }));
+it('switches language in place and updates the menu when returning', async () => {
+  const ui = setup();
+  await ui.openSettings();
+  const { user, trigger } = ui;
+  await user.click(screen.getByRole('radio', { name: 'Русский' }));
   expect(document.documentElement.lang).toBe('ru');
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-  expect(trigger).toHaveFocus();
-  await user.click(screen.getByRole('button', { name: 'Меню' }));
-  expect(screen.getByRole('menuitemradio', { name: 'Русский' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  expect(screen.getByRole('dialog', { name: 'Настройки' })).toBeVisible();
+  expect(screen.getByRole('radio', { name: 'Русский' })).toHaveAttribute('aria-checked', 'true');
+  await user.click(screen.getByRole('button', { name: 'Закрыть диалог' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+  await user.click(trigger);
   expect(screen.getByRole('menuitem', { name: 'Мои маршруты' })).toBeInTheDocument();
 });
 
@@ -371,28 +334,23 @@ it('offers accessible light, dark and system choices, applying and persisting se
     setItem: (key: string, value: string) => values.set(key, value),
   });
   try {
-    const { user, trigger } = setup();
-    await user.click(trigger);
-    expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitemradio', { name: 'System' })).toHaveAttribute(
+    const ui = setup();
+    await ui.openSettings();
+    const { user } = ui;
+    expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Follow system' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
+    await user.click(screen.getByRole('radio', { name: 'Dark' }));
     expect(document.documentElement).toHaveClass('dark');
     expect(document.documentElement.style.colorScheme).toBe('dark');
     expect(values.get(THEME_STORAGE_KEY)).toBe('dark');
-    await user.click(trigger);
-    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    await user.click(screen.getByRole('menuitemradio', { name: 'Light' }));
+    expect(screen.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('radio', { name: 'Light' }));
     expect(document.documentElement).not.toHaveClass('dark');
-    await user.click(trigger);
-    await user.click(screen.getByRole('menuitemradio', { name: 'System' }));
+    await user.click(screen.getByRole('radio', { name: 'Follow system' }));
     expect(values.get(THEME_STORAGE_KEY)).toBe('system');
-    expect(trigger).toHaveFocus();
   } finally {
     vi.unstubAllGlobals();
   }
@@ -442,9 +400,11 @@ it('requires local confirmation before resetting settings and leaves routes and 
     savePreferences({ targetKm: 37, theme: 'dark', panelHidden: true });
     values.set('routes', 'saved routes');
     values.set('draft', 'draft');
-    const { user, trigger } = setup();
-    await user.click(trigger);
-    await user.click(screen.getByRole('menuitem', { name: 'Reset settings' }));
+    const ui = setup();
+    await ui.openSettings();
+    const { user, trigger } = ui;
+    const reset = screen.getByRole('button', { name: 'Reset settings' });
+    await user.click(reset);
     expect(screen.getByRole('dialog', { name: 'Reset settings' })).toHaveClass('compact');
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('secondary');
     expect(screen.getByRole('button', { name: 'Reset settings' })).toHaveClass('primary');
@@ -455,15 +415,17 @@ it('requires local confirmation before resetting settings and leaves routes and 
     expect(loadPreferences().targetKm).toBe(37);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(loadPreferences().targetKm).toBe(37);
-    await user.click(trigger);
-    await user.click(screen.getByRole('menuitem', { name: 'Reset settings' }));
+    await waitFor(() => expect(reset).toHaveFocus());
+    await user.click(reset);
     await user.click(screen.getByRole('button', { name: 'Reset settings' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Reset settings' })).not.toBeInTheDocument();
     expect(values.has(PREFERENCES_KEY)).toBe(false);
     expect(values.get('routes')).toBe('saved routes');
     expect(values.get('draft')).toBe('draft');
     expect(document.documentElement).not.toHaveClass('dark');
     expect(loadPreferences().panelHidden).toBe(false);
+    await waitFor(() => expect(reset).toHaveFocus());
+    await user.keyboard('{Escape}');
     await waitFor(() => expect(trigger).toHaveFocus());
   } finally {
     vi.unstubAllGlobals();
@@ -480,9 +442,10 @@ it('notifies about unavailable preference storage and keeps reset confirmation o
     },
   });
   try {
-    const { user, trigger } = setup();
-    await user.click(trigger);
-    await user.click(screen.getByRole('menuitem', { name: 'Reset settings' }));
+    const ui = setup();
+    await ui.openSettings();
+    const { user } = ui;
+    await user.click(screen.getByRole('button', { name: 'Reset settings' }));
     await user.click(screen.getByRole('button', { name: 'Reset settings' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Settings could not be loaded or saved.');

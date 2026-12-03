@@ -393,14 +393,6 @@ textarea::placeholder {
   margin-inline-start: auto;
   font-variant-numeric: tabular-nums;
 }
-.header-menu-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted-foreground);
-  font-size: var(--font-size-label);
-  padding: 8px;
-}
 .header-menu-separator {
   margin: 6px 0;
   background: var(--border);

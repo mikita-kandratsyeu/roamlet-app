@@ -1,3 +1,4 @@
+import { chooseSetting } from './headerSettings';
 import { test, expect, type Page } from '@playwright/test';
 
 async function addPoint(page: Page, coordinate: string) {
@@ -755,8 +756,7 @@ test('stop actions keep one layout for empty, single, loop, manual and localized
   await addPoint(page, '47.27, 11.41');
   await checkStopActions(page);
   await context.setOffline(true);
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+  await chooseSetting(page, 'Русский');
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await checkStopActions(page);

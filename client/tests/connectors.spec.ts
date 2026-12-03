@@ -1,3 +1,4 @@
+import { chooseSetting } from './headerSettings';
 import { test, expect, type Page } from '@playwright/test';
 import { clickMapTool } from './mapControls';
 const password = 'synthetic-backup-password';
@@ -104,10 +105,8 @@ test('time scenarios work offline without an AI connection or changes to the pla
     await importNotice.getByRole('button', { name: 'Dismiss notification' }).click();
   const russian = testInfo.project.name === 'mobile';
   if (russian) {
-    await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('menuitemradio', { name: 'Русский' }).click();
-    await page.getByRole('button', { name: 'Меню', exact: true }).click();
-    await page.locator('.header-menu-theme-option').nth(1).click();
+    await chooseSetting(page, 'Русский');
+    await chooseSetting(page, /^(Dark|Тёмная)$/);
   }
   await context.setOffline(true);
   const actions = page.getByRole('button', { name: /^(Route actions|Действия с маршрутом)$/ });
@@ -480,13 +479,9 @@ test('route chat leaves the map available and retains messages when collapsed', 
     .click();
   await expect(chat.getByRole('log')).toBeEmpty();
   await expect(map).toBeInViewport();
-  const menu = page.getByRole('button', { name: 'Menu', exact: true });
-  await menu.click();
-  await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
-  await menu.click();
-  await page.getByRole('menuitemcheckbox', { name: 'Welcome to Vice City' }).click();
-  await menu.click();
-  await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+  await chooseSetting(page, 'Dark');
+  await chooseSetting(page, 'Welcome to Vice City', 'button');
+  await chooseSetting(page, 'Русский');
   const russianChat = page.getByRole('complementary', { name: 'Чат о маршруте' });
   const privacy = russianChat.getByText('Приватность', { exact: true });
   const disclosure = russianChat.locator('.route-chat-privacy small');
@@ -1316,10 +1311,8 @@ test('scalable catalog opens a Russian dark-theme modal and restores focus', asy
       },
     }),
   );
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+  await chooseSetting(page, 'Dark');
+  await chooseSetting(page, 'Русский');
   await page.getByRole('button', { name: 'Меню', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Подключения', exact: true }).click();
   const setup = page
@@ -1401,8 +1394,7 @@ test('provider card rechecks connection with an accessible pending state', async
     return route.fulfill({ json: { available: true, connected: false } });
   });
   await page.emulateMedia({ colorScheme: 'dark' });
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+  await chooseSetting(page, 'Русский');
   await page.getByRole('button', { name: 'Меню', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Подключения', exact: true }).click();
   const card = page
@@ -1462,13 +1454,9 @@ for (const theme of ['light', 'dark'] as const) {
     await page.route('**/api/google-calendar?**', (route) =>
       route.fulfill({ json: { available: true, connected: false } }),
     );
-    await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page
-      .getByRole('menuitemradio', { name: theme === 'dark' ? 'Dark' : 'Light', exact: true })
-      .click();
+    await chooseSetting(page, theme === 'dark' ? 'Dark' : 'Light');
     if (theme === 'dark') {
-      await page.getByRole('button', { name: 'Menu', exact: true }).click();
-      await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+      await chooseSetting(page, 'Русский');
     }
     const labels =
       theme === 'dark'

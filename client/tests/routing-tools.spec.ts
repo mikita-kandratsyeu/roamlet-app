@@ -1,3 +1,4 @@
+import { chooseSetting } from './headerSettings';
 import { test, expect, type Page } from '@playwright/test';
 import { clickMapTool } from './mapControls';
 import { readFile } from 'node:fs/promises';
@@ -405,8 +406,7 @@ test('planner choices share translated accessible menus and remain inside the vi
   await surface.click();
   await expect(page.getByRole('menu')).toHaveClass(/planner-choice-menu/);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Меню', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Тёмная', exact: true }).click();
+  await chooseSetting(page, 'Тёмная');
   await expect(page.locator('html')).toHaveClass(/dark/);
   await profile.click();
   const colors = await page.getByRole('menu').evaluate((element) => {

@@ -13,20 +13,18 @@ import {
   Plug,
   Download,
   BotMessageSquare,
+  Settings,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { useActiveConnectionCount } from '../hooks/useActiveConnectionCount';
 import { useSavedRouteCount } from '../hooks/useSavedRouteCount';
 import { formatNumber } from '../i18n';
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
@@ -44,6 +42,7 @@ interface Props {
   onConnections: () => void;
   onPwa: () => void;
   pwaInstalled: boolean;
+  pwaInstallAvailable?: boolean;
   connectionStatus?: { online: boolean; assistantConnected: boolean };
   routeChat?: { open: boolean; onToggle: () => void; trigger: RefObject<HTMLButtonElement | null> };
 }
@@ -55,6 +54,7 @@ export function HeaderMenu({
   onConnections,
   onPwa,
   pwaInstalled,
+  pwaInstallAvailable,
   connectionStatus,
   routeChat,
 }: Props) {
@@ -88,8 +88,10 @@ export function HeaderMenu({
         : connectionCount.status === 'checking'
           ? t('Checking active connections…')
           : t('Active connection count unavailable');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [preferencesError, setPreferencesError] = useState(false);
+  const resetTrigger = useRef<HTMLButtonElement>(null);
   const cancelReset = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const failed = () => setPreferencesError(true);
@@ -265,24 +267,6 @@ export function HeaderMenu({
             }
           }}
         >
-          {!pwaInstalled && (
-            <>
-              <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onPwa)}>
-                <Download size={18} aria-hidden="true" />
-                <span>{t('App on this device')}</span>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="header-menu-separator" />
-            </>
-          )}
-          {compact && (
-            <DropdownMenuItem
-              className="header-menu-item mobile-new-route"
-              onSelect={() => activate(onNewRoute)}
-            >
-              <Plus size={18} aria-hidden="true" />
-              <span>{t('New route')}</span>
-            </DropdownMenuItem>
-          )}
           <DropdownMenuItem
             className="header-menu-item"
             aria-describedby={routesCountLabel ? savedRoutesId : undefined}
@@ -306,6 +290,15 @@ export function HeaderMenu({
               </>
             )}
           </DropdownMenuItem>
+          {compact && (
+            <DropdownMenuItem
+              className="header-menu-item mobile-new-route"
+              onSelect={() => activate(onNewRoute)}
+            >
+              <Plus size={18} aria-hidden="true" />
+              <span>{t('New route')}</span>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             className="header-menu-item"
             aria-describedby={connectionStatus && countLabel ? countId : undefined}
@@ -329,121 +322,24 @@ export function HeaderMenu({
               </>
             )}
           </DropdownMenuItem>
-          <DropdownMenuSeparator className="header-menu-separator" />
-          <DropdownMenuLabel className="header-menu-label">
-            {t('Language / LANGUAGE')}
-          </DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            aria-label={t('Language')}
-            value={i18n.resolvedLanguage}
-            onValueChange={(language) =>
-              activate(() => {
-                void i18n.changeLanguage(language);
-              })
-            }
+          <DropdownMenuItem
+            className="header-menu-item"
+            onSelect={() => activate(() => setSettingsOpen(true))}
           >
-            <DropdownMenuRadioItem className="header-menu-item header-menu-language" value="ru">
-              <span>Русский</span>
-              {i18n.resolvedLanguage === 'ru' && (
-                <Check className="preference-check" size={18} aria-hidden="true" />
-              )}
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem className="header-menu-item header-menu-language" value="en">
-              <span>English</span>
-              {i18n.resolvedLanguage === 'en' && (
-                <Check className="preference-check" size={18} aria-hidden="true" />
-              )}
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
+            <Settings size={18} aria-hidden="true" />
+            <span>{t('Settings')}</span>
+          </DropdownMenuItem>
           <DropdownMenuSeparator className="header-menu-separator" />
-          <div className="header-menu-theme-row">
-            <DropdownMenuLabel className="header-menu-label">{t('Theme')}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              className="header-menu-theme-options"
-              aria-label={t('Theme')}
-              value={theme}
-              onKeyDown={(event) => {
-                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-                event.preventDefault();
-                event.stopPropagation();
-                const items = Array.from(
-                  event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
-                );
-                const index = items.indexOf(document.activeElement as HTMLElement);
-                const direction = event.key === 'ArrowRight' ? 1 : -1;
-                items[(index + direction + items.length) % items.length]?.focus();
-              }}
-              onValueChange={(value) => {
-                if (isTheme(value)) activate(() => setTheme(value));
-              }}
-            >
-              {(
-                [
-                  ['light', 'Light', Sun],
-                  ['dark', 'Dark', Moon],
-                  ['system', 'System', Monitor],
-                ] as const
-              ).map(([value, label, Icon]) => (
-                <DropdownMenuRadioItem
-                  key={value}
-                  className="header-menu-item header-menu-theme-option"
-                  value={value}
-                  aria-label={t(label)}
-                  title={t(label)}
-                  textValue={t(label)}
-                >
-                  <Icon size={18} aria-hidden="true" />
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </div>
-          <p className="header-menu-note">
-            {t('System theme follows OS settings. Language and theme are saved locally.')}
-          </p>
-          <DropdownMenuCheckboxItem
-            className="header-menu-item header-menu-look-item header-menu-newyear-item"
-            checked={look === 'newyear'}
-            onSelect={(event) => {
-              event.preventDefault();
-              activate(() => setLook(look === 'newyear' ? 'default' : 'newyear'));
-            }}
-          >
-            <NewYearMark active={look === 'newyear'} />
-            <span>{t('New Year look')}</span>
-            {look === 'newyear' && (
-              <Check className="preference-check" size={18} aria-hidden="true" />
-            )}
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            className="header-menu-item header-menu-look-item header-menu-vice-item"
-            checked={look === 'vice'}
-            onSelect={(event) => {
-              event.preventDefault();
-              activate(() => setLook(look === 'vice' ? 'default' : 'vice'));
-            }}
-          >
-            <ViceMark active={look === 'vice'} />
-            <span>{t('Vice look')}</span>
-            {look === 'vice' && <Check className="preference-check" size={18} aria-hidden="true" />}
-          </DropdownMenuCheckboxItem>
-          <p className="header-menu-note">
-            {t('Keeps your light or dark theme and swaps the color palette.')}
-          </p>
-          <DropdownMenuSeparator className="header-menu-separator" />
+          {!pwaInstalled && (
+            <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onPwa)}>
+              <Download size={18} aria-hidden="true" />
+              <span>{t(pwaInstallAvailable ? 'Install app' : 'App on this device')}</span>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onHelp)}>
             <CircleHelp size={18} aria-hidden="true" />
             <span>{t('Help and data sources')}</span>
           </DropdownMenuItem>
-          <DropdownMenuItem
-            className="header-menu-item"
-            onSelect={() => activate(() => setResetOpen(true))}
-          >
-            <RotateCcw size={18} aria-hidden="true" />
-            <span>{t('Reset settings')}</span>
-          </DropdownMenuItem>
-          <p className="header-menu-note">
-            {t('Theme and language do not change the route, calculation or map position.')}
-          </p>
         </DropdownMenuContent>
       </DropdownMenu>
       {preferencesError && (
@@ -456,6 +352,97 @@ export function HeaderMenu({
           onDismiss={() => setPreferencesError(false)}
         />
       )}
+      {settingsOpen && (
+        <Dialog
+          title={t('Settings')}
+          onClose={() => setSettingsOpen(false)}
+          returnFocusRef={trigger}
+          contentClassName="settings-dialog"
+        >
+          <fieldset>
+            <legend>{t('Language')}</legend>
+            <ToggleGroup
+              type="single"
+              role="radiogroup"
+              aria-label={t('Language')}
+              className="settings-options"
+              value={i18n.resolvedLanguage}
+              onValueChange={(language) => {
+                if (language) void i18n.changeLanguage(language);
+              }}
+            >
+              {(
+                [
+                  ['ru', 'Русский'],
+                  ['en', 'English'],
+                ] as const
+              ).map(([value, label]) => (
+                <ToggleGroupItem key={value} value={value} lang={value}>
+                  {label}
+                  {i18n.resolvedLanguage === value && <Check size={16} aria-hidden="true" />}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </fieldset>
+          <fieldset>
+            <legend>{t('Theme')}</legend>
+            <ToggleGroup
+              type="single"
+              role="radiogroup"
+              aria-label={t('Theme')}
+              className="settings-options settings-theme-options"
+              value={theme}
+              onValueChange={(value) => {
+                if (isTheme(value)) setTheme(value);
+              }}
+            >
+              {(
+                [
+                  ['light', 'Light', Sun],
+                  ['dark', 'Dark', Moon],
+                  ['system', 'Follow system', Monitor],
+                ] as const
+              ).map(([value, label, Icon]) => (
+                <ToggleGroupItem key={value} value={value}>
+                  <Icon size={18} aria-hidden="true" />
+                  <span>{t(label)}</span>
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </fieldset>
+          <fieldset>
+            <legend>{t('Visual styles')}</legend>
+            <div className="settings-looks">
+              {(
+                [
+                  ['newyear', 'New Year look', NewYearMark],
+                  ['vice', 'Vice look', ViceMark],
+                ] as const
+              ).map(([value, label, Mark]) => (
+                <Button
+                  key={value}
+                  variant="outline"
+                  className={`settings-look settings-look-${value}`}
+                  aria-pressed={look === value}
+                  onClick={() => setLook(look === value ? 'default' : value)}
+                >
+                  <Mark active={look === value} />
+                  <span>{t(label)}</span>
+                  {look === value && (
+                    <Check className="settings-look-check" size={18} aria-hidden="true" />
+                  )}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="settings-reset">
+            <Button ref={resetTrigger} variant="outline" onClick={() => setResetOpen(true)}>
+              <RotateCcw size={18} aria-hidden="true" />
+              {t('Reset settings')}
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {resetOpen && (
         <Dialog
           title={t('Reset settings')}
@@ -465,6 +452,7 @@ export function HeaderMenu({
           compact
           onClose={() => setResetOpen(false)}
           initialFocusRef={cancelReset}
+          returnFocusRef={resetTrigger}
         >
           <div className="button-row dialog-actions">
             <Button

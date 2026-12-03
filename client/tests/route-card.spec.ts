@@ -1,3 +1,4 @@
+import { chooseSetting } from './headerSettings';
 import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 
@@ -27,11 +28,9 @@ test.beforeEach(async ({ page }) => {
 test('AI export preview stays private and usable in both languages and themes', async ({ page, context }, testInfo) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   for (const language of ['en', 'ru']) {
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page.getByRole('menuitemradio', { name: language === 'ru' ? 'Русский' : 'English' }).click();
+    await chooseSetting(page, language === 'ru' ? 'Русский' : 'English');
     for (const theme of ['light', 'dark']) {
-      await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-      await page.locator('.header-menu-theme-option').nth(theme === 'dark' ? 1 : 0).click();
+      await chooseSetting(page, theme === 'dark' ? /^(Dark|Тёмная)$/ : /^(Light|Светлая)$/);
       await page.getByRole('button', { name: /^(Route actions|Действия с маршрутом)$/ }).click();
       await page.getByRole('menuitem', { name: /^(Export|Экспорт)$/ }).click();
       const dialog = page.getByRole('dialog', { name: /^(Export route|Экспорт маршрута)$/ });
@@ -107,10 +106,7 @@ test('planned-route badge text is vertically centered in both languages and them
   page,
 }) => {
   for (const language of ['en', 'ru']) {
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page
-      .getByRole('menuitemradio', { name: language === 'ru' ? 'Русский' : 'English' })
-      .click();
+    await chooseSetting(page, language === 'ru' ? 'Русский' : 'English');
     await page.getByRole('button', { name: /^(Export|Экспорт)$/, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /^(Export route|Экспорт маршрута)$/ });
     await dialog.getByRole('button', { name: /^(Export format|Формат экспорта)$/ }).click();
@@ -361,10 +357,7 @@ test('social export layout and shared scrollbars work in both languages and them
       color: getComputedStyle(element).scrollbarColor,
     }));
   for (const language of ['en', 'ru']) {
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page
-      .getByRole('menuitemradio', { name: language === 'ru' ? 'Русский' : 'English' })
-      .click();
+    await chooseSetting(page, language === 'ru' ? 'Русский' : 'English');
     for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
       const menuScrollbar = await page.locator('.header-menu-panel').evaluate((element) => ({
@@ -372,10 +365,8 @@ test('social export layout and shared scrollbars work in both languages and them
         color: getComputedStyle(element).scrollbarColor,
       }));
       expect(menuScrollbar).toEqual(await plannerScrollbar());
-      await page
-        .locator('.header-menu-theme-option')
-        .nth(theme === 'dark' ? 1 : 0)
-        .click();
+      await page.keyboard.press('Escape');
+      await chooseSetting(page, theme === 'dark' ? /^(Dark|Тёмная)$/ : /^(Light|Светлая)$/);
       await page.getByRole('button', { name: /^(Export|Экспорт)$/ }).click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: /^(Export format|Формат экспорта)$/ }).click();
@@ -504,8 +495,7 @@ for (const language of ['en', 'ru']) {
   }, testInfo) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     if (language === 'ru') {
-      await page.getByRole('button', { name: 'Menu', exact: true }).click();
-      await page.getByRole('menuitemradio', { name: 'Русский' }).click();
+      await chooseSetting(page, 'Русский');
     }
     await page.getByRole('button', { name: /^(Export|Экспорт)$/, exact: true }).click();
     const dialog = page.getByRole('dialog');

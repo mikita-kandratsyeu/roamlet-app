@@ -254,8 +254,13 @@ function openRouteAction(routeName: string, action: 'Edit' | 'Duplicate' | 'Dele
   return trigger;
 }
 function selectLanguage(label: string) {
+  openSettings();
+  fireEvent.click(screen.getByRole('radio', { name: label }));
+  fireEvent.click(screen.getByRole('button', { name: /^(Close dialog|Закрыть диалог)$/ }));
+}
+function openSettings() {
   openMenu();
-  fireEvent.click(screen.getByRole('menuitemradio', { name: label }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /^(Settings|Настройки)$/ }));
 }
 function addCoordinates(texts: string[]) {
   const latitude = screen.getByRole('textbox', { name: 'Latitude' });
@@ -1317,11 +1322,13 @@ describe('route planner interactions', () => {
     expect(provider.calculateRoute).toHaveBeenCalledTimes(1);
     cleanup();
     render(<App />);
-    openMenu();
-    expect(screen.getByRole('menuitemradio', { name: 'Русский' })).toHaveAttribute(
+    openSettings();
+    expect(screen.getByRole('radio', { name: 'Русский' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть диалог' }));
+    openMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Мои маршруты' }));
     expect(
       await screen.findByRole('button', { name: 'Открыть River escape' }),

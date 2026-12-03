@@ -1,3 +1,4 @@
+import { chooseSetting, closeSettings, openSettings } from './headerSettings';
 import { clickMapTool, mapTool } from './mapControls';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -310,10 +311,8 @@ test('language, appearance and map view persist without automatic geolocation', 
   const camera = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('roamlet:map-view:v1')!),
   );
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Русский', exact: true }).click();
+  await chooseSetting(page, 'Dark');
+  await chooseSetting(page, 'Русский');
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
@@ -342,12 +341,13 @@ test('reset settings confirms without deleting a draft or saved routes', async (
   await clickMapTool(page, 'Manual drawing');
   await addPoint(page, '47.26, 11.4');
   await addPoint(page, '47.27, 11.41');
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Reset settings', exact: true }).click();
+  const settings = await openSettings(page);
+  await settings.getByRole('button', { name: 'Reset settings', exact: true }).click();
   await page
-    .getByRole('dialog')
+    .getByRole('dialog', { name: 'Reset settings', exact: true })
     .getByRole('button', { name: 'Reset settings', exact: true })
     .click();
+  await closeSettings(page);
   await expect(page.locator('.waypoint-marker')).toHaveCount(2);
   await page.waitForTimeout(1200);
   await page.reload();

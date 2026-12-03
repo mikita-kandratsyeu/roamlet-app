@@ -1098,7 +1098,7 @@ test('waypoint-only GPX remains usable and cannot crash route conversion', async
 test('device dialog repairs an incomplete active cache without reloading the app', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'App on this device', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^(App on this device|Install app)$/ }).click();
   await expect(page.getByText('Ready to work offline', { exact: true })).toBeVisible();
   await page.evaluate(async () => {
     for (const key of await caches.keys()) {
@@ -1107,7 +1107,7 @@ test('device dialog repairs an incomplete active cache without reloading the app
   });
   await page.reload();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'App on this device', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^(App on this device|Install app)$/ }).click();
   await expect(page.getByText('Offline preparation could not be verified', { exact: true })).toBeVisible();
   let reloads = 0;
   page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) reloads++; });
@@ -1136,12 +1136,12 @@ test('device dialog explains a waiting update without reloading an open editor',
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration('/'))?.update(); });
     await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration('/'))?.waiting));
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'App on this device', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^(App on this device|Install app)$/ }).click();
     await expect(page.getByText('An update is ready. It will apply on the next app launch or reload, not while you are editing.', { exact: true })).toBeVisible();
     expect(reloads).toBe(0);
     await page.reload();
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'App on this device', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^(App on this device|Install app)$/ }).click();
     await expect(page.getByText('Ready to work offline', { exact: true })).toBeVisible();
     expect(await page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration('/'))?.waiting))).toBe(false);
     expect(reloads).toBe(2);
@@ -1156,7 +1156,7 @@ test('device dialog explains a waiting update without reloading an open editor',
 test('device dialog verifies the production offline shell and remains available after offline reload', async ({ page, context }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'App on this device', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^(App on this device|Install app)$/ }).click();
   const dialog = page.getByRole('dialog', { name: 'App on this device', exact: true });
   await expect(dialog.getByText('Ready to work offline', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Available offline', exact: true })).toBeVisible();
@@ -1165,7 +1165,7 @@ test('device dialog verifies the production offline shell and remains available 
   await context.setOffline(true);
   await page.reload();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'App on this device', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^(App on this device|Install app)$/ }).click();
   await expect(dialog.getByText('Ready to work offline', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Open My routes', exact: true })).toBeEnabled();
 });

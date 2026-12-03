@@ -1,3 +1,4 @@
+import { chooseSetting } from './headerSettings';
 import { test, expect, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 const calendarCard = (page: Page) =>
@@ -241,12 +242,8 @@ test('event preview uses localized dates, grouped settings and full-width offlin
       'Скачать .ics',
     ],
   ]) {
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page.getByRole('menuitemradio', { name: theme, exact: true }).click();
-    await page.getByRole('button', { name: /^(Menu|Меню)$/ }).click();
-    await page
-      .getByRole('menuitemradio', { name: language === 'ru' ? 'Русский' : 'English', exact: true })
-      .click();
+    await chooseSetting(page, theme);
+    await chooseSetting(page, language === 'ru' ? 'Русский' : 'English');
     await page
       .getByRole('button', { name: /^(Export calendar \(\.ics\)|Экспорт в календарь \(\.ics\))$/ })
       .click();

@@ -1,3 +1,4 @@
+import { chooseSetting } from './headerSettings';
 import { test, expect } from '@playwright/test';
 
 const key = 'roamlet:disclaimer:v1';
@@ -173,8 +174,7 @@ test('the disclaimer precedes draft recovery and language switching still works'
   await page.getByRole('button', { name: 'Route actions' }).click();
   await expect(page.getByRole('menuitem', { name: 'Export', exact: true })).toBeEnabled();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Русский' }).click();
+  await chooseSetting(page, 'Русский');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await page.reload();
   await expect(page.getByRole('dialog', { name: 'Перед планированием' })).toHaveCount(0);
