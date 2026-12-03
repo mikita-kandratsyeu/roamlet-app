@@ -7,6 +7,11 @@ import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
 import { AI_SESSION_SECONDS } from '../../../../shared/ai-session.mjs';
 import { AI_MODELS } from '../../../../shared/ai-models.mjs';
 import {
+  readSocialSuggestion,
+  type SocialFacts,
+  type SocialSuggestion,
+} from '../../../../shared/ai-social.mjs';
+import {
   CHAT_ANSWER_LIMIT,
   CHAT_MAP_TARGETS,
   CHAT_POINT_LIMIT,
@@ -45,6 +50,7 @@ export type AiOperation =
   | { action: 'check'; remember?: true }
   | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary }
   | { action: 'compare'; language: 'ru' | 'en'; comparison: TimeScenarioComparison }
+  | { action: 'social'; language: 'ru' | 'en'; facts: SocialFacts }
   | ({
       action: 'chat';
       language: 'ru' | 'en';
@@ -82,6 +88,8 @@ export function aiErrorMessage(error: unknown) {
       return 'Check the API key, model or route summary.';
     case 'invalid-review':
       return 'The AI provider returned an incomplete review. Try again.';
+    case 'invalid-social':
+      return 'The AI provider returned no usable social media suggestion. Try again.';
     case 'invalid-chat':
       return 'The AI provider returned no usable reply. Try again.';
     case 'incomplete-chat':
@@ -186,6 +194,11 @@ export async function requestAi(
 ): Promise<string>;
 export async function requestAi(
   credentials: AiConnectionState,
+  operation: Extract<AiOperation, { action: 'social' }>,
+  signal: AbortSignal,
+): Promise<SocialSuggestion>;
+export async function requestAi(
+  credentials: AiConnectionState,
   operation: Extract<AiOperation, { action: 'chat' }>,
   signal: AbortSignal,
   onProgress?: (step: AiChatProgress) => void,
@@ -195,7 +208,7 @@ export async function requestAi(
   operation: AiOperation,
   signal: AbortSignal,
   onProgress?: (step: AiChatProgress) => void,
-): Promise<AiConnectionState | AiReviewResult | AiChatAnswer | string> {
+): Promise<AiConnectionState | AiReviewResult | AiChatAnswer | SocialSuggestion | string> {
   const { provider, model } = connection;
   const key = 'key' in connection ? connection.key : undefined;
   const data = await postAi(
@@ -221,6 +234,12 @@ export async function requestAi(
   if (operation.action === 'review') {
     if ('review' in data && isAiReview(data.review)) return data.review;
     throw new Error('invalid-review');
+  }
+  if (operation.action === 'social') {
+    const suggestion =
+      'suggestion' in data && readSocialSuggestion(data.suggestion, operation.facts);
+    if (suggestion) return suggestion;
+    throw new Error('invalid-social');
   }
   if (operation.action === 'chat' && 'answer' in data) {
     const answer = data.answer;

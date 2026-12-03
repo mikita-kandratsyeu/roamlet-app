@@ -42,6 +42,52 @@ async function request(handler, body, overrides = {}) {
   return { status: res.statusCode, headers, body: json, events };
 }
 
+test('social media suggestions send only allowlisted route facts and validate the design', async () => {
+  const facts = {
+    activity: 'hiking',
+    format: 'story',
+    tone: 'inspiring',
+    distanceMetres: 2400,
+  };
+  const suggestion = {
+    title: 'A short walk ahead',
+    caption: 'A 2.4 km walk on the plan.',
+    template: 'minimal',
+    accent: 'teal',
+    metrics: ['distanceMetres'],
+  };
+  let output = suggestion;
+  let calls = 0;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (_url, { body }) => {
+      const payload = JSON.parse(body);
+      assert.deepEqual(JSON.parse(payload.messages[1].content), facts);
+      assert.match(payload.messages[0].content, /Russian/);
+      assert.equal(payload.tools, undefined);
+      calls++;
+      return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] });
+    },
+  });
+  const operation = { ...base, action: 'social', language: 'ru', facts };
+  const invalid = await request(handler, { ...operation, facts: { ...facts, title: 'Private' } });
+  assert.equal(invalid.status, 400);
+  assert.equal(calls, 0);
+  const result = await request(handler, operation);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { suggestion });
+  for (output of [
+    { ...suggestion, template: 'elevation' },
+    { ...suggestion, metrics: ['ascentMetres'] },
+    { ...suggestion, title: 'x'.repeat(81) },
+  ]) {
+    const rejected = await request(handler, operation);
+    assert.equal(rejected.status, 502);
+    assert.equal(rejected.body.error.code, 'invalid-social');
+  }
+});
+
 test('all AI providers can run bounded local chat tools before replying', async (t) => {
   const providers = [
     ['openai', 'gpt-6-luna', 'https://api.openai.com/v1/chat/completions'],

@@ -4,7 +4,7 @@
 
 ## Connections
 
-The menu badge next to **Connections** counts an enabled AI connection and confirmed Google Drive, Google Calendar and GitHub sessions. When the menu opens online, the badge shows a spinner while sessions are checked. No account data is shown in the badge. The badge is hidden when there are no active connections and shows a dash when the count cannot be checked.
+The menu badge next to **Connections** counts an enabled AI connection and confirmed Google Drive, Google Calendar and GitHub sessions. When the menu opens online, sessions are checked in the background. The badge shows only a confirmed positive count, with no account data. It stays hidden while checks are pending, when the count is zero, or when the count is unavailable.
 
 Sonner notifications stay above open dialogs regardless of notification type; dismissing a notification does not close the dialog.
 

@@ -790,6 +790,7 @@ test('DeepSeek route chat resolves named places before automatically routing app
   await menu.click();
   const library = page.getByRole('menuitem', { name: 'My routes', exact: true });
   await expect(library).toHaveAccessibleDescription('Saved routes: 1');
+  await expect(connections).toHaveAccessibleDescription('Active connections: 1');
   const routeBadge = await library.locator('[data-slot="badge"]').boundingBox();
   const connectionBadge = await connections.locator('[data-slot="badge"]').boundingBox();
   if (!routeBadge || !connectionBadge) throw new Error('Expected both menu counts');

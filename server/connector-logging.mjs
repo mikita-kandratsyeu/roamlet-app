@@ -8,6 +8,7 @@ const CODES = new Set([
   'invalid-chat',
   'invalid-data',
   'invalid-review',
+  'invalid-social',
   'local',
   'network',
   'not-found',

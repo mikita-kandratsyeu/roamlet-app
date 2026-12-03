@@ -9,14 +9,16 @@ export function useActiveConnectionCount(enabled: boolean): SessionCount {
   const [result, setResult] = useState<SessionCount>({ status: 'checking' });
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setResult((previous) => (previous.status === 'checking' ? previous : { status: 'checking' }));
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     const deadline = setTimeout(() => {
       setResult({ status: 'unavailable' });
       controller.abort();
     }, 5_000);
-    setResult({ status: 'checking' });
     void Promise.all([
       getGitHubSession(signal),
       getGoogleDriveSession(signal),

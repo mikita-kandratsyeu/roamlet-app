@@ -2571,6 +2571,8 @@ export default function App() {
       {exportRoute && !secondaryScreenOpen && (
         <ExportDialog
           route={exportRoute}
+          connection={aiConnection}
+          online={online}
           personalTime={{ speedKmh: speeds[exportRoute.activity], stopsMinutes, fitness, surface }}
           onDownload={download}
           onClose={() => setExportRoute(null)}

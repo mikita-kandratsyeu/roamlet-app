@@ -5,7 +5,6 @@ import {
   Check,
   CircleHelp,
   Library,
-  LoaderCircle,
   Monitor,
   Moon,
   Orbit,
@@ -81,15 +80,14 @@ export function HeaderMenu({
     connectionCount.status === 'ready'
       ? connectionCount.count + Number(Boolean(connectionStatus?.assistantConnected))
       : null;
-  const count = activeConnections === null ? null : formatNumber(activeConnections);
+  const count =
+    activeConnections !== null && activeConnections > 0 ? formatNumber(activeConnections) : null;
   const countLabel =
-    activeConnections === 0
-      ? null
-      : count !== null
-        ? t('Active connections: {{total}}', { total: count })
-        : connectionCount.status === 'checking'
-          ? t('Checking active connections…')
-          : t('Active connection count unavailable');
+    count !== null
+      ? t('Active connections: {{total}}', { total: count })
+      : connectionStatus && connectionCount.status === 'unavailable'
+        ? t('Active connection count unavailable')
+        : null;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [preferencesError, setPreferencesError] = useState(false);
@@ -303,32 +301,25 @@ export function HeaderMenu({
           </DropdownMenuItem>
           <DropdownMenuItem
             className="header-menu-item"
-            aria-describedby={connectionStatus && countLabel ? countId : undefined}
+            aria-describedby={countLabel ? countId : undefined}
             onSelect={() => activate(onConnections)}
           >
             <Plug size={18} aria-hidden="true" />
             <span>{t('Connections')}</span>
-            {connectionStatus && countLabel && (
-              <>
-                <Badge
-                  className="header-menu-count"
-                  variant="secondary"
-                  aria-hidden="true"
-                  title={countLabel}
-                >
-                  {connectionCount.status === 'checking' ? (
-                    <LoaderCircle
-                      className="size-3 text-current motion-safe:animate-spin"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    (count ?? '—')
-                  )}
-                </Badge>
-                <span hidden id={countId}>
-                  {countLabel}
-                </span>
-              </>
+            {count !== null && countLabel && (
+              <Badge
+                className="header-menu-count"
+                variant="secondary"
+                aria-hidden="true"
+                title={countLabel}
+              >
+                {count}
+              </Badge>
+            )}
+            {countLabel && (
+              <span hidden id={countId}>
+                {countLabel}
+              </span>
             )}
           </DropdownMenuItem>
           <DropdownMenuItem

@@ -7,6 +7,7 @@ import { generateRouteCard } from '../services/routeCard';
 import type { PlannedRoute } from '../domain/types';
 import i18n from '../i18n';
 import { PREFERENCES_KEY } from '../domain/preferences';
+import { AI_PROVIDERS } from '../services/connectors/aiAssistant';
 
 vi.mock('../services/routeCard', () => ({ generateRouteCard: vi.fn() }));
 const route: PlannedRoute = {
@@ -27,6 +28,11 @@ const route: PlannedRoute = {
   updatedAt: '',
 };
 const blob = new Blob(['png'], { type: 'image/png' });
+const connection = {
+  provider: 'openai',
+  model: AI_PROVIDERS.openai.model,
+  key: 'synthetic',
+} as const;
 const revoke = vi.fn();
 beforeEach(async () => {
   render(<Toaster />);
@@ -61,6 +67,121 @@ it('keeps privacy guidance compact, accessible and expandable without generating
   expect(details).toHaveAttribute('open');
   expect(screen.getByText(/Hides all route portions/)).toBeVisible();
   expect(generateRouteCard).not.toHaveBeenCalled();
+});
+
+it('requests AI suggestions explicitly with anonymous facts and applies each part separately', async () => {
+  const user = userEvent.setup();
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json({
+      suggestion: {
+        title: 'A hike on the horizon',
+        caption: 'A 12.4 km hike is on the plan.',
+        template: 'minimal',
+        accent: 'teal',
+        metrics: ['durationSeconds'],
+      },
+    }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <RouteCardExport
+      route={{ ...route, description: 'Private notes' }}
+      connection={connection}
+      online
+    />,
+  );
+  const title = screen.getByRole('textbox', { name: 'Image title' });
+  const caption = screen.getByRole('textbox', { name: 'Publication caption' });
+  await user.click(screen.getByRole('button', { name: 'Caption tone' }));
+  await user.click(screen.getByRole('menuitemradio', { name: 'Inspiring' }));
+  expect(fetcher).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Suggest with AI' }));
+  await screen.findByText('A hike on the horizon');
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+    provider: 'openai',
+    model: connection.model,
+    action: 'social',
+    language: 'en',
+    facts: {
+      activity: 'hiking',
+      format: 'post',
+      tone: 'inspiring',
+      distanceMetres: 12400,
+      durationSeconds: 600,
+    },
+  });
+  expect(title).toHaveValue(route.name);
+  expect(caption).not.toHaveValue('A 12.4 km hike is on the plan.');
+  await user.click(screen.getByRole('button', { name: 'Apply caption' }));
+  expect(caption).toHaveValue('A 12.4 km hike is on the plan.');
+  expect(title).toHaveValue(route.name);
+  await user.click(screen.getByRole('button', { name: 'Apply title' }));
+  expect(title).toHaveValue('A hike on the horizon');
+  expect(screen.getByRole('radio', { name: 'Adventure' })).toHaveAttribute('data-state', 'on');
+  await user.click(screen.getByRole('button', { name: 'Apply design' }));
+  await user.click(screen.getByRole('button', { name: 'Create preview' }));
+  await screen.findByRole('img', { name: 'Generated route image' });
+  expect(generateRouteCard).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: 'A hike on the horizon',
+      template: 'minimal',
+      accent: 'teal',
+      privacyRadius: 0,
+      segments: route.segments,
+      metrics: [{ label: 'Time estimate', value: '10 min' }],
+    }),
+    expect.any(AbortSignal),
+  );
+  expect(caption).toHaveValue('A 12.4 km hike is on the plan.');
+});
+
+it('cancels suggestions when switching format and leaves local export available offline', async () => {
+  const user = userEvent.setup();
+  const fetcher = vi.fn<typeof fetch>(() => new Promise(() => {}));
+  vi.stubGlobal('fetch', fetcher);
+  const { rerender } = render(<RouteCardExport route={route} connection={connection} online />);
+  await user.click(screen.getByRole('button', { name: 'Suggest with AI' }));
+  const signal = fetcher.mock.calls[0]?.[1]?.signal;
+  expect(signal?.aborted).toBe(false);
+  await user.click(screen.getByRole('radio', { name: /Story/ }));
+  expect(signal?.aborted).toBe(true);
+  rerender(<RouteCardExport route={route} connection={connection} online={false} />);
+  expect(screen.getByRole('button', { name: 'Suggest with AI' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Create preview' }));
+  expect(await screen.findByRole('img', { name: 'Generated route image' })).toBeVisible();
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it('rejects an unusable AI response and allows a retry without changing the draft', async () => {
+  const user = userEvent.setup();
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ suggestion: { title: 'Incomplete' } }))
+    .mockResolvedValueOnce(
+      Response.json({
+        suggestion: {
+          title: 'A day out',
+          caption: 'A hike to look forward to.',
+          template: 'adventure',
+          accent: 'blue',
+          metrics: ['distanceMetres'],
+        },
+      }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  render(<RouteCardExport route={route} connection={connection} online />);
+  const suggest = screen.getByRole('button', { name: 'Suggest with AI' });
+  await user.click(suggest);
+  expect(
+    await screen.findByText(
+      'The AI provider returned no usable social media suggestion. Try again.',
+    ),
+  ).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Apply title' })).not.toBeInTheDocument();
+  await user.click(suggest);
+  expect(await screen.findByText('A day out')).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'Image title' })).toHaveValue(route.name);
 });
 
 it('shows accent color swatches without text and keeps their accessible names', () => {

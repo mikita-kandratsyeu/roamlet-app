@@ -150,6 +150,74 @@ test('planned-route badge text is vertically centered in both languages and them
   }
 });
 
+test('connected AI suggests social copy and design without changing the route', async ({
+  page,
+}) => {
+  let suggestions = 0;
+  await page.route(/\/api\/(github|google-drive|google-calendar)\?/, (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/ai-assistant', async (request) => {
+    const body = request.request().postDataJSON();
+    if (body.action === 'capabilities')
+      return request.fulfill({ json: { rememberAvailable: false } });
+    if (body.action === 'check') return request.fulfill({ json: { connected: true } });
+    expect(body.action).toBe('social');
+    expect(body.facts).toEqual({
+      activity: 'hiking',
+      format: 'post',
+      tone: 'informative',
+      distanceMetres: expect.any(Number),
+      durationSeconds: expect.any(Number),
+      ascentMetres: expect.any(Number),
+    });
+    suggestions++;
+    return request.fulfill({
+      json: {
+        suggestion: {
+          title: 'Weekend trail plan',
+          caption: 'A new hiking plan for the weekend.',
+          template: 'elevation',
+          accent: 'teal',
+          metrics: ['distanceMetres', 'ascentMetres'],
+        },
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Connections', exact: true }).click();
+  await page
+    .getByRole('list', { name: 'Planning assistant' })
+    .getByRole('button', { name: 'Set up connection' })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-social-key');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(setup).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await page.getByRole('button', { name: 'Route actions' }).click();
+  await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export route', exact: true });
+  await dialog.getByRole('button', { name: 'Export format' }).click();
+  await page.getByRole('menuitemradio', { name: 'For social media' }).click();
+  const ai = dialog.getByRole('region', { name: 'AI suggestions for social media' });
+  const title = dialog.getByRole('textbox', { name: 'Image title' });
+  await expect(ai).toBeVisible();
+  expect(suggestions).toBe(0);
+  await ai.getByRole('button', { name: 'Suggest with AI' }).click();
+  await expect(ai.getByText('Weekend trail plan')).toBeVisible();
+  await expect(title).toHaveValue('Forest escape');
+  await ai.getByRole('button', { name: 'Apply title' }).click();
+  await ai.getByRole('button', { name: 'Apply caption' }).click();
+  await ai.getByRole('button', { name: 'Apply design' }).click();
+  await expect(title).toHaveValue('Weekend trail plan');
+  await expect(dialog.getByRole('textbox', { name: 'Publication caption' })).toHaveValue(
+    'A new hiking plan for the weekend.',
+  );
+  await expect(dialog.getByRole('radio', { name: 'Relief' })).toBeChecked();
+  await expect(dialog.getByRole('heading', { name: 'Forest escape' })).toBeVisible();
+});
+
 test('route image is generated on demand with real PNG sizes, privacy and preserved GPX', async ({
   page,
 }, testInfo) => {

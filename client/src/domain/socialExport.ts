@@ -5,6 +5,40 @@ import type {
   RouteCardTemplate,
   RouteCardTheme,
 } from './routeCard';
+import { SOCIAL_METRIC_LIMIT, type SocialFacts } from '../../../shared/ai-social.mjs';
+import type { PlannedRoute } from './types';
+
+export const socialTemplateLabels = {
+  minimal: 'Minimalism',
+  adventure: 'Adventure',
+  elevation: 'Relief',
+} as const satisfies Record<RouteCardTemplate, string>;
+
+export const socialAccentLabels = {
+  green: 'Forest green',
+  blue: 'Lake blue',
+  orange: 'Sunset orange',
+  teal: 'Lagoon turquoise',
+  violet: 'Heather violet',
+  rose: 'Berry pink',
+} as const satisfies Record<RouteCardAccent, string>;
+
+export function socialRouteFacts(
+  { activity, stats }: Pick<PlannedRoute, 'activity' | 'stats'>,
+  format: RouteCardFormat,
+  ascent: number | undefined,
+): Omit<SocialFacts, 'tone'> {
+  const facts: Omit<SocialFacts, 'tone'> = { activity, format };
+  for (const [key, value] of [
+    ['distanceMetres', stats.distance],
+    ['durationSeconds', stats.duration],
+    ['ascentMetres', ascent],
+  ] as const) {
+    if (value !== undefined && Number.isFinite(value) && value >= 0 && value <= SOCIAL_METRIC_LIMIT)
+      facts[key] = Math.round(value);
+  }
+  return facts;
+}
 
 export interface SocialExportPreferences {
   format: RouteCardFormat;

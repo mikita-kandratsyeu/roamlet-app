@@ -23,6 +23,7 @@ import { exportGpx, gpxFilename } from '../domain/gpx';
 import { measureElevation } from '../domain/stats';
 import { formatDistance, formatDuration } from '../domain/format';
 import type { PlannedRoute } from '../domain/types';
+import type { AiConnectionState } from '../services/connectors/aiAssistant';
 import { formatNumber, translateMessage } from '../i18n';
 import './ExportDialog.css';
 
@@ -80,11 +81,15 @@ function useRouteExportFacts(route: PlannedRoute) {
 
 export function ExportDialog({
   route,
+  connection,
+  online,
   personalTime,
   onDownload,
   onClose,
 }: {
   route: PlannedRoute;
+  connection?: AiConnectionState | null;
+  online?: boolean;
   personalTime?: PersonalTimeOptions;
   onDownload: (file: Blob, filename: string) => void;
   onClose: () => void;
@@ -210,6 +215,8 @@ export function ExportDialog({
           ) : mode === 'image' ? (
             <RouteCardExport
               route={route}
+              connection={connection}
+              online={online}
               personalTime={personalTime}
               elevationGain={showElevation ? elevationGain : undefined}
               actionsContainer={actionsContainer}

@@ -18,6 +18,17 @@ import {
   validChatPlan,
   validPlaceQuery,
 } from '../shared/ai-chat.mjs';
+import {
+  SOCIAL_ACCENTS,
+  SOCIAL_CAPTION_LIMIT,
+  SOCIAL_FORMATS,
+  SOCIAL_METRIC_LIMIT,
+  SOCIAL_METRICS,
+  SOCIAL_TEMPLATES,
+  SOCIAL_TITLE_LIMIT,
+  SOCIAL_TONES,
+  readSocialSuggestion,
+} from '../shared/ai-social.mjs';
 import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
 import { RequestError } from './routing-contract.mjs';
 import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
@@ -44,6 +55,7 @@ const SESSION_ID = /^[a-f0-9]{32}$/;
 const errors = {
   'invalid-data': 'Invalid AI assistant request.',
   'invalid-review': 'The provider did not return a complete route review.',
+  'invalid-social': 'The provider did not return a usable social media suggestion.',
   'invalid-chat': 'The provider did not return a usable route chat reply.',
   'incomplete-chat': 'The provider stopped before completing the route chat reply.',
   'places-not-configured': 'Place search is not configured on this deployment.',
@@ -218,6 +230,25 @@ function reviewInstructions(language, detailed) {
 The numerical units are metres and seconds; use readable kilometres and minutes in your reply. Do not invent terrain, weather, trail access, daylight, opening hours, stops, heights, route conditions or safety. Do not certify the route as safe. Offer concrete, conditional adjustments, and distinguish recommendations from supplied facts.`;
 }
 
+function socialMessages(language, facts) {
+  const metrics = SOCIAL_METRICS.filter((metric) => Object.hasOwn(facts, metric));
+  const templates = SOCIAL_TEMPLATES.filter(
+    (template) => template !== 'elevation' || facts.ascentMetres !== undefined,
+  );
+  return [
+    {
+      role: 'system',
+      content: `Draft social media copy and suggest a design for a planned (not completed) route. Write in ${language === 'ru' ? 'Russian' : 'English'}, matching the supplied tone and format (use a very short caption for a story). Use only the supplied facts. Do not invent places, terrain, weather, access, or safety claims. Duration is an original estimate. Convert metres and seconds into readable units when useful; do not invent unavailable figures. Return only a JSON object with exactly these keys:
+- title: single line, at most ${SOCIAL_TITLE_LIMIT} characters.
+- caption: plain text, no links, at most ${SOCIAL_CAPTION_LIMIT} characters.
+- template: one of ${templates.join(', ')}.
+- accent: one of ${SOCIAL_ACCENTS.join(', ')}.
+- metrics: ${metrics.length ? `an array of one to ${metrics.length} distinct keys selected from ${metrics.join(', ')}.` : 'an empty array.'}`,
+    },
+    { role: 'user', content: JSON.stringify(facts) },
+  ];
+}
+
 function validModel({ provider, model }) {
   return (
     typeof provider === 'string' &&
@@ -244,6 +275,7 @@ function validRequest(input) {
         'pointCount',
         'comparisonRoutes',
         'names',
+        'facts',
       ],
     )
   )
@@ -271,6 +303,19 @@ function validRequest(input) {
       input.names.every(validPlaceQuery)
     );
   if (!['en', 'ru'].includes(input.language)) return false;
+  if (input.action === 'social') {
+    const { facts } = input;
+    return (
+      hasFields(input, [...base, 'language', 'facts'], ['sessionId']) &&
+      hasFields(facts, ['activity', 'format', 'tone'], SOCIAL_METRICS) &&
+      ['cycling', 'hiking'].includes(facts.activity) &&
+      SOCIAL_FORMATS.includes(facts.format) &&
+      SOCIAL_TONES.includes(facts.tone) &&
+      SOCIAL_METRICS.every(
+        (metric) => !Object.hasOwn(facts, metric) || inRange(facts[metric], 0, SOCIAL_METRIC_LIMIT),
+      )
+    );
+  }
   if (input.action === 'compare') {
     if (!hasFields(input, [...base, 'language', 'comparison'], ['sessionId'])) return false;
     const { comparison } = input;
@@ -801,6 +846,7 @@ export function createAiAssistantHandler({
       }
       const check = action === 'check';
       const comparing = action === 'compare';
+      const social = action === 'social';
       const chat = action === 'chat' ? chatMessages(input) : null;
       const detailed = action === 'review' && Object.hasOwn(input.summary, 'details');
       const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 1000 : chat ? 900 : 600;
@@ -860,7 +906,10 @@ export function createAiAssistantHandler({
         if ([400, 404, 422].includes(response.status)) return fail(422, 'not-found', 'provider');
         return fail(502, 'unavailable', 'provider');
       };
-      const response = await requestProvider(null, tools.size > 0);
+      const response = await requestProvider(
+        social ? socialMessages(input.language, input.facts) : null,
+        tools.size > 0,
+      );
       if (!response.ok) return providerFailure(response);
       let choice = (await readProviderJson(response, signal))?.choices?.[0];
       const explicitProposal = chat && explicitNamedRouteProposal(input);
@@ -912,6 +961,14 @@ export function createAiAssistantHandler({
       if (chat && choice?.finish_reason === 'length')
         return fail(502, 'incomplete-chat', 'provider');
       const text = choice?.message?.content;
+      if (social) {
+        const suggestion =
+          choice?.finish_reason !== 'length' && typeof text === 'string' && text.length <= MAX_TEXT
+            ? readSocialSuggestion(parseModelObject(text), input.facts)
+            : null;
+        if (!suggestion) return fail(502, 'invalid-social', 'provider');
+        return reply(res, 200, { suggestion });
+      }
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
         return fail(
           502,

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, Download, Image, LoaderCircle, Share2, X } from 'lucide-react';
+import { SOCIAL_TITLE_LIMIT } from '../../../shared/ai-social.mjs';
+import { AiSocialSuggestions } from './AiSocialSuggestions';
 import { Notification } from './Notification';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -16,7 +18,13 @@ import type {
   RouteCardTheme,
 } from '../domain/routeCard';
 import { getRouteCardDimensions } from '../domain/routeCardLayout';
-import { buildSocialCaption, type SocialExportPreferences } from '../domain/socialExport';
+import {
+  buildSocialCaption,
+  socialAccentLabels,
+  socialRouteFacts,
+  socialTemplateLabels,
+  type SocialExportPreferences,
+} from '../domain/socialExport';
 import { loadPreferences, savePreferences } from '../domain/preferences';
 import { Textarea } from './ui/textarea';
 import type { PlannedRoute } from '../domain/types';
@@ -24,20 +32,25 @@ import { exportRouteBasename } from '../domain/gpx';
 import { formatDistance, formatDuration } from '../domain/format';
 import { estimatePersonalTime, type PersonalTimeOptions } from '../domain/time';
 import { formatNumber, translateMessage } from '../i18n';
+import type { AiConnectionState } from '../services/connectors/aiAssistant';
 import './RouteCardExport.css';
 
 export function RouteCardExport({
   route,
+  connection,
+  online = false,
   personalTime,
   elevationGain,
   actionsContainer,
 }: {
   route: PlannedRoute;
+  connection?: AiConnectionState | null;
+  online?: boolean;
   personalTime?: PersonalTimeOptions;
   elevationGain?: number;
   actionsContainer?: HTMLElement | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [initial] = useState(() => loadPreferences().socialExport);
   const [title, setTitle] = useState(route.name);
   const [format, setFormat] = useState<RouteCardFormat>(initial.format);
@@ -146,6 +159,10 @@ export function RouteCardExport({
   const builtCaption = useMemo(() => buildSocialCaption(request), [request]);
   const [captionDraft, setCaptionDraft] = useState(builtCaption);
   const [captionEdited, setCaptionEdited] = useState(false);
+  const editCaption = (value: string) => {
+    setCaptionEdited(true);
+    setCaptionDraft(value);
+  };
   useEffect(() => {
     if (!captionEdited) setCaptionDraft(builtCaption);
   }, [builtCaption, captionEdited]);
@@ -286,10 +303,27 @@ export function RouteCardExport({
           <Input
             id="route-card-title"
             value={title}
-            maxLength={80}
+            maxLength={SOCIAL_TITLE_LIMIT}
             onChange={(event) => setTitle(event.target.value)}
           />
         </div>
+        {connection && (
+          <AiSocialSuggestions
+            key={`${connection.provider}:${'sessionId' in connection ? connection.sessionId : 'tab'}:${i18n.resolvedLanguage}:${format}`}
+            connection={connection}
+            online={online}
+            facts={socialRouteFacts(route, format, hasProfile ? elevationGain : undefined)}
+            onTitle={setTitle}
+            onCaption={editCaption}
+            onDesign={({ template, accent, metrics }) => {
+              setTemplate(template);
+              setAccent(accent);
+              setDistance(metrics.includes('distanceMetres'));
+              setDuration(metrics.includes('durationSeconds'));
+              setElevation(metrics.includes('ascentMetres'));
+            }}
+          />
+        )}
         <div className="route-card-options">
           <fieldset>
             <legend>{t('Image template')}</legend>
@@ -328,13 +362,7 @@ export function RouteCardExport({
                       <path className="thumb-detail" d="M12 82H30 M42 82H65" />
                     )}
                   </svg>
-                  {t(
-                    item === 'minimal'
-                      ? 'Minimalism'
-                      : item === 'adventure'
-                        ? 'Adventure'
-                        : 'Relief',
-                  )}
+                  {t(socialTemplateLabels[item])}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -365,16 +393,7 @@ export function RouteCardExport({
               }}
               className="route-card-accent-options"
             >
-              {(
-                [
-                  ['green', 'Forest green'],
-                  ['blue', 'Lake blue'],
-                  ['orange', 'Sunset orange'],
-                  ['teal', 'Lagoon turquoise'],
-                  ['violet', 'Heather violet'],
-                  ['rose', 'Berry pink'],
-                ] as const
-              ).map(([color, label]) => (
+              {Object.entries(socialAccentLabels).map(([color, label]) => (
                 <ToggleGroupItem
                   key={color}
                   value={color}
@@ -618,10 +637,7 @@ export function RouteCardExport({
             value={captionDraft}
             spellCheck={false}
             aria-describedby="route-card-caption-hint"
-            onChange={(event) => {
-              setCaptionEdited(true);
-              setCaptionDraft(event.target.value);
-            }}
+            onChange={(event) => editCaption(event.target.value)}
           />
           <p id="route-card-caption-hint" className="muted export-copy">
             {t(

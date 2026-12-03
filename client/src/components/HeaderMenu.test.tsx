@@ -58,11 +58,13 @@ function setup(
   };
 }
 
-it('counts verified sessions, hides a confirmed zero and distinguishes an unavailable count', async () => {
-  let finishFirstCheck = () => {};
-  const firstCheck = new Promise<void>((resolve) => {
-    finishFirstCheck = resolve;
-  });
+it('shows a badge only for a confirmed positive connection count', async () => {
+  let finishCheck = () => {};
+  const deferCheck = () =>
+    new Promise<void>((resolve) => {
+      finishCheck = resolve;
+    });
+  let pendingCheck = deferCheck();
   let githubConnected = true;
   let driveConnected = true;
   let calendarUnavailable = false;
@@ -70,7 +72,7 @@ it('counts verified sessions, hides a confirmed zero and distinguishes an unavai
     const url = new URL(String(input), window.location.origin);
     expect(url.searchParams.get('action')).toBe('session');
     if (url.pathname === '/api/github') {
-      await firstCheck;
+      await pendingCheck;
       return Response.json({ available: true, connected: githubConnected });
     }
     if (url.pathname === '/api/google-drive' && driveConnected)
@@ -90,17 +92,17 @@ it('counts verified sessions, hides a confirmed zero and distinguishes an unavai
   const menuItem = () => screen.getByRole('menuitem', { name: /^Connections$/ });
   expect(fetcher).not.toHaveBeenCalled();
   await user.click(trigger);
-  expect(menuItem()).toHaveAccessibleDescription('Checking active connections…');
-  const loadingBadge = screen.getByTitle('Checking active connections…');
-  expect(loadingBadge).toBeVisible();
-  expect(loadingBadge.textContent).toBe('');
-  expect(loadingBadge.querySelector('svg')).toBeVisible();
-  finishFirstCheck();
+  expect(menuItem().querySelector('[data-slot="badge"]')).toBeNull();
+  expect(menuItem()).not.toHaveAccessibleDescription();
+  finishCheck();
   await waitFor(() => expect(menuItem()).toHaveAccessibleDescription('Active connections: 2'));
   expect(screen.getByTitle('Active connections: 2')).toHaveTextContent('2');
   await user.keyboard('{Escape}');
   githubConnected = false;
+  pendingCheck = deferCheck();
   await user.click(trigger);
+  expect(menuItem().querySelector('[data-slot="badge"]')).toBeNull();
+  finishCheck();
   await waitFor(() => expect(menuItem()).toHaveAccessibleDescription('Active connections: 1'));
   await user.keyboard('{Escape}');
   driveConnected = false;
@@ -112,7 +114,7 @@ it('counts verified sessions, hides a confirmed zero and distinguishes an unavai
   await waitFor(() =>
     expect(menuItem()).toHaveAccessibleDescription('Active connection count unavailable'),
   );
-  expect(screen.getByTitle('Active connection count unavailable')).toHaveTextContent('—');
+  expect(menuItem().querySelector('[data-slot="badge"]')).toBeNull();
 });
 
 it('updates the local saved route count while open and hides it for an empty library', async () => {
