@@ -194,7 +194,8 @@ test('first-run tour teaches the steps, remembers completion and can be replayed
   expect(await tour.evaluate((element, original) => element === original, original)).toBe(true);
   const next = tour.getByRole('button', { name: 'Next step' });
   await expect(next).toBeFocused();
-  await expect(tour.getByRole('button', { name: 'Previous step' })).toBeDisabled();
+  const back = tour.getByRole('button', { name: 'Previous step' });
+  await expect(back).toHaveCount(0);
   const skip = tour.getByRole('button', { name: 'Skip tour' });
   if (testInfo.project.name === 'mobile') await expect(skip).toHaveCount(0);
   else await expect(skip).toBeVisible();
@@ -203,7 +204,9 @@ test('first-run tour teaches the steps, remembers completion and can be replayed
   await page.screenshot({ path: testInfo.outputPath('onboarding.png'), animations: 'disabled' });
   await page.keyboard.press('Enter');
   await expect(tour.getByRole('heading', { name: 'Choose how to plan' })).toBeVisible();
-  await tour.getByRole('button', { name: 'Previous step' }).click();
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(back).toHaveCount(0);
   await expect(next).toBeFocused();
   await next.click();
   await next.click();

@@ -89,13 +89,12 @@ export function OnboardingDialog({
             </Button>
           )}
           <div className="onboarding-step-actions">
-            {!safety && (
+            {!safety && index > 0 && (
               <Button
                 className="onboarding-back"
                 variant="outline"
                 size="icon"
                 aria-label={t('Previous step')}
-                disabled={index === 0}
                 onClick={() => {
                   if (index === 1) next.current?.focus();
                   setIndex(index - 1);
