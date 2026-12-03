@@ -625,18 +625,12 @@
 
 .route-chat-meta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   color: var(--muted-foreground);
   font-size: var(--font-size-helper);
   line-height: 1.4;
-}
-
-.route-chat-meta > button {
-  height: auto;
-  min-height: 32px;
-  white-space: normal;
 }
 
 .route-chat-privacy {
@@ -808,10 +802,6 @@
   .route-chat-context-change > button {
     min-height: 44px;
     min-width: 44px;
-  }
-
-  .route-chat-meta > button {
-    min-height: 44px;
   }
 
   .route-chat-plan-actions button {

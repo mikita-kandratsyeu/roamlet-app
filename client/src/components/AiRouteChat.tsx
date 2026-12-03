@@ -190,6 +190,7 @@ export function AiRouteChat({
     planning?.points,
   );
   const provider = AI_PROVIDERS[connection.provider].label;
+  const conditionCount = chat.conditions.filter((value) => value.trim()).length;
 
   useEffect(() => {
     if (open) heading.current?.focus({ preventScroll: true });
@@ -407,6 +408,27 @@ export function AiRouteChat({
           )}
         </Button>
         <Button
+          ref={conditionsButton}
+          className="mobile-sheet-resize relative"
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('Pinned conditions')}
+          title={t('Pinned conditions')}
+          aria-haspopup="dialog"
+          onClick={() => setEditConditions(true)}
+        >
+          <Pin aria-hidden="true" />
+          {conditionCount > 0 && (
+            <span
+              className="absolute end-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-[10px] leading-none text-primary-foreground"
+              aria-hidden="true"
+            >
+              {conditionCount}
+            </span>
+          )}
+        </Button>
+        <Button
           className="mobile-sheet-resize"
           type="button"
           variant="ghost"
@@ -420,7 +442,7 @@ export function AiRouteChat({
             !pending &&
             !error &&
             !reversedPreview &&
-            !chat.conditions.some((value) => value.trim())
+            !conditionCount
           }
           onClick={() => setConfirmClear(true)}
         >
@@ -801,17 +823,6 @@ export function AiRouteChat({
             </summary>
             <small>{disclosure}</small>
           </details>
-          <Button
-            ref={conditionsButton}
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setEditConditions(true)}
-          >
-            <Pin aria-hidden="true" />
-            {t('Pinned conditions')}
-            {chat.conditions.filter((value) => value.trim()).length || null}
-          </Button>
           {!chat.stale && (
             <kbd className="route-chat-keys" aria-hidden="true" title={t('Enter to send')}>
               Enter

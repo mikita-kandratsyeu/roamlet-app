@@ -170,6 +170,15 @@ test('route chat leaves the map available and retains messages when collapsed', 
   const resizeHandle = page.getByRole('separator', { name: 'Resize route chat' });
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(chat.getByRole('heading', { name: 'Route chat', exact: true })).toBeFocused();
+  const header = chat.locator('.route-chat-header');
+  const pinned = header.getByRole('button', { name: 'Pinned conditions' });
+  await expect(pinned.locator('+ button')).toHaveAccessibleName('Clear chat');
+  await pinned.click();
+  await page
+    .getByRole('dialog', { name: 'Pinned conditions' })
+    .getByRole('button', { name: 'Done' })
+    .click();
+  await expect(pinned).toBeFocused();
   await expect(map).toBeInViewport();
   const mapBox = await map.boundingBox();
   const chatBox = await chat.boundingBox();
@@ -177,7 +186,6 @@ test('route chat leaves the map available and retains messages when collapsed', 
   if (testInfo.project.use.isMobile) {
     await expect(resizeHandle).toBeHidden();
     expect(mapBox.y + mapBox.height).toBeLessThanOrEqual(chatBox.y + 1);
-    const header = chat.locator('.route-chat-header');
     expect(await header.evaluate(sheetHeaderMetrics)).toEqual(plannerHeader);
     await expect(header.getByRole('button', { name: 'Collapse route chat' })).toContainText(
       'Route chat',
