@@ -640,7 +640,7 @@ test('DeepSeek route chat resolves named places before automatically routing app
       case 'capabilities':
         return route.fulfill({ json: { rememberAvailable: false } });
       case 'check':
-        expect(body).toMatchObject({ provider: 'deepseek', model: 'deepseek-v4-flash' });
+        expect(body).toMatchObject({ provider: 'deepseek', model: 'deepseek-flash' });
         expect(route.request().headers().authorization).toBe('Bearer synthetic-deepseek-key');
         return route.fulfill({ json: { connected: true } });
       case 'find-places':
@@ -703,7 +703,8 @@ test('DeepSeek route chat resolves named places before automatically routing app
     .click();
   const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
   await setup.getByLabel('API key', { exact: true }).fill('discard-on-provider-change');
-  await setup.getByRole('radio', { name: 'DeepSeek' }).check();
+  await setup.getByText('DeepSeek', { exact: true }).click();
+  await expect(setup.getByRole('radio', { name: 'DeepSeek' })).toBeChecked();
   await expect(setup.getByLabel('API key', { exact: true })).toHaveValue('');
   await setup.getByLabel('API key', { exact: true }).fill('synthetic-deepseek-key');
   await setup.getByRole('button', { name: 'Verify and enable' }).click();

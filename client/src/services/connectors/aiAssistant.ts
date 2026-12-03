@@ -17,7 +17,7 @@ import {
 export const AI_PROVIDERS = {
   openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
   openrouter: { label: 'OpenRouter', defaultModel: 'openai/gpt-6-luna' },
-  deepseek: { label: 'DeepSeek', defaultModel: 'deepseek-v4-flash' },
+  deepseek: { label: 'DeepSeek', defaultModel: 'deepseek-flash' },
 } as const;
 
 export type AiProvider = keyof typeof AI_PROVIDERS;

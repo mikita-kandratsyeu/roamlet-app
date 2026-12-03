@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { requestAi } from './aiAssistant';
 
-const connection = { provider: 'deepseek', model: 'deepseek-v4-flash', key: 'synthetic-key' } as const;
+const connection = {
+  provider: 'deepseek',
+  model: 'deepseek-flash',
+  key: 'synthetic-key',
+} as const;
 const operation = {
   action: 'chat',
   language: 'en',
@@ -16,11 +20,21 @@ it('reports a validated progress event before the final answer arrives', async (
   const encoder = new TextEncoder();
   const { readable, writable } = new TransformStream<Uint8Array>();
   const writer = writable.getWriter();
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(readable, {
-    headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' },
-  })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      new Response(readable, {
+        headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' },
+      }),
+    ),
+  );
   const progress = vi.fn();
-  const received = requestAi(connection, { ...operation, messages: [...operation.messages] }, new AbortController().signal, progress);
+  const received = requestAi(
+    connection,
+    { ...operation, messages: [...operation.messages] },
+    new AbortController().signal,
+    progress,
+  );
   await writer.write(encoder.encode('{"progress":"prepare_'));
   expect(progress).not.toHaveBeenCalled();
   await writer.write(encoder.encode('place_search"}\n'));
@@ -31,9 +45,17 @@ it('reports a validated progress event before the final answer arrives', async (
 });
 
 it('surfaces an error reported after progress instead of treating it as an answer', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
-    '{"progress":"prepare_place_search"}\n{"error":{"code":"timeout"}}\n',
-    { headers: { 'Content-Type': 'application/x-ndjson' } },
-  )));
-  await expect(requestAi(connection, { ...operation, messages: [...operation.messages] }, new AbortController().signal, vi.fn())).rejects.toThrow('timeout');
+  const frames = '{"progress":"prepare_place_search"}\n{"error":{"code":"timeout"}}\n';
+  const response = new Response(frames, {
+    headers: { 'Content-Type': 'application/x-ndjson' },
+  });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+  await expect(
+    requestAi(
+      connection,
+      { ...operation, messages: [...operation.messages] },
+      new AbortController().signal,
+      vi.fn(),
+    ),
+  ).rejects.toThrow('timeout');
 });

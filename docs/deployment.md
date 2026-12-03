@@ -28,7 +28,7 @@ Planner place search uses the same server-only `ORS_API_KEY` to call HeiGIT Peli
 
 ## AI assistant deployment
 
-The AI endpoint is disabled on Vercel until `AI_ASSISTANT_ENABLED=1` is set and the deployment is rebuilt. Before enabling it, apply a Vercel Firewall rate limit to `POST /api/ai-assistant`, verify that infrastructure logs and tracing exclude authorization headers and bodies, and test both OpenAI and OpenRouter with controlled API keys on the HTTPS deployment. Users supply their own keys; do not set provider keys in Roamlet environment variables. Vite dev and preview expose the same handler for local testing. See [AI assistant](connections.md#ai-assistant) for the user workflow and data sent.
+The AI endpoint is disabled on Vercel until `AI_ASSISTANT_ENABLED=1` is set and the deployment is rebuilt. Before enabling it, apply a Vercel Firewall rate limit to `POST /api/ai-assistant`, verify that infrastructure logs and tracing exclude authorization headers and bodies, and test OpenAI, OpenRouter, and DeepSeek with controlled API keys on the HTTPS deployment. Users supply their own keys; do not set provider keys in Roamlet environment variables. Vite dev and preview expose the same handler for local testing. See [AI assistant](connections.md#ai-assistant) for the user workflow and data sent.
 
 Chat place search uses the server-only `ORS_API_KEY` to call the fixed HeiGIT Pelias search endpoint. Each explicit search can use up to four geocoding requests. Check the key's geocoding access and quota before deployment, include geocoding in the firewall budget, and exclude outbound geocoding query strings from tracing. A missing ORS key does not disable coordinate or map editing.
 
