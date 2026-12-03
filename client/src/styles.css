@@ -1056,8 +1056,29 @@ textarea::placeholder {
   border-radius: 8px;
   box-shadow: var(--shadow-surface);
   min-height: 44px;
-  gap: 8px;
+  height: auto;
+  max-width: min(var(--panel-width), calc(100% - 2 * var(--space)));
+  gap: 10px;
+  padding-block: 8px;
   font-size: var(--font-size-control);
+  text-align: start;
+}
+.planner-reopen-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  line-height: 1.4;
+}
+.planner-reopen-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.planner-reopen-copy small {
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .map-region {
   position: absolute;

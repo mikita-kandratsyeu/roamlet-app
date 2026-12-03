@@ -1078,6 +1078,31 @@ test('planner never scrolls horizontally with long content, elevation and viewpo
     .toBeLessThanOrEqual(0);
 });
 
+test('the collapsed planner shows the current route summary and reopens by keyboard', async ({
+  page,
+  isMobile,
+}) => {
+  const hide = page.getByRole('button', { name: 'Hide planner', exact: true });
+  const show = page.getByRole('button', { name: 'Show planner', exact: true });
+  if (await show.isVisible()) await show.click();
+  await hide.click();
+  await expect(show).toHaveAccessibleDescription(/Start with two points on the map/);
+  await show.press('Enter');
+  await page.getByLabel('Import GPX file').setInputFiles({
+    name: 'heights.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(gpx),
+  });
+  await expect(page.locator('.planner h1')).toHaveText('Mountain morning');
+  await hide.click();
+  await expect(show).toHaveAccessibleDescription(/Mountain morning 0\.3 km · .+/);
+  await expect(show).toBeFocused();
+  await show.press('Enter');
+  if (isMobile) await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  else await expect(hide).toBeFocused();
+  await expect(page.locator('#planner-scroll')).toBeVisible();
+});
+
 test('matches Figma planner geometry while preserving branding and responsive elevation', async ({
   page,
 }, testInfo) => {

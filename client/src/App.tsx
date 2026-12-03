@@ -1148,6 +1148,23 @@ export default function App() {
         : null,
     [result, speedKmh, stopsMinutes, fitness, surface],
   );
+  const plannerTitle = name || t('New route');
+  const plannerSummary = result ? (
+    routeStale ? (
+      t(busy ? 'Updating route…' : 'Route needs recalculation')
+    ) : (
+      <>
+        {formatDistance(result.stats.distance)}
+        {' · '}
+        <span title={t(personalTime ? 'Total time with stops' : 'Original time estimate')}>
+          {personalTime
+            ? formatTimeRange(personalTime.totalRange)
+            : formatDuration(result.stats.duration)}
+        </span>
+      </>
+    )
+  ) : undefined;
+  const compactPlannerSummary = plannerSummary ?? t('Start with two points on the map');
   const plannerStatus = busy
     ? routeStale && result
       ? t('Previous route shown while recalculating. Saving and export are paused.')
@@ -1345,46 +1362,33 @@ export default function App() {
               variant="outline"
               className="planner-reopen"
               aria-label={t('Show planner')}
+              aria-describedby="planner-reopen-title planner-reopen-summary"
               aria-controls="route-planner"
+              aria-expanded={false}
               onClick={() => {
                 plannerFocusRequested.current = true;
                 setPanelHidden(false);
               }}
             >
-              <PanelLeftOpen size={18} />
-              {t('Route planner')}
+              <PanelLeftOpen size={18} aria-hidden="true" />
+              <span className="planner-reopen-copy">
+                <strong id="planner-reopen-title" title={plannerTitle}>
+                  {plannerTitle}
+                </strong>
+                <small id="planner-reopen-summary">{compactPlannerSummary}</small>
+              </span>
             </Button>
           )}
           <PlannerPanel
-            title={name || t('New route')}
-            summary={
-              result ? (
-                routeStale ? (
-                  t(busy ? 'Updating route…' : 'Route needs recalculation')
-                ) : (
-                  <>
-                    {formatDistance(result.stats.distance)}
-                    {' · '}
-                    <span
-                      title={t(personalTime ? 'Total time with stops' : 'Original time estimate')}
-                    >
-                      {personalTime
-                        ? formatTimeRange(personalTime.totalRange)
-                        : formatDuration(result.stats.duration)}
-                    </span>
-                  </>
-                )
-              ) : collapsed ? (
-                t('Start with two points on the map')
-              ) : undefined
-            }
+            title={plannerTitle}
+            summary={collapsed ? compactPlannerSummary : plannerSummary}
             collapsed={collapsed}
             onCollapsedChange={setCollapsed}
             inert={drawingDetour}
           >
             <div className="planner-heading">
               <div>
-                <h1 title={name || t('New route')}>{name || t('New route')}</h1>
+                <h1 title={plannerTitle}>{plannerTitle}</h1>
               </div>
               <div className="planner-heading-actions">
                 {canUseRoute && (
