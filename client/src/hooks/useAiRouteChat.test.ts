@@ -30,9 +30,9 @@ function mockClarification() {
   return fetcher;
 }
 
-function renderChat() {
+function renderChat(stops = points) {
   return renderHook(({ stops }) => useAiRouteChat(connection, null, undefined, 'ru', true, stops), {
-    initialProps: { stops: points },
+    initialProps: { stops },
   });
 }
 
@@ -50,6 +50,21 @@ it('uses the pending name for a short placement reply without another model or s
   act(() => result.current.send('Делай последнюю.'));
   expect(result.current.turns[2]?.namedPlan).toEqual({
     ids: ['P1', 'P2', 'L1'],
+    places: [place],
+    coordinates: [],
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('inserts a pending place after the second stop without moving the others', async () => {
+  const fetcher = mockClarification();
+  const { result } = renderChat([...points, { id: 'three', name: 'Other', coordinate: [13, 49] }]);
+  act(() => result.current.send('Добавь Аэропорт Гомель.'));
+  await waitFor(() => expect(result.current.turns[0]?.answer.pendingPlace).toEqual(place));
+
+  act(() => result.current.send('После второй точки.'));
+  expect(result.current.turns[1]?.namedPlan).toEqual({
+    ids: ['P1', 'P2', 'L1', 'P3'],
     places: [place],
     coordinates: [],
   });

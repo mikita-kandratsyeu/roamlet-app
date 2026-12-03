@@ -578,35 +578,48 @@ function explicitPlacementRequest({ pointCount, messages }) {
   return chatPlaceQueries([{ name: (names[0][1] ?? names[0][2]).trim() }], [latest])[0];
 }
 
-function explicitEndpointsProposal({ pointCount, messages, language }) {
-  if (pointCount !== 0) return null;
+function explicitNamedRouteProposal({ pointCount, messages, language }) {
+  if (!inRange(pointCount, 0, CHAT_POINT_LIMIT - 1)) return null;
   const latest = messages.at(-1);
-  const match =
-    /^(?:(?:проложи|построй|составь)\s+маршрут\s+от|(?:build|plan|create)\s+a\s+route\s+from)\s+(?<start>«[^»]+»|"[^"]+")\s+(?:до|to)\s+(?<finish>«[^»]+»|"[^"]+")(?:[.,]\s*(?:город|city):\s*(?<city>[^.!?]+?))?[.!?]?$/iu.exec(
-      latest.content.trim(),
-    );
-  if (!match) return null;
-  const { start, finish, city: rawCity } = match.groups;
-  const city = rawCity?.trim();
+  const request = latest.content.trim();
+  let names;
+  let city;
+  let plan;
+  if (pointCount === 0) {
+    const endpoints =
+      /^(?:(?:проложи|построй|составь)\s+маршрут\s+от|(?:build|plan|create)\s+a\s+route\s+from)\s+(?<start>«[^»]+»|"[^"]+")\s+(?:до|to)\s+(?<finish>«[^»]+»|"[^"]+")(?:[.,]\s*(?:город|city):\s*(?<city>[^.!?]+?))?[.!?]?$/iu.exec(
+        request,
+      );
+    if (!endpoints) return null;
+    names = [endpoints.groups.start, endpoints.groups.finish];
+    city = endpoints.groups.city?.trim();
+    plan = ['L1', 'L2'];
+  } else {
+    const append =
+      /^(?:добавь|add)\s+(?<stop>«[^»]+»|"[^"]+")\s+(?:последней\s+(?:точкой|остановкой)|в\s+конец(?:\s+маршрута)?|as\s+(?:the\s+)?(?:last|final)\s+stop|at\s+the\s+end)(?:[.!]\s+(?:(?:первые\s+[\p{L}\d]+|остальные|существующие)\s+точки\s+не\s+меняй|сохрани\s+порядок\s+остальных\s+точек|keep\s+(?:the\s+)?(?:existing|other)\s+stops\s+unchanged))?[.!]?$/iu.exec(
+        request,
+      );
+    if (!append) return null;
+    names = [append.groups.stop];
+    plan = chatEditPlan({ op: 'append', stop: 'L1' }, pointCount, 0, 1);
+  }
   const placeQueries = chatPlaceQueries(
-    [start, finish].map((name) => ({ name: name.slice(1, -1).trim(), ...(city && { city }) })),
+    names.map((name) => ({ name: name.slice(1, -1).trim(), ...(city && { city }) })),
     [latest],
   );
-  if (placeQueries.length !== 2) return null;
+  if (!plan || placeQueries.length !== names.length) return null;
   return {
     text:
       language === 'ru'
         ? 'Найдите места и выберите совпадение для каждой точки перед предпросмотром.'
         : 'Find the places and select a match for each stop to preview them on the map.',
     target: null,
-    plan: ['L1', 'L2'],
+    plan,
     placeQueries,
   };
 }
 
 function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlaces) {
-  const endpoints = explicitEndpointsProposal(input);
-  if (endpoints) return endpoints;
   const { pointCount, messages } = input;
   const value = parseModelObject(text);
   const content = text.trim();
@@ -850,6 +863,8 @@ export function createAiAssistantHandler({
       const response = await requestProvider(null, tools.size > 0);
       if (!response.ok) return providerFailure(response);
       let choice = (await readProviderJson(response, signal))?.choices?.[0];
+      const explicitProposal = chat && explicitNamedRouteProposal(input);
+      if (explicitProposal) return finish(200, { answer: explicitProposal });
       let preparedPlaces = [];
       if (chat && (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)) {
         const calls = readToolCalls(choice.message?.tool_calls, tools);

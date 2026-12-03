@@ -688,6 +688,50 @@ test('explicit endpoints on an empty draft remain a searchable proposal if the m
   ]);
 });
 
+test('an explicit named append preserves the current stops even when the model omits the plan', async () => {
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    placeKey: () => assert.fail('An append proposal must not start geocoding.'),
+    fetcher: async () =>
+      Response.json({ choices: [{ message: { content: 'Уточните остановку.' } }] }),
+  });
+  const chat = {
+    ...base,
+    action: 'chat',
+    language: 'ru',
+    summary: review.summary,
+    messages: [
+      {
+        role: 'user',
+        content: 'Добавь «Северный парк» последней остановкой. Первые две точки не меняй.',
+      },
+    ],
+  };
+  const appended = await request(handler, { ...chat, pointCount: 2 });
+  assert.deepEqual(appended.body.answer.plan, ['P1', 'P2', 'L1']);
+  assert.deepEqual(appended.body.answer.placeQueries, [{ name: 'Северный парк' }]);
+
+  for (const input of [
+    chat,
+    { ...chat, pointCount: 50 },
+    {
+      ...chat,
+      pointCount: 2,
+      messages: [
+        {
+          role: 'user',
+          content: 'Добавь «Северный парк» последней остановкой. Удали первую точку.',
+        },
+      ],
+    },
+  ]) {
+    const unchanged = await request(handler, input);
+    assert.equal(unchanged.status, 200);
+    assert.equal(unchanged.body.answer.plan, undefined);
+    assert.equal(unchanged.body.answer.placeQueries, undefined);
+  }
+});
+
 test('explicit place lookup forwards names only and keeps the AI key separate', async () => {
   let calls = 0;
   const handler = createAiAssistantHandler({

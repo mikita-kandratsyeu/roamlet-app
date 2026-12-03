@@ -49,6 +49,7 @@ it('surfaces an error reported after progress instead of treating it as an answe
   const response = new Response(frames, {
     headers: { 'Content-Type': 'application/x-ndjson' },
   });
+
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
   await expect(
     requestAi(
@@ -58,4 +59,18 @@ it('surfaces an error reported after progress instead of treating it as an answe
       vi.fn(),
     ),
   ).rejects.toThrow('timeout');
+});
+
+it('does not keep a placement question for a place the user did not name', async () => {
+  const response = Response.json({
+    answer: { text: 'Where should it go?', target: null, pendingPlace: { name: 'South Park' } },
+  });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+  await expect(
+    requestAi(
+      connection,
+      { ...operation, pointCount: 2, messages: [{ role: 'user', content: 'Add North Park.' }] },
+      new AbortController().signal,
+    ),
+  ).resolves.toEqual({ text: 'Where should it go?', target: null });
 });

@@ -36,8 +36,16 @@ test('live route chat with the selected provider', async (t) => {
         provider,
         model: AI_MODELS[provider],
         language: 'ru',
-        summary: null,
-        pointCount,
+        ...(pointCount === undefined
+          ? {
+              summary: {
+                activity: 'hiking',
+                distanceMetres: 2000,
+                movingSeconds: 1800,
+                pauseSeconds: 120,
+              },
+            }
+          : { summary: null, pointCount }),
         messages: [{ role: 'user', content }],
       },
     };
@@ -89,5 +97,27 @@ test('live route chat with the selected provider', async (t) => {
     const answer = await chat('Поменяй местами вторую и третью точки. Остальные не трогай.', 4);
     assert.deepEqual(answer.plan, ['P1', 'P3', 'P2', 'P4']);
     assert.equal(answer.placeQueries, undefined);
+  });
+
+  await t.test('inserts a typed coordinate after the requested stop', async () => {
+    const answer = await chat(
+      'Вставь точку 52.5200, 13.4050 после второй остановки. Остальные не меняй.',
+      3,
+    );
+    assert.deepEqual(answer.plan, ['P1', 'P2', 'C1', 'P3']);
+    assert.equal(answer.placeQueries, undefined);
+  });
+
+  await t.test('removes only the requested stop', async () => {
+    const answer = await chat('Удали только вторую точку, сохрани порядок остальных.', 4);
+    assert.deepEqual(answer.plan, ['P1', 'P3', 'P4']);
+    assert.equal(answer.placeQueries, undefined);
+  });
+
+  await t.test('does not prepare actionable stops for a read-only route', async () => {
+    const answer = await chat('Добавь «Аэропорт Гомель» последней остановкой.');
+    assert.equal(answer.plan, undefined);
+    assert.equal(answer.placeQueries, undefined);
+    assert.equal(answer.pendingPlace, undefined);
   });
 });

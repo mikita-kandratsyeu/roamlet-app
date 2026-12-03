@@ -42,7 +42,7 @@ yarn test:regression
 
 ## Live AI chat scenarios
 
-`yarn test:ai:live` is opt-in and is not part of CI, unit tests, or the regression gate. Run it once per provider with a scoped test key. It checks four Russian chat scenarios against the real selected model through Roamlet's server handler: a new route, appending a named stop, asking for placement, and swapping stops. It uses synthetic requests, does not call geocoding or mutate routes, and can send up to eight billable completion requests per run. A key is read only from the process environment and is not printed.
+`yarn test:ai:live` is opt-in and is not part of CI, unit tests, or the regression gate. Run it once per provider with a scoped test key. It checks seven Russian chat scenarios through Roamlet's server handler using the selected live model: a new route, appending a named stop, asking for placement, swapping stops, inserting a typed coordinate, removing a stop, and keeping a read-only route unchanged. It uses synthetic requests, does not call geocoding or mutate routes, and can send up to thirteen billable completion requests per run. A key is read only from the process environment and is not printed.
 
 From the repository root in Bash:
 
