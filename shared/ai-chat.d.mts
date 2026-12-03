@@ -21,3 +21,9 @@ export function validChatPlan(
   coordinateCount: number,
   placeCount?: number,
 ): value is string[];
+export function chatEditPlan(
+  edit: unknown,
+  existingCount: number,
+  coordinateCount: number,
+  placeCount?: number,
+): string[] | null;

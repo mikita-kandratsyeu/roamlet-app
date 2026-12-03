@@ -4,6 +4,28 @@ import type { ChatPlaceQuery } from '../../../shared/ai-chat.mjs';
 export type LocatedStop = { label: string; coordinate: [number, number] };
 export type NamedRoutePlan = { ids: string[]; places: ChatPlaceQuery[]; coordinates: Coordinate[] };
 
+export function chatStopPlacement(reply: string): 'end' | number | undefined {
+  const text = reply
+    .toLowerCase()
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .trimEnd();
+  if (
+    /^(?:(?:добавь|поставь|сделай|делай)\s+)?(?:в конец|последн(?:ей|юю|им)|в самый конец)$/.test(
+      text,
+    ) ||
+    /^(?:(?:add|put|make) it )?(?:last|at the end|to the end)$/.test(text)
+  )
+    return 'end';
+  if (/^(?:в начало|первой|первую|first|at the start|at the beginning)$/.test(text)) return 0;
+  const match = /^(?:after (?:stop )?(\d+)|после (?:точки )?(\d+)(?:-й)?(?: точки)?)$/.exec(text);
+  if (match) return Number(match[1] ?? match[2]);
+  const ordinals = ['первой', 'второй', 'третьей', 'четвёртой', 'пятой'];
+  const ordinal = /^после ([а-яё]+)(?: точки)?$/.exec(text);
+  const position = ordinal ? ordinals.indexOf(ordinal[1].replace('четвертой', 'четвёртой')) : -1;
+  return position < 0 ? undefined : position + 1;
+}
+
 export function resolveAiRoutePlan(
   plan: readonly string[],
   waypoints: readonly Waypoint[],

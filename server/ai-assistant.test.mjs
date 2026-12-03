@@ -518,7 +518,7 @@ test('DeepSeek can reuse a validated place from its tool call without repeating 
               content: JSON.stringify({
                 text: 'Проверьте точку перед добавлением.',
                 target: null,
-                plan: ['P1', 'P2', 'L1'],
+                edit: { op: 'append', stop: 'L1' },
                 ...(finalPlaces && { placeQueries: finalPlaces }),
               }),
             },
@@ -552,6 +552,54 @@ test('DeepSeek can reuse a validated place from its tool call without repeating 
   assert.match(toolResult.error, /exact place-name spans/);
   assert.equal(rejected.body.answer.plan, undefined);
   assert.equal(rejected.body.answer.placeQueries, undefined);
+});
+
+test('route edits preserve unaffected stops and clarify an unspecified placement', async () => {
+  let output;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    fetcher: async () =>
+      Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                text: 'Review the route change.',
+                target: null,
+                ...output,
+              }),
+            },
+          },
+        ],
+      }),
+  });
+  const chat = {
+    ...base,
+    action: 'chat',
+    language: 'en',
+    summary: null,
+    pointCount: 3,
+    messages: [{ role: 'user', content: 'Use North Park or 52.52, 13.405.' }],
+  };
+  const placeQueries = [{ name: 'North Park' }];
+  for (const [modelOutput, expected] of [
+    [{ edit: { op: 'insert', stop: 'C1', after: 1 } }, { plan: ['P1', 'C1', 'P2', 'P3'] }],
+    [{ edit: { op: 'swap', first: 2, second: 3 } }, { plan: ['P1', 'P3', 'P2'] }],
+    [{ edit: { op: 'remove', position: 2 } }, { plan: ['P1', 'P3'] }],
+    [{ edit: { op: 'insert', stop: 'L1' }, placeQueries }, { pendingPlace: placeQueries[0] }],
+    [{ edit: { op: 'insert', stop: 'L1', after: 4 }, placeQueries }, {}],
+    [{ edit: { op: 'append', stop: 'P1' } }, {}],
+    [{ edit: { op: 'remove', position: 2 }, plan: ['P1', 'P3'] }, {}],
+  ]) {
+    output = modelOutput;
+    const result = await request(handler, chat);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.answer, {
+      text: 'Review the route change.',
+      target: null,
+      ...expected,
+    });
+  }
 });
 
 test('explicit place lookup forwards names only and keeps the AI key separate', async () => {

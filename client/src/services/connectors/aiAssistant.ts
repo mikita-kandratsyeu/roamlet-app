@@ -8,6 +8,7 @@ import { AI_SESSION_SECONDS } from '../../../../shared/ai-session.mjs';
 import {
   CHAT_ANSWER_LIMIT,
   CHAT_MAP_TARGETS,
+  CHAT_POINT_LIMIT,
   chatCoordinates,
   chatPlaceQueries,
   validChatPlan,
@@ -37,6 +38,7 @@ export type AiChatAnswer = {
   target: AiChatTarget | null;
   plan?: string[];
   placeQueries?: ChatPlaceQuery[];
+  pendingPlace?: ChatPlaceQuery;
 };
 export type AiOperation =
   | { action: 'check'; remember?: true }
@@ -247,6 +249,14 @@ export async function requestAi(
         )
           ? answer.plan
           : null;
+      const pendingPlace =
+        !plan &&
+        operation.pointCount !== undefined &&
+        operation.pointCount > 0 &&
+        operation.pointCount < CHAT_POINT_LIMIT &&
+        'pendingPlace' in answer
+          ? chatPlaceQueries([answer.pendingPlace], operation.messages)[0]
+          : undefined;
       return {
         text: answer.text,
         target: operation.comparisonRoutes
@@ -254,6 +264,7 @@ export async function requestAi(
           : (CHAT_MAP_TARGETS.find((target) => target === answer.target) ?? null),
         ...(plan && { plan }),
         ...(plan && placeQueries.length && { placeQueries }),
+        ...(pendingPlace && { pendingPlace }),
       };
     }
   }

@@ -85,3 +85,47 @@ export function validChatPlan(value, existingCount, coordinateCount, placeCount 
     })
   );
 }
+
+export function chatEditPlan(edit, existingCount, coordinateCount, placeCount = 0) {
+  if (!edit || typeof edit !== 'object' || Array.isArray(edit) || !Object.hasOwn(edit, 'op'))
+    return null;
+  const plan = Array.from({ length: existingCount }, (_, index) => `P${index + 1}`);
+  const hasFields = (...fields) =>
+    Object.keys(edit).length === fields.length + 1 &&
+    fields.every((key) => Object.hasOwn(edit, key));
+  const index = (position, minimum = 1) =>
+    Number.isInteger(position) && position >= minimum && position <= existingCount;
+
+  switch (edit.op) {
+    case 'append':
+    case 'insert': {
+      const after = edit.op === 'append' ? existingCount : edit.after;
+      if (
+        !(edit.op === 'append' ? hasFields('stop') : hasFields('stop', 'after')) ||
+        !index(after, 0) ||
+        typeof edit.stop !== 'string' ||
+        !/^[CL]/.test(edit.stop)
+      )
+        return null;
+      plan.splice(after, 0, edit.stop);
+      break;
+    }
+    case 'swap':
+      if (
+        !hasFields('first', 'second') ||
+        !index(edit.first) ||
+        !index(edit.second) ||
+        edit.first === edit.second
+      )
+        return null;
+      [plan[edit.first - 1], plan[edit.second - 1]] = [plan[edit.second - 1], plan[edit.first - 1]];
+      break;
+    case 'remove':
+      if (!hasFields('position') || !index(edit.position)) return null;
+      plan.splice(edit.position - 1, 1);
+      break;
+    default:
+      return null;
+  }
+  return validChatPlan(plan, existingCount, coordinateCount, placeCount) ? plan : null;
+}

@@ -12,6 +12,7 @@ import {
   CHAT_POINT_LIMIT,
   CHAT_QUESTION_LIMIT,
   chatCoordinates,
+  chatEditPlan,
   chatPlaceQueries,
   validChatPlan,
   validPlaceQuery,
@@ -400,14 +401,11 @@ function chatMessages(input) {
   const existingStops = input.pointCount
     ? `Existing stops are numbered P1 through P${input.pointCount} in current order; their coordinates are private.`
     : 'There are no existing stops.';
-  const swapExample =
-    input.pointCount === 3
-      ? ' For example, swapping the second and third gives ["P1","P3","P2"].'
-      : '';
   const planning =
     input.pointCount === undefined
-      ? 'Route proposals are unavailable for this draft. Do not return a plan. If asked to edit, explain that you can discuss this route but cannot change its stops here.'
-      : `- For a requested edit, "plan" is the FULL proposed order, with 2 to ${CHAT_POINT_LIMIT} unique IDs. Use only IDs in the catalogue below. For an insertion, removal or swap, preserve all unrelated stops and their relative order.${swapExample} A simple request to build through existing stops does not imply reordering them. If the order would be unchanged, say so and omit plan.
+      ? 'Route proposals are unavailable for this draft. Do not return a plan or edit. If asked to edit, explain that you can discuss this route but cannot change its stops here.'
+      : `- For a single change to an existing route, return an "edit" object: {"op":"append","stop":"L1"}, {"op":"insert","after":2,"stop":"L1"}, {"op":"swap","first":2,"second":3}, or {"op":"remove","position":2}. Positions are one-based; insert after 0 means at the start. For append or insert, the new stop is a C or L reference. The app preserves unrelated stops. If the user names one new place but its position is unclear, ask where it should go and return {"op":"insert","stop":"L1"} without "after". Do not guess a position.
+- For a new route or an explicit multi-stop reorder, "plan" is the full proposed order, with 2 to ${CHAT_POINT_LIMIT} unique IDs. Return only one of "edit" and "plan". Use only known IDs. A request to build through existing stops does not imply reordering them. If nothing changes, omit both.
 - The order alone is not a routed path. Never claim the proposal was applied, that it is shorter, or that those stops are connected by a usable path. Do not guess locations from names or optimize by distance using existing stop IDs; their coordinates are unavailable. For an unidentified point, ask the user to pick it on the map or paste decimal latitude, longitude.
 - ${existingStops} Coordinates explicitly typed by the user, in latitude, longitude order: ${JSON.stringify(coordinates.map(([lon, lat], i) => [`C${i + 1}`, lat, lon]))}. Use earlier pairs only when relevant to the current request. In user-facing text, use stop numbers instead of internal IDs.`;
   return {
@@ -420,7 +418,7 @@ function chatMessages(input) {
           ? comparisonChatPrompt(input.comparisonRoutes, input.language)
           : `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
 
-Response: one JSON object, no code fence. Include plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters), "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "plan" for a requested edit only. Use target only when the answer explicitly refers to that feature. Otherwise use null.
+Response: one JSON object, no code fence. Include plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters), "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "edit" or "plan" only for a requested change. Use target only when the answer explicitly refers to that feature. Otherwise use null.
 
 Conversation:
 - Lead with the direct answer or next useful step. Resolve a short follow-up against the latest exchange; ask one focused question only if the meaning or a required stop is still unclear. Do not repeat all route facts or greet again.
@@ -579,31 +577,48 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
   )
     return { text: content, target: null };
   if (
-    !hasFields(value, ['text'], ['target', 'plan', 'placeQueries']) ||
+    !hasFields(value, ['text'], ['target', 'plan', 'edit', 'placeQueries']) ||
     typeof value.text !== 'string' ||
     !value.text.trim() ||
     value.text.length > CHAT_ANSWER_LIMIT
   )
     return null;
-  const hasPlaceRefs =
-    Array.isArray(value.plan) &&
-    value.plan.some((id) => typeof id === 'string' && /^L[1-9]\d?$/.test(id));
+  const usesEdit = Object.hasOwn(value, 'edit');
+  const edit = usesEdit && !Object.hasOwn(value, 'plan') ? value.edit : null;
+  const isPlaceRef = (id) => typeof id === 'string' && /^L[1-9]\d?$/.test(id);
+  const hasPlaceRefs = usesEdit
+    ? isPlaceRef(edit?.stop)
+    : Array.isArray(value.plan) && value.plan.some(isPlaceRef);
   const placeQueries =
     hasPlaceRefs && !Object.hasOwn(value, 'placeQueries')
       ? preparedPlaces
       : chatPlaceQueries(value.placeQueries, messages);
+  const candidate = usesEdit
+    ? pointCount === undefined
+      ? null
+      : chatEditPlan(edit, pointCount, coordinateCount, placeQueries.length)
+    : value.plan;
   const plan =
     pointCount !== undefined &&
-    validChatPlan(value.plan, pointCount, coordinateCount, placeQueries.length) &&
-    placeQueries.every((_, index) => value.plan.includes(`L${index + 1}`)) &&
-    !(value.plan.length === pointCount && value.plan.every((id, index) => id === `P${index + 1}`))
-      ? value.plan
+    validChatPlan(candidate, pointCount, coordinateCount, placeQueries.length) &&
+    placeQueries.every((_, index) => candidate.includes(`L${index + 1}`)) &&
+    !(candidate.length === pointCount && candidate.every((id, index) => id === `P${index + 1}`))
+      ? candidate
+      : null;
+  const pendingPlace =
+    inRange(pointCount, 1, CHAT_POINT_LIMIT - 1) &&
+    hasFields(edit, ['op', 'stop']) &&
+    edit.op === 'insert' &&
+    edit.stop === 'L1' &&
+    placeQueries.length === 1
+      ? placeQueries[0]
       : null;
   return {
     text: value.text.trim(),
-    target: targets.includes(value.target) ? value.target : null,
+    target: !pendingPlace && targets.includes(value.target) ? value.target : null,
     ...(plan && { plan }),
     ...(plan && placeQueries.length && { placeQueries }),
+    ...(pendingPlace && { pendingPlace }),
   };
 }
 

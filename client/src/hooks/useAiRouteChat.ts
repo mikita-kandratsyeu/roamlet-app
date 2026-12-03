@@ -4,11 +4,13 @@ import {
   CHAT_HISTORY_TURNS,
   CHAT_QUESTION_LIMIT,
   chatCoordinates,
+  chatEditPlan,
 } from '../../../shared/ai-chat.mjs';
 import type { AiRouteSummary } from '../domain/aiReview';
 import type { AiComparisonRoute } from '../domain/comparison';
-import { resolveAiRoutePlan, type NamedRoutePlan } from '../domain/aiRoutePlan';
+import { chatStopPlacement, resolveAiRoutePlan, type NamedRoutePlan } from '../domain/aiRoutePlan';
 import type { PlannedRoute, Waypoint } from '../domain/types';
+import { translateMessage } from '../i18n';
 import {
   requestAi,
   type AiChatAnswer,
@@ -97,6 +99,46 @@ export function useAiRouteChat(
     setSubmittedQuestion(question);
     setProgress([]);
     if (draft.trim() === question) setDraft('');
+    function recordAnswer(answer: AiChatAnswer) {
+      const coordinates = answer.plan ? chatCoordinates(messages) : [];
+      const namedPlan =
+        answer.plan && answer.placeQueries
+          ? { ids: answer.plan, places: answer.placeQueries, coordinates }
+          : undefined;
+      const proposal =
+        answer.plan && editablePoints && !namedPlan
+          ? resolveAiRoutePlan(answer.plan, editablePoints, coordinates)
+          : null;
+      setTurns((current) => [...current, { question, answer, proposal, namedPlan }]);
+    }
+    const pendingPlace =
+      turns.length > firstCurrentTurn ? turns.at(-1)?.answer.pendingPlace : undefined;
+    const placement = pendingPlace ? chatStopPlacement(question) : undefined;
+    if (editablePoints && pendingPlace && placement !== undefined) {
+      const edit =
+        placement === 'end'
+          ? { op: 'append', stop: 'L1' }
+          : { op: 'insert', stop: 'L1', after: placement };
+      const plan = chatEditPlan(edit, editablePoints.length, 0, 1);
+      reset();
+      recordAnswer(
+        plan
+          ? {
+              text: translateMessage('Review the proposed stop before applying changes.'),
+              target: null,
+              plan,
+              placeQueries: [pendingPlace],
+            }
+          : {
+              text: translateMessage(
+                'That stop number is not on this route. Choose an existing stop or say “at the end”.',
+              ),
+              target: null,
+              pendingPlace,
+            },
+      );
+      return;
+    }
     void run(
       (signal) =>
         requestAi(
@@ -120,16 +162,17 @@ export function useAiRouteChat(
           },
         ),
       (answer) => {
-        const coordinates = answer.plan ? chatCoordinates(messages) : [];
-        const namedPlan =
-          answer.plan && answer.placeQueries
-            ? { ids: answer.plan, places: answer.placeQueries, coordinates }
-            : undefined;
-        const proposal =
-          answer.plan && editablePoints && !namedPlan
-            ? resolveAiRoutePlan(answer.plan, editablePoints, coordinates)
-            : null;
-        setTurns((current) => [...current, { question, answer, proposal, namedPlan }]);
+        recordAnswer(
+          answer.pendingPlace
+            ? {
+                ...answer,
+                target: null,
+                text: translateMessage(
+                  'Where should I add the stop: at the end or after an existing stop?',
+                ),
+              }
+            : answer,
+        );
       },
     );
   }
