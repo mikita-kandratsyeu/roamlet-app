@@ -268,6 +268,15 @@ export function HeaderMenu({
             }
           }}
         >
+          {compact && (
+            <DropdownMenuItem
+              className="header-menu-item mobile-new-route"
+              onSelect={() => activate(onNewRoute)}
+            >
+              <Plus size={18} aria-hidden="true" />
+              <span>{t('New route')}</span>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             className="header-menu-item"
             aria-describedby={routesCountLabel ? savedRoutesId : undefined}
@@ -291,15 +300,6 @@ export function HeaderMenu({
               </>
             )}
           </DropdownMenuItem>
-          {compact && (
-            <DropdownMenuItem
-              className="header-menu-item mobile-new-route"
-              onSelect={() => activate(onNewRoute)}
-            >
-              <Plus size={18} aria-hidden="true" />
-              <span>{t('New route')}</span>
-            </DropdownMenuItem>
-          )}
           <DropdownMenuItem
             className="header-menu-item"
             aria-describedby={connectionStatus && countLabel ? countId : undefined}

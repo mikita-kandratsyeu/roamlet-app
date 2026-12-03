@@ -648,7 +648,7 @@ test('header supports desktop creation and an accessible compact menu', async ({
     compact ? 1 : 2,
   );
   const firstItem = page.getByRole('menuitem', {
-    name: 'My routes',
+    name: compact ? 'New route' : 'My routes',
     exact: true,
   });
   await expect(
@@ -675,7 +675,7 @@ test('header supports desktop creation and an accessible compact menu', async ({
   await expect(firstItem).toBeFocused();
   if (compact) {
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('menuitem', { name: 'New route' })).toBeFocused();
+    await expect(page.getByRole('menuitem', { name: 'My routes', exact: true })).toBeFocused();
   }
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: 'Connections' })).toBeFocused();
