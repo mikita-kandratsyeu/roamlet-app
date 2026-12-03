@@ -425,20 +425,31 @@
   border-radius: 12px;
   background: var(--card);
 }
-.stop-entry h2 {
+.stop-entry > h2,
+.stop-entry-alternative {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
-  font-size: var(--font-size-control);
-  font-weight: 650;
   line-height: 1.35;
 }
+.stop-entry > h2 {
+  font-size: var(--font-size-control);
+  font-weight: 650;
+}
 .stop-entry-alternative {
-  margin: 0;
   padding-top: 10px;
   border-top: 1px solid var(--border);
   color: var(--muted-foreground);
   font-size: var(--font-size-label);
   font-weight: 600;
-  line-height: 1.35;
+}
+.stop-entry > h2 > svg,
+.stop-entry-alternative > svg {
+  flex-shrink: 0;
+}
+.stop-entry > h2 > svg {
+  color: var(--primary);
 }
 .stop-entry > .text-button {
   justify-self: start;

@@ -54,6 +54,8 @@ import { RouteWeather } from './components/RouteWeather';
 import { Statistics, formatTimeRange } from './components/Statistics';
 import { formatDistance, formatDuration } from './domain/format';
 import {
+  Crosshair,
+  MapPin,
   MapPinPlus,
   Plus,
   ArrowDownUp,
@@ -1606,6 +1608,7 @@ export default function App() {
                   )}
                   <section className="stop-entry" aria-labelledby="planner-stop-entry-title">
                     <h2 id="planner-stop-entry-title">
+                      <MapPin size={16} aria-hidden="true" />
                       {searchTarget ? t('Replace route point') : t('Add a route point')}
                     </h2>
                     {canSearchPlaces && (
@@ -1618,7 +1621,10 @@ export default function App() {
                             addLocation(coordinate, label);
                           }}
                         />
-                        <p className="stop-entry-alternative">{t('Or enter coordinates')}</p>
+                        <p className="stop-entry-alternative">
+                          <Crosshair size={14} aria-hidden="true" />
+                          {t('Or enter coordinates')}
+                        </p>
                       </>
                     )}
                     <CoordinateInput
