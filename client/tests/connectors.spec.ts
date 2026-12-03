@@ -871,7 +871,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
       'Saving the AI connection is unavailable here. You can still connect until the tab reloads.',
     ),
   ).toBeVisible();
-  await expect(setup.getByRole('checkbox', { name: 'Remember for 24 hours' })).toBeDisabled();
+  await expect(setup.getByRole('checkbox', { name: 'Remember for 7 days' })).toBeDisabled();
   expect(capabilityChecks).toBeGreaterThan(0);
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(errorToast).toHaveText(/Enter a model ID and API key/);
@@ -1027,7 +1027,7 @@ test('remembered AI connection restores without the key in browser JavaScript an
     route.fulfill({ json: { available: false, connected: false } }),
   );
   const calls: string[] = [];
-  const expiresAt = Date.now() + 86_400_000;
+  const expiresAt = Date.now() + 604_800_000;
   const sessionId = 'a'.repeat(32);
   await page.route('**/api/ai-assistant', async (route) => {
     const request = route.request();
@@ -1073,12 +1073,12 @@ test('remembered AI connection restores without the key in browser JavaScript an
     .getByRole('listitem');
   await card.getByRole('button', { name: 'Set up connection' }).click();
   const settings = page.getByRole('dialog', { name: 'AI assistant connection settings' });
-  const remember = settings.getByRole('checkbox', { name: 'Remember for 24 hours' });
-  const rememberLabel = settings.getByText('Remember for 24 hours', { exact: true });
+  const remember = settings.getByRole('checkbox', { name: 'Remember for 7 days' });
+  const rememberLabel = settings.getByText('Remember for 7 days', { exact: true });
   await expect(remember).not.toBeChecked();
   await expect(remember).toBeEnabled();
   const rememberRow = settings.locator('label').filter({
-    has: page.getByRole('checkbox', { name: 'Remember for 24 hours' }),
+    has: page.getByRole('checkbox', { name: 'Remember for 7 days' }),
   });
   const uncheckedBorder = await rememberRow.evaluate(
     (element) => getComputedStyle(element).borderColor,

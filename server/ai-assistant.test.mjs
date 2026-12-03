@@ -104,6 +104,7 @@ test('route chat forwards only bounded dialogue and maps only targets present in
   });
   const [system, ...dialogue] = upstream[1].messages;
   assert.equal(system.role, 'system');
+  assert.match(system.content, /if it straddles the limit, say the plan may fit but could overrun/);
   assert.deepEqual(JSON.parse(system.content.split('Route facts: ')[1]), {
     activity: 'hiking',
     geometry: 'continuous',
@@ -180,6 +181,7 @@ test('comparison chat sends only numbered saved metrics and never returns action
   });
   const [system, ...dialogue] = upstream[0];
   assert.match(system.content, /not directly comparable across activities/);
+  assert.match(system.content, /which route fits each priority and why/);
   assert.deepEqual(JSON.parse(system.content.split('Comparison facts: ')[1]), [
     {
       routeNumber: 1,
@@ -435,6 +437,7 @@ test('detailed reviews forward bounded anonymous facts and require all four answ
       assert.deepEqual(JSON.parse(payload.messages[1].content.split('\n')[1]), summary);
       assert.match(payload.messages[0].content, /already includes pauses/);
       assert.match(payload.messages[0].content, /pace, breaks, buffer, limitations/);
+      assert.match(payload.messages[0].content, /one thing to verify before relying on the plan/);
       return Response.json({ choices: [{ message: { content } }] });
     },
   });
@@ -546,19 +549,20 @@ test('remembered sessions keep the key encrypted, restore metadata without OpenA
     },
   });
   const checked = await request(handler, { ...check, remember: true });
-  const expiresAt = now + 86_400_000;
+  const expiresAt = now + 604_800_000;
   const { sessionId } = checked.body;
   assert.match(sessionId, /^[a-f0-9]{32}$/);
   assert.deepEqual(checked.body, { connected: true, expiresAt, sessionId });
   const [session, hint] = checked.headers['Set-Cookie'];
   assert.match(
     session,
-    /^__Host-roamlet-ai-session=[\w-]+; Path=\/; Max-Age=86400; SameSite=Strict; Secure; HttpOnly$/,
+    /^__Host-roamlet-ai-session=[\w-]+; Path=\/; Max-Age=604800; SameSite=Strict; Secure; HttpOnly$/,
   );
-  assert.match(hint, /^roamlet-ai-remembered=1;/);
+  assert.match(hint, /^roamlet-ai-remembered=1; Path=\/; Max-Age=604800; SameSite=Strict; Secure$/);
   assert.ok(!JSON.stringify(checked).includes(key));
   const cookie = session.split(';')[0];
   const headers = { cookie, authorization: undefined };
+  now = expiresAt - 1;
   const restored = await request(handler, { action: 'session' }, headers);
   assert.deepEqual(restored.body, { connected: true, ...base, expiresAt, sessionId });
   assert.equal(restored.headers['Set-Cookie'], undefined);

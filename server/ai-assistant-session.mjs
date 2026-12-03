@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { AI_SESSION_SECONDS } from '../shared/ai-session.mjs';
 import { header } from './routing-http.mjs';
 
-export const SESSION_SECONDS = 86_400;
 const HINT = 'roamlet-ai-remembered';
 
 export function aiSessionScope(req) {
@@ -60,7 +60,7 @@ export function readAiSession(req, scope, key, now) {
       payload.issuedAt > now ||
       payload.expiresAt <= now ||
       payload.expiresAt <= payload.issuedAt ||
-      payload.expiresAt - payload.issuedAt > SESSION_SECONDS * 1000
+      payload.expiresAt - payload.issuedAt > AI_SESSION_SECONDS * 1000
     )
       return null;
     return payload;

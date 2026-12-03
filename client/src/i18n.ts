@@ -28,8 +28,7 @@ void i18n.use(initReactI18next).init({
   keySeparator: false,
   nsSeparator: false,
   interpolation: { escapeValue: false },
-  initImmediate: false,
-  showSupportNotice: false,
+  initAsync: false,
 });
 let skipLanguagePersistence = false;
 export function saveLanguage(language: 'en' | 'ru'): boolean {

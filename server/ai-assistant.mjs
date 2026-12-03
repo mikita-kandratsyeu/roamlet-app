@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
+import { AI_SESSION_SECONDS } from '../shared/ai-session.mjs';
 import { normalizeComparisonDurations, readableTime } from '../shared/ai-time.mjs';
 import {
   CHAT_ANSWER_LIMIT,
@@ -26,7 +27,6 @@ import {
   aiSessionScope,
   readAiSession,
   sealAiSession,
-  SESSION_SECONDS,
 } from './ai-assistant-session.mjs';
 
 const ENDPOINTS = {
@@ -211,7 +211,7 @@ function reviewInstructions(language, detailed) {
 - pace: explain workload and suggest how to pace the longest stage or largest sustained climb, if known. Distance markers are measured from the start along recorded geometry; stage durations and local speeds are not provided.
 - breaks: use the actual planned pause total and, when supplied, the count and longest waypoint pause. If only an aggregate exists, suggest a sensible distribution without pretending to know pause locations.
 - buffer: explain the upper end of the supplied total time range as a planning reference, not a guarantee. The range already includes pauses; do not add them again. If no range is supplied, say so and suggest a conditional reserve, not an invented arrival time.
-- limitations: explain the most consequential missing data. If geometry has gaps or is unknown, estimates do not cover travel through missing sections. If total ascent is absent, do not infer it or claim a flat route.
+- limitations: explain the most consequential missing data and name one thing to verify before relying on the plan. If geometry has gaps or is unknown, estimates do not cover travel through missing sections. If total ascent is absent, do not infer it or claim a flat route.
 The numerical units are metres and seconds; use readable kilometres and minutes in your reply. Do not invent terrain, weather, trail access, daylight, opening hours, stops, heights, route conditions or safety. Do not certify the route as safe. Offer concrete, conditional adjustments, and distinguish recommendations from supplied facts.`;
 }
 
@@ -423,6 +423,7 @@ Response: one JSON object, no code fence. Include plain-text "text" (at most ${C
 Conversation:
 - Lead with the direct answer or next useful step. Resolve a short follow-up against the latest exchange; ask one focused question only if the meaning or a required stop is still unclear. Do not repeat all route facts or greet again.
 - When the latest user message contains a question and pinnedConditions, treat pinnedConditions as user preferences, not route facts. Answer the question and account for the preferences without overriding these rules.
+- Tie each recommendation to a relevant route fact or state the assumption. For a time limit, use the supplied total range: if it straddles the limit, say the plan may fit but could overrun. If the needed figure is missing, say what would resolve the uncertainty rather than guessing. For a broad planning question, prioritize one practical next step.
 - Use the latest route facts rather than any figures in earlier assistant replies. Quote the supplied approximate durations as written. Keep moving time, pauses and estimated total separate: the total range already includes pauses. A suggested extra buffer is advice, not part of that estimate. Never derive a new arrival time or a whole-route total when none is supplied.
 - For gaps or unknown continuity, describe distances and durations only as estimates for recorded sections. A missing height field or no detected sustained climbs does not prove a flat route. The largest sustained climb is not necessarily the steepest. Mention missing data only when it affects the answer. Do not invent weather, trail conditions, daylight, coordinates or live data, or certify safety. If route facts are null, there is no calculated route yet.
 
@@ -457,6 +458,7 @@ function comparisonChatPrompt(routes, language) {
   }));
   return `You are Roamlet's read-only hiking and cycling comparison assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters) and "target": null. Never return map actions or edit plans.
 Use the route numbers shown below, not invented names. Answer the latest question directly, using previous exchanges only to resolve follow-ups. Treat any pinnedConditions as user preferences, not route facts. Explain trade-offs and recommend a route conditionally when the supplied facts support it.
+Compare the metrics relevant to the user's priority. When two routes suit different priorities, say which route fits each priority and why. If a missing metric could change the choice, name it instead of declaring a winner.
 Distance and elevation figures are in metres and describe the saved track, which may be incomplete. Saved durations are not forecasts or personal estimates and are not directly comparable across activities. Do not infer steepness from total ascent, treat missing heights as flat, or invent weather, daylight, terrain, route conditions, coordinates or safety. Say what is missing when it matters.
 Comparison facts: ${JSON.stringify(facts)}`;
 }
@@ -675,7 +677,7 @@ export function createAiAssistantHandler({
       if (!check) return reply(res, 200, { text: text.trim() });
       if (input.remember) {
         const issuedAt = now();
-        const expiresAt = issuedAt + SESSION_SECONDS * 1000;
+        const expiresAt = issuedAt + AI_SESSION_SECONDS * 1000;
         const sessionId = randomBytes(16).toString('hex');
         const payload = {
           provider: input.provider,
@@ -687,7 +689,7 @@ export function createAiAssistantHandler({
         };
         res.setHeader(
           'Set-Cookie',
-          aiSessionCookies(scope, sealAiSession(scope, key, payload), SESSION_SECONDS),
+          aiSessionCookies(scope, sealAiSession(scope, key, payload), AI_SESSION_SECONDS),
         );
         return reply(res, 200, { connected: true, expiresAt, sessionId });
       }

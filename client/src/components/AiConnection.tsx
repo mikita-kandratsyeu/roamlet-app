@@ -330,7 +330,7 @@ function AiSettingsDialog({
                 disabled={busy || !online || availability !== true}
                 aria-describedby={availability === false ? `${formId}-remember-help` : undefined}
               />
-              <span>{t('Remember for 24 hours')}</span>
+              <span>{t('Remember for 7 days')}</span>
             </Label>
             {availability === false && (
               <p className="connector-note" id={`${formId}-remember-help`}>
@@ -367,7 +367,7 @@ function AiSettingsDialog({
           </p>
           <p>
             {t(
-              'Remembering stores the key in an encrypted cookie for up to 24 hours. Disconnecting clears it from this browser.',
+              'Remembering stores the key in an encrypted cookie for up to 7 days. Disconnecting clears it from this browser.',
             )}
           </p>
           <p>

@@ -4,6 +4,7 @@ import type { AiComparisonRoute } from '../../domain/comparison';
 import type { LocatedStop } from '../../domain/aiRoutePlan';
 import { isLocatedStop } from '../placeSearch';
 import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
+import { AI_SESSION_SECONDS } from '../../../../shared/ai-session.mjs';
 import {
   CHAT_ANSWER_LIMIT,
   CHAT_MAP_TARGETS,
@@ -263,7 +264,7 @@ function readLease(data: object) {
     typeof data.expiresAt !== 'number' ||
     !Number.isSafeInteger(data.expiresAt) ||
     data.expiresAt <= now ||
-    data.expiresAt - now > 86_400_000 + 60_000 ||
+    data.expiresAt - now > AI_SESSION_SECONDS * 1000 + 60_000 ||
     !('sessionId' in data) ||
     typeof data.sessionId !== 'string' ||
     !/^[a-f0-9]{32}$/.test(data.sessionId)
