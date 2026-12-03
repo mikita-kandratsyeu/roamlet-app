@@ -456,6 +456,8 @@
   "Checking connection": "Checking connection",
   "Connection needs attention": "Connection needs attention",
   "Connected": "Connected",
+  "Session expires on {{date}}": "Session expires on {{date}}",
+  "Only in this tab": "Only in this tab",
   "Not connected": "Not connected",
   "Encrypted route library backups in a private repository.": "Encrypted route library backups in a private repository.",
   "Manage connection": "Manage connection",

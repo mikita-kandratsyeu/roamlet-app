@@ -159,6 +159,7 @@ export function StorageConnections({
       connected: boolean;
       status: ConnectorStatus;
       account?: string;
+      expiresAt?: number;
       busy: boolean;
       onDisconnect: () => void;
       onRetry: () => void;
@@ -177,6 +178,7 @@ export function StorageConnections({
               ? 'connected'
               : 'disconnected',
       account: googleAuthenticated ? google.session?.email : undefined,
+      expiresAt: google.session?.expiresAt,
       busy: google.loading || googleStorage.operation === 'restoring',
       onDisconnect: () => setDisconnecting('google-drive'),
       onRetry: () => void google.refresh(),
@@ -196,6 +198,7 @@ export function StorageConnections({
       account: authenticated
         ? `${login || 'GitHub'}${connection?.provider === 'github' ? ` · ${connection.owner}/${connection.repository}` : ''}`
         : undefined,
+      expiresAt: github.session?.expiresAt,
       busy: github.loading || storage.operation === 'restoring',
       onDisconnect: () => setDisconnecting('github'),
       onRetry: () => void github.refresh(),

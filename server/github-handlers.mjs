@@ -100,7 +100,7 @@ export function createGithubHandler({
           available: true,
           connected: Boolean(session),
           installUrl: `https://github.com/apps/${config.slug}/installations/new`,
-          ...(session ? { login: session.login } : {}),
+          ...(session ? { login: session.login, expiresAt: session.expiresAt } : {}),
         });
       }
       if (action === 'start') {

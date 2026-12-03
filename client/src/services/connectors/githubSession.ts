@@ -6,6 +6,7 @@ export interface GitHubSession {
   connected: boolean;
   login?: string;
   installUrl?: string;
+  expiresAt?: number;
 }
 export interface GitHubRepository {
   owner: string;
@@ -33,7 +34,9 @@ export async function getGitHubSession(signal?: AbortSignal): Promise<GitHubSess
   if (
     typeof data.available !== 'boolean' ||
     typeof data.connected !== 'boolean' ||
-    (data.login !== undefined && typeof data.login !== 'string')
+    (data.login !== undefined && typeof data.login !== 'string') ||
+    (data.expiresAt !== undefined &&
+      (typeof data.expiresAt !== 'number' || !Number.isSafeInteger(data.expiresAt)))
   )
     throw new ConnectorError('invalid-data');
   let installUrl: string | undefined;
@@ -59,6 +62,7 @@ export async function getGitHubSession(signal?: AbortSignal): Promise<GitHubSess
     connected: data.connected,
     login: typeof data.login === 'string' ? data.login : undefined,
     installUrl,
+    expiresAt: data.connected ? data.expiresAt : undefined,
   };
 }
 export async function getGitHubRepositories(signal?: AbortSignal): Promise<GitHubRepository[]> {

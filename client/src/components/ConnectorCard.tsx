@@ -18,6 +18,8 @@ export function ConnectorCard({
   status,
   connected,
   account,
+  expiresAt,
+  tabOnly = false,
   busy,
   onManage,
   onDisconnect,
@@ -30,13 +32,29 @@ export function ConnectorCard({
   status: ConnectorStatus;
   connected: boolean;
   account?: string;
+  expiresAt?: number;
+  tabOnly?: boolean;
   busy: boolean;
   onManage: () => void;
   onDisconnect: () => void;
   onRetry?: () => void;
   retrying?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const expiry = expiresAt === undefined ? undefined : new Date(expiresAt);
+  const sessionLifetime =
+    status !== 'connected'
+      ? null
+      : expiry && Number.isFinite(expiry.getTime())
+        ? t('Session expires on {{date}}', {
+            date: new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }).format(expiry),
+          })
+        : tabOnly
+          ? t('Only in this tab')
+          : null;
   const needsRetry = !!onRetry && (status === 'attention' || retrying);
   const retryButton = useRef<HTMLButtonElement>(null);
   const restoreRetryFocus = useRef(false);
@@ -71,6 +89,7 @@ export function ConnectorCard({
           >
             {t(labels[status])}
           </span>
+          {sessionLifetime && <span className="connector-session-lifetime">{sessionLifetime}</span>}
         </div>
         {connected && (
           <Button

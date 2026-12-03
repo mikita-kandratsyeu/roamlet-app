@@ -254,6 +254,7 @@ test('session is local, fixed expiry, provider-distinct and origin/client/key/pu
     connected: true,
     email: USER.email,
     accountId: USER.sub,
+    expiresAt: NOW + 60_000,
   });
   assert.equal(good.headers['set-cookie'], undefined);
   assert.equal(fx.calls.length, 0);

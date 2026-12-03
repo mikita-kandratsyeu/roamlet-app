@@ -214,6 +214,7 @@ test('session survives reload without renewing cookie, expires at fixed TTL and 
     connected: true,
     login: 'alice',
     installUrl: 'https://github.com/apps/roamlet-test/installations/new',
+    expiresAt: NOW + 60_000,
   });
   assert.equal(response.headers['set-cookie'], undefined);
   assert.equal(calls.length, 0);

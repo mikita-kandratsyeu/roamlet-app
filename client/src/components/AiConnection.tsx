@@ -62,6 +62,8 @@ export function AiConnection({
           description="Review a route plan with your own API key."
           status={connection ? 'connected' : 'disconnected'}
           connected={!!connection}
+          expiresAt={remembered ? connection.expiresAt : undefined}
+          tabOnly={!!connection && !remembered}
           account={
             connection
               ? `${AI_PROVIDERS[connection.provider].label} · ${connection.model}`

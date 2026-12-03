@@ -28,6 +28,7 @@ export function GoogleCalendarConnection({
         icon="/google-calendar-2026.svg"
         description="Reserve time for a route in a separate Roamlet calendar."
         connected={connected}
+        expiresAt={google.session?.expiresAt}
         account={connected ? google.session?.email : undefined}
         status={
           google.loading

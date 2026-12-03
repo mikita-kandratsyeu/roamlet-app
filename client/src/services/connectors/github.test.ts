@@ -59,9 +59,14 @@ it('validates session and fixed GitHub App installation URL without exposing tok
       connected: true,
       login: 'example',
       installUrl: 'https://github.com/apps/roamlet/installations/new',
+      expiresAt: 1_800_000_000_000,
     }),
   );
-  expect(await getGitHubSession()).toMatchObject({ connected: true, login: 'example' });
+  expect(await getGitHubSession()).toMatchObject({
+    connected: true,
+    login: 'example',
+    expiresAt: 1_800_000_000_000,
+  });
   fetcher.mockResolvedValueOnce(
     json({
       available: true,

@@ -121,7 +121,9 @@ export function createGoogleDriveHandler({
         return json(res, 200, {
           available: true,
           connected: Boolean(session),
-          ...(session ? { email: session.email, accountId: session.accountId } : {}),
+          ...(session
+            ? { email: session.email, accountId: session.accountId, expiresAt: session.expiresAt }
+            : {}),
         });
       }
       if (action === 'start') {

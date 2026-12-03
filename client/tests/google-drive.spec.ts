@@ -180,6 +180,34 @@ test('Google Drive encrypted backup and restore reuse planner menus and preserve
   );
 });
 
+test('shows the Drive session expiry only while connected', async ({ page, context }) => {
+  let connected = true;
+  const expiresAt = Date.now() + 3_600_000;
+  await context.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await context.route('**/api/google-drive?**', (route) => {
+    const action = new URL(route.request().url()).searchParams.get('action');
+    if (action === 'session')
+      return route.fulfill({
+        json: connected ? { ...session, expiresAt } : { available: true, connected: false },
+      });
+    if (action === 'logout') connected = false;
+    return route.fulfill({ json: {} });
+  });
+  await openCatalog(page);
+  const card = googleCard(page);
+  const expiry = card.getByText(/^Session expires on /);
+  await expect(expiry).toBeVisible();
+  await card.getByRole('button', { name: 'Disconnect Google Drive', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Disconnect Google Drive?' })
+    .getByRole('button', { name: 'Disconnect', exact: true })
+    .click();
+  await expect(card.getByText('Not connected', { exact: true })).toBeVisible();
+  await expect(expiry).toHaveCount(0);
+});
+
 test('expired Google access uses one Sonner error and Google logout leaves GitHub connected', async ({
   page,
   context,

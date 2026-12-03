@@ -124,6 +124,11 @@
 .connector-status[data-attention='true']::before {
   background: var(--destructive);
 }
+.connector-session-lifetime {
+  display: block;
+  font-size: var(--font-size-label);
+  color: var(--muted-foreground);
+}
 .connector-repository {
   overflow-wrap: anywhere;
 }

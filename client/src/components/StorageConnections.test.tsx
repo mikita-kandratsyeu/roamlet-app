@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within, fireEvent } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { StorageConnections } from './StorageConnections';
+import { AiConnection } from './AiConnection';
 import {
   getGoogleCalendarSession,
   logoutGoogleCalendar,
@@ -281,6 +282,61 @@ it('shows session failures once in Sonner, keeps card status and permits a fresh
   vi.mocked(getGitHubSession).mockRejectedValueOnce(new ConnectorError('network'));
   fireEvent(window, new Event('focus'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach GitHub.');
+});
+
+it('shows the expiry of active session cards and distinguishes tab-only AI access', async () => {
+  const expiresAt = Date.now() + 3_600_000;
+  const date = new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeStyle: 'short' }).format(
+    expiresAt,
+  );
+  await i18n.changeLanguage('ru');
+  vi.mocked(getGitHubSession).mockResolvedValue({ ...authorized, expiresAt });
+  vi.mocked(getGoogleDriveSession).mockResolvedValue({
+    available: true,
+    connected: true,
+    accountId: 'drive-user',
+    email: 'drive@example.test',
+    expiresAt,
+  });
+  vi.mocked(getGoogleCalendarSession).mockResolvedValue({
+    available: true,
+    connected: true,
+    accountId: 'calendar-user',
+    email: 'calendar@example.test',
+    expiresAt,
+  });
+  const aiProps = { online: true, onChange: vi.fn() };
+  const ai = { provider: 'openrouter', model: 'test-model' } as const;
+  const onClose = vi.fn();
+  const { rerender } = render(
+    <StorageConnections
+      open
+      onClose={onClose}
+      assistant={<AiConnection {...aiProps} connection={{ ...ai, key: 'test-key' }} />}
+    />,
+  );
+  const expiryLabel = `Сессия истекает: ${date}`;
+  const aiCard = within(screen.getByRole('heading', { name: 'ИИ-помощник' }).closest('article')!);
+  expect(aiCard.getByText('Только в этой вкладке')).toBeVisible();
+  expect(aiCard.queryByText(expiryLabel)).not.toBeInTheDocument();
+  for (const name of ['Google Drive', 'GitHub', 'Google Calendar']) {
+    const card = within(screen.getByRole('heading', { name }).closest('article')!);
+    expect(await card.findByText(expiryLabel)).toBeVisible();
+  }
+  rerender(
+    <StorageConnections
+      open
+      onClose={onClose}
+      assistant={<AiConnection {...aiProps} connection={{ ...ai, expiresAt, sessionId: 'test' }} />}
+    />,
+  );
+  expect(aiCard.getByText(expiryLabel)).toBeVisible();
+  expect(aiCard.queryByText('Только в этой вкладке')).not.toBeInTheDocument();
+
+  vi.mocked(getGitHubSession).mockResolvedValue({ available: true, connected: false });
+  fireEvent(window, new Event('focus'));
+  await githubCard().findByText('Не подключён');
+  expect(githubCard().queryByText(expiryLabel)).not.toBeInTheDocument();
 });
 
 it('keeps Calendar in its own group and closes its dialog without leaving connections', async () => {

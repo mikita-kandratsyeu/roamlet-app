@@ -456,6 +456,8 @@
   "Checking connection": "Проверяем подключение",
   "Connection needs attention": "Проверьте подключение",
   "Connected": "Подключён",
+  "Session expires on {{date}}": "Сессия истекает: {{date}}",
+  "Only in this tab": "Только в этой вкладке",
   "Not connected": "Не подключён",
   "Encrypted route library backups in a private repository.": "Зашифрованные копии библиотеки маршрутов в приватном репозитории.",
   "Manage connection": "Управлять подключением",

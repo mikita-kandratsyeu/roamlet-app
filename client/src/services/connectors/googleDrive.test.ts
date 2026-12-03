@@ -45,6 +45,7 @@ it('validates account metadata without exposing provider tokens', async () => {
       email: 'user@example.test',
       accountId: '123456',
       access_token: 'synthetic-private',
+      expiresAt: 1_800_000_000_000,
     }),
   );
   expect(await getGoogleDriveSession()).toEqual({
@@ -52,6 +53,7 @@ it('validates account metadata without exposing provider tokens', async () => {
     connected: true,
     email: 'user@example.test',
     accountId: '123456',
+    expiresAt: 1_800_000_000_000,
   });
   fetcher.mockResolvedValueOnce(json({ available: true, connected: true }));
   await expect(getGoogleDriveSession()).rejects.toMatchObject({ code: 'invalid-data' });
