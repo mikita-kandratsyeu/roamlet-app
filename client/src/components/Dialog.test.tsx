@@ -48,16 +48,18 @@ it('focuses the intended field after opening and returns focus without scrolling
 });
 
 it.each(['removed', 'disabled'])(
-  'uses a stable header target when the opener is %s',
+  'returns focus to the header menu rather than route chat when the opener is %s',
   async (state) => {
-    const fallback = opener('header-menu-trigger');
+    opener('header-menu-trigger header-chat-trigger');
+    const menu = opener('header-menu-trigger');
+    menu.setAttribute('aria-haspopup', 'menu');
     const previous = opener();
     previous.focus();
     const view = render(<FormDialog />);
     if (state === 'removed') previous.remove();
     else previous.disabled = true;
     view.unmount();
-    await waitFor(() => expect(fallback).toHaveFocus());
+    await waitFor(() => expect(menu).toHaveFocus());
   },
 );
 
