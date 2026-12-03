@@ -234,7 +234,13 @@ test('Russian dark tour fits a narrow, short viewport and respects reduced motio
     localStorage.setItem('roamlet-theme', 'dark');
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Понятно' }).click();
+  const disclaimer = page.getByRole('dialog', { name: 'Перед планированием' });
+  const notice = disclaimer.getByRole('note').locator('p');
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(notice).toHaveCSS('font-size', '16px');
+  const confirm = disclaimer.getByRole('button', { name: 'Понятно' });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await confirm.click();
   const tour = page.getByRole('dialog', { name: 'Добро пожаловать в Roamlet' });
   const next = tour.getByRole('button', { name: 'Далее' });
   await expect(tour.locator('.onboarding-route')).toHaveCSS('animation-name', 'none');
@@ -272,6 +278,9 @@ test('Russian dark tour fits a narrow, short viewport and respects reduced motio
   await expect(tour.locator('.onboarding-art')).toBeHidden();
   const content = tour.getByRole('heading', { name: 'Сохраните и возьмите с собой' });
   await expect(content).toBeInViewport({ ratio: 1 });
+  const description = tour.getByText('Нажмите «Сохранить маршрут»', { exact: false });
+  await expect(description).toBeInViewport({ ratio: 1 });
+  await expect(description).toHaveCSS('font-size', '16px');
   const bounds = await tour.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.y).toBeGreaterThanOrEqual(0);
