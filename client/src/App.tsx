@@ -1116,6 +1116,11 @@ export default function App() {
     return result && planningMode === 'loop' ? result.waypoints : waypoints;
   }, [result, planningMode, waypoints]);
   const canUseRoute = isRouteResultCurrent(editor.snapshot) && !busy && !routeStale;
+  const canSearchPlaces =
+    online &&
+    !importing &&
+    !drawingDetour &&
+    (searchTarget || planningMode === 'loop' || canAddStop);
   const showAiChat = Boolean(aiConnection && aiChatOpen && !drawingDetour && !secondaryScreenOpen);
   const chatResize = useRouteChatResize();
   const chatRoute = canUseRoute && !drawingDetour ? result : null;
@@ -1595,39 +1600,44 @@ export default function App() {
                       </p>
                     </div>
                   )}
-                  {online &&
-                    !importing &&
-                    !drawingDetour &&
-                    (searchTarget || planningMode === 'loop' || canAddStop) && (
-                      <PlaceSearch
-                        key={`${editor.identity.id}:${planningMode}:${searchTarget ?? ''}`}
-                        replacing={Boolean(searchTarget)}
-                        onAdd={(coordinate, label) => {
-                          setNotice(null);
-                          addLocation(coordinate, label);
-                        }}
-                      />
+                  <section className="stop-entry" aria-labelledby="planner-stop-entry-title">
+                    <h2 id="planner-stop-entry-title">
+                      {searchTarget ? t('Replace route point') : t('Add a route point')}
+                    </h2>
+                    {canSearchPlaces && (
+                      <>
+                        <PlaceSearch
+                          key={`${editor.identity.id}:${planningMode}:${searchTarget ?? ''}`}
+                          replacing={Boolean(searchTarget)}
+                          onAdd={(coordinate, label) => {
+                            setNotice(null);
+                            addLocation(coordinate, label);
+                          }}
+                        />
+                        <p className="stop-entry-alternative">{t('Or enter coordinates')}</p>
+                      </>
                     )}
-                  <CoordinateInput
-                    ref={searchInput}
-                    replacing={Boolean(searchTarget)}
-                    onAdd={(coordinate) => {
-                      setNotice(null);
-                      addLocation(coordinate);
-                    }}
-                  />
-                  {searchTarget && (
-                    <Button
-                      variant="ghost"
-                      className="text-button"
-                      onClick={() => {
-                        searchInput.current?.clear();
-                        setSearchTarget(null);
+                    <CoordinateInput
+                      ref={searchInput}
+                      replacing={Boolean(searchTarget)}
+                      onAdd={(coordinate) => {
+                        setNotice(null);
+                        addLocation(coordinate);
                       }}
-                    >
-                      {t('Cancel replacing stop')}
-                    </Button>
-                  )}
+                    />
+                    {searchTarget && (
+                      <Button
+                        variant="ghost"
+                        className="text-button"
+                        onClick={() => {
+                          searchInput.current?.clear();
+                          setSearchTarget(null);
+                        }}
+                      >
+                        {t('Cancel replacing stop')}
+                      </Button>
+                    )}
+                  </section>
                   {!waypoints.length ? (
                     <Card className="stops-empty">
                       <MapPinPlus size={26} aria-hidden="true" />

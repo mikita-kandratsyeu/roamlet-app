@@ -81,7 +81,6 @@ export function CoordinateInput({ ref, replacing, onAdd }: Props) {
         latitudeInput.current?.focus();
       }}
     >
-      {replacing && <p className="coordinate-replacing">{t('Replace stop coordinates')}</p>}
       {(['latitude', 'longitude'] as const).map((field) => (
         <div className="coordinate-field" key={field}>
           <Label htmlFor={`${id}-${field}`}>

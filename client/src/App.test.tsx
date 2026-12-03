@@ -681,7 +681,10 @@ describe('offline planner', () => {
     addCoordinate('47.26, 11.4');
     addCoordinate('47.27, 11.41');
     await waitFor(() => expectRouteActionEnabled('Export'));
-    expect(screen.getByRole('textbox', { name: 'Latitude' })).toBeEnabled();
+    const pointEntry = screen.getByRole('region', { name: 'Add a route point' });
+    expect(within(pointEntry).getByRole('textbox', { name: 'Latitude' })).toBeEnabled();
+    expect(within(pointEntry).queryByRole('form', { name: 'Search by place name' })).toBeNull();
+    expect(within(pointEntry).queryByText('Or enter coordinates')).toBeNull();
     expect(
       screen.getByText(/Enter coordinates to draw straight lines without an online map\./),
     ).toBeVisible();
@@ -1369,7 +1372,13 @@ describe('route planner interactions', () => {
     expect(screen.getByText('Enter longitude.')).toHaveAttribute('role', 'alert');
     expect(screen.getByRole('textbox', { name: 'Latitude' })).toHaveFocus();
     expect(provider.calculateRoute).not.toHaveBeenCalled();
-    const placeSearch = screen.getByRole('form', { name: 'Search by place name' });
+    const pointEntry = screen.getByRole('region', { name: 'Add a route point' });
+    const placeSearch = within(pointEntry).getByRole('form', { name: 'Search by place name' });
+    expect(within(pointEntry).getAllByRole('form')).toEqual([
+      placeSearch,
+      within(pointEntry).getByRole('form', { name: 'Enter coordinates' }),
+    ]);
+    expect(within(pointEntry).getByText('Or enter coordinates')).toBeVisible();
     expect(within(placeSearch).getByRole('textbox')).toHaveValue('');
     expect(within(placeSearch).getByRole('button', { name: /^Search$/ })).toBeDisabled();
   });

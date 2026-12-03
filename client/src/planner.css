@@ -415,9 +415,9 @@
   gap: 8px;
   max-width: 100%;
 }
-.place-search {
+.stop-entry {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   margin-block: 8px 14px;
   padding: 10px;
@@ -425,12 +425,34 @@
   border-radius: 12px;
   background: var(--card);
 }
+.stop-entry h2 {
+  margin: 0;
+  font-size: var(--font-size-control);
+  font-weight: 650;
+  line-height: 1.35;
+}
+.stop-entry-alternative {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.stop-entry > .text-button {
+  justify-self: start;
+}
+.place-search {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
 .place-search .place-search-label {
   font-size: var(--font-size-label);
   font-weight: 600;
   line-height: 1.35;
 }
-.place-search-label svg,
 .place-search-matches button > svg:first-child {
   color: var(--primary);
 }
@@ -525,7 +547,6 @@
   align-items: start;
   column-gap: 8px;
   row-gap: 6px;
-  margin-bottom: 12px;
 }
 .coordinate-field {
   display: grid;
@@ -557,14 +578,12 @@
   font-size: var(--font-size-control);
 }
 .coordinate-help,
-.coordinate-error,
-.coordinate-replacing {
+.coordinate-error {
   margin: 0;
   font-size: var(--font-size-helper);
   line-height: 1.45;
 }
-.coordinate-help,
-.coordinate-replacing {
+.coordinate-help {
   grid-column: 1 / -1;
   color: var(--muted-foreground);
 }

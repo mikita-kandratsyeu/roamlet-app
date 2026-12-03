@@ -54,7 +54,6 @@ export function PlaceSearch({
       }}
     >
       <Label className="place-search-label" htmlFor={`${id}-query`} id={id}>
-        <MapPin size={16} aria-hidden="true" />
         {t('Search by place name')}
       </Label>
       <div className="place-search-row">

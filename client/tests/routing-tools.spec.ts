@@ -67,7 +67,10 @@ test('adds an explicitly selected place without connecting AI', async ({ page, i
       },
     });
   });
-  const search = page.getByRole('form', { name: 'Поиск по названию места' });
+  const pointEntry = page.getByRole('region', { name: 'Добавить точку маршрута' });
+  const search = pointEntry.getByRole('form', { name: 'Поиск по названию места' });
+  const latitude = pointEntry.getByRole('textbox', { name: 'Широта', exact: true });
+  await expect(pointEntry.getByText('Или введите координаты', { exact: true })).toBeVisible();
   await expect(search.getByText('Поиск по названию места', { exact: true })).toHaveCSS(
     'font-size',
     '13px',
@@ -92,7 +95,10 @@ test('adds an explicitly selected place without connecting AI', async ({ page, i
   await match.click();
   await expect(page.getByText('Minsk, Belarus', { exact: true }).first()).toBeVisible();
   await expect(search.getByRole('textbox')).toBeEmpty();
-  await expect(page.getByRole('textbox', { name: 'Широта', exact: true })).toBeEnabled();
+  await expect(latitude).toBeEnabled();
+  expect(await pointEntry.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+    true,
+  );
 });
 
 test('dragging a route line previews locally and creates one undoable waypoint on release', async ({ page, isMobile }) => {
