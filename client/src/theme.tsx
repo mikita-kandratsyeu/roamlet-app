@@ -3,7 +3,7 @@ import { NewYearSnow } from './components/NewYearSnow';
 
 export type Theme = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
-export type Look = 'default' | 'newyear' | 'vice';
+export type Look = 'default' | 'newyear' | 'vice' | 'cobalt';
 export const THEME_STORAGE_KEY = 'roamlet-theme';
 export const LOOK_STORAGE_KEY = 'roamlet-look';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -13,7 +13,7 @@ export function isTheme(value: unknown): value is Theme {
 }
 
 export function isLook(value: unknown): value is Look {
-  return value === 'default' || value === 'newyear' || value === 'vice';
+  return value === 'default' || value === 'newyear' || value === 'vice' || value === 'cobalt';
 }
 
 function systemTheme(): ResolvedTheme {
@@ -165,6 +165,11 @@ export function routeLineColors(resolvedTheme: ResolvedTheme, look: Look) {
     return resolvedTheme === 'dark'
       ? { line: '#ff4fd8', casing: '#120814' }
       : { line: '#e0127a', casing: '#fff8f4' };
+  }
+  if (look === 'cobalt') {
+    return resolvedTheme === 'dark'
+      ? { line: '#8acbff', casing: '#0a1630' }
+      : { line: '#234dcc', casing: '#f7faff' };
   }
   return resolvedTheme === 'dark'
     ? { line: '#9bc5a7', casing: '#151b18' }

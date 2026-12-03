@@ -192,12 +192,13 @@ it('opens settings from the keyboard, applies a labeled theme and restores focus
   await waitFor(() => expect(trigger).toHaveFocus());
 });
 
-it('toggles new year and vice looks exclusively without leaving settings', async () => {
+it('toggles visual styles exclusively without leaving settings', async () => {
   const ui = setup();
   await ui.openSettings();
   const { user } = ui;
   const newYear = screen.getByRole('button', { name: 'New Year' });
   const vice = screen.getByRole('button', { name: 'Welcome to Vice City' });
+  const cobalt = screen.getByRole('button', { name: 'Cobalt' });
   expect(newYear).toHaveAttribute('aria-pressed', 'false');
   await user.click(newYear);
   expect(localStorage.getItem(LOOK_STORAGE_KEY)).toBe('newyear');
@@ -207,7 +208,12 @@ it('toggles new year and vice looks exclusively without leaving settings', async
   expect(document.documentElement).toHaveAttribute('data-look', 'vice');
   expect(newYear).toHaveAttribute('aria-pressed', 'false');
   expect(vice).toHaveAttribute('aria-pressed', 'true');
-  await user.click(vice);
+  await user.click(cobalt);
+  expect(vice).toHaveAttribute('aria-pressed', 'false');
+  expect(cobalt).toHaveAttribute('aria-pressed', 'true');
+  expect(localStorage.getItem(LOOK_STORAGE_KEY)).toBe('cobalt');
+  expect(document.documentElement).toHaveAttribute('data-look', 'cobalt');
+  await user.click(cobalt);
   expect(document.documentElement).not.toHaveAttribute('data-look');
 });
 

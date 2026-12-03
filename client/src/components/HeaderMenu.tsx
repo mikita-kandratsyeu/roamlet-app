@@ -7,6 +7,7 @@ import {
   Library,
   Monitor,
   Moon,
+  Orbit,
   Plus,
   RotateCcw,
   Sun,
@@ -415,10 +416,11 @@ export function HeaderMenu({
             <div className="settings-looks">
               {(
                 [
-                  ['newyear', 'New Year look', NewYearMark],
-                  ['vice', 'Vice look', ViceMark],
+                  ['newyear', 'New Year look', <NewYearMark active={look === 'newyear'} />],
+                  ['vice', 'Vice look', <ViceMark active={look === 'vice'} />],
+                  ['cobalt', 'Cobalt look', <Orbit size={18} aria-hidden="true" />],
                 ] as const
-              ).map(([value, label, Mark]) => (
+              ).map(([value, label, mark]) => (
                 <Button
                   key={value}
                   variant="outline"
@@ -426,7 +428,7 @@ export function HeaderMenu({
                   aria-pressed={look === value}
                   onClick={() => setLook(look === value ? 'default' : value)}
                 >
-                  <Mark active={look === value} />
+                  {mark}
                   <span>{t(label)}</span>
                   {look === value && (
                     <Check className="settings-look-check" size={18} aria-hidden="true" />

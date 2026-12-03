@@ -14,6 +14,7 @@ import { BRIGHT_MAP_STYLE } from '../domain/mapTiles';
 import { RouteMap } from './RouteMap';
 import i18n from '../i18n';
 import type { Coordinate } from '../domain/types';
+import type { Look } from '../theme';
 const mocks = vi.hoisted(() => ({
   options: vi.fn(),
   canvas: null as HTMLCanvasElement | null,
@@ -55,7 +56,7 @@ const mocks = vi.hoisted(() => ({
   ease: vi.fn(),
   scale: vi.fn(),
   theme: 'light',
-  look: 'default' as 'default' | 'newyear' | 'vice',
+  look: 'default' as Look,
 }));
 vi.mock('../theme', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../theme')>()),
@@ -846,7 +847,7 @@ it('updates route colors without touching the vector basemap or recreating or re
   expect(mocks.remove).not.toHaveBeenCalled();
 });
 
-it('uses vice route colors when the vice look is enabled', () => {
+it('updates route colors when the visual style changes', () => {
   const { rerender } = render(<RouteMap {...props} />);
   act(() => mocks.handlers.get('load')!());
   mocks.look = 'vice';
@@ -865,6 +866,14 @@ it('uses vice route colors when the vice look is enabled', () => {
   mocks.theme = 'dark';
   rerender(<RouteMap {...props} />);
   expect(mocks.paint).toHaveBeenCalledWith('route-line', 'line-color', '#f5d76e');
+  mocks.look = 'cobalt';
+  rerender(<RouteMap {...props} />);
+  expect(mocks.paint).toHaveBeenCalledWith('route-line', 'line-color', '#8acbff');
+  expect(mocks.paint).toHaveBeenCalledWith('route-casing', 'line-color', '#0a1630');
+  mocks.theme = 'light';
+  rerender(<RouteMap {...props} />);
+  expect(mocks.paint).toHaveBeenCalledWith('route-line', 'line-color', '#234dcc');
+  expect(mocks.paint).toHaveBeenCalledWith('route-casing', 'line-color', '#f7faff');
   mocks.look = 'default';
   mocks.theme = 'light';
   rerender(<RouteMap {...props} />);

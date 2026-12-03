@@ -23,7 +23,7 @@
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
         try {
           const look = localStorage.getItem('roamlet-look');
-          if (look === 'vice' || look === 'newyear')
+          if (look === 'vice' || look === 'newyear' || look === 'cobalt')
             document.documentElement.setAttribute('data-look', look);
         } catch {}
       })();

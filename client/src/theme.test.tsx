@@ -182,6 +182,16 @@ it.each([
   },
 );
 
+it('applies the saved Cobalt look at bootstrap before the provider mounts', () => {
+  storage.set(LOOK_STORAGE_KEY, 'cobalt');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  if (!script) throw new Error('Missing theme bootstrap script');
+  new Function('document', 'localStorage', 'window', script)(document, localStorage, window);
+  expect(document.documentElement).toHaveAttribute('data-look', 'cobalt');
+  setup();
+  expect(screen.getByRole('status')).toHaveTextContent('system:light:cobalt');
+});
+
 it('bootstrap uses the OS when localStorage is denied', () => {
   new Function(
     'document',

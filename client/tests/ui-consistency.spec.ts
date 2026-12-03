@@ -199,6 +199,33 @@ test('labeled theme choices fit narrow and desktop settings dialogs', async ({
   }
 });
 
+test('Cobalt applies its own palette in light and dark and survives reload', async ({
+  page,
+}, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile';
+  if (isMobile) {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await chooseSetting(page, 'Русский');
+  }
+  await chooseSetting(page, /^(Light|Светлая)$/);
+  const settings = await openSettings(page);
+  const cobalt = settings.getByRole('button', { name: isMobile ? 'Кобальт' : 'Cobalt' });
+  await expect(cobalt).toHaveAttribute('aria-pressed', 'false');
+  await expect(settings).toHaveCSS('scale', '1');
+  expect((await cobalt.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await cobalt.press('Space');
+  await expect(cobalt).toHaveAttribute('aria-pressed', 'true');
+  const root = page.locator('html');
+  await expect(root).toHaveCSS('background-color', 'rgb(222, 233, 255)');
+  await settings.getByRole('radio', { name: /^(Dark|Тёмная)$/ }).click();
+  await expect(root).toHaveCSS('background-color', 'rgb(10, 22, 48)');
+  await page.reload();
+  await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
+  await expect(root).toHaveCSS('background-color', 'rgb(10, 22, 48)');
+  await openSettings(page);
+  await expect(cobalt).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('back to map stays a themed navigation control on narrow and desktop screens', async ({
   page,
 }, testInfo) => {
