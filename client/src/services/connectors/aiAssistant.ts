@@ -5,6 +5,7 @@ import type { LocatedStop } from '../../domain/aiRoutePlan';
 import { isLocatedStop } from '../placeSearch';
 import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
 import { AI_SESSION_SECONDS } from '../../../../shared/ai-session.mjs';
+import { AI_MODELS } from '../../../../shared/ai-models.mjs';
 import {
   CHAT_ANSWER_LIMIT,
   CHAT_MAP_TARGETS,
@@ -16,9 +17,9 @@ import {
 } from '../../../../shared/ai-chat.mjs';
 
 export const AI_PROVIDERS = {
-  openai: { label: 'OpenAI', defaultModel: 'gpt-6-luna' },
-  openrouter: { label: 'OpenRouter', defaultModel: 'openai/gpt-6-luna' },
-  deepseek: { label: 'DeepSeek', defaultModel: 'deepseek-flash' },
+  openai: { label: 'OpenAI', model: AI_MODELS.openai },
+  openrouter: { label: 'OpenRouter', model: AI_MODELS.openrouter },
+  deepseek: { label: 'DeepSeek', model: AI_MODELS.deepseek },
 } as const;
 
 export type AiProvider = keyof typeof AI_PROVIDERS;
@@ -76,7 +77,7 @@ export function aiErrorMessage(error: unknown) {
     case 'session-expired':
       return 'The remembered AI session has ended. Reconnect the assistant.';
     case 'missing-credentials':
-      return 'Enter a model ID and API key.';
+      return 'Enter an API key.';
     case 'invalid-data':
       return 'Check the API key, model or route summary.';
     case 'invalid-review':
@@ -365,11 +366,9 @@ export async function restoreAiConnection(
       data.provider === 'openrouter' ||
       data.provider === 'deepseek') &&
     'model' in data &&
-    typeof data.model === 'string' &&
-    data.model.length > 0 &&
-    data.model.length <= 128
+    data.model === AI_MODELS[data.provider]
   ) {
-    return { provider: data.provider, model: data.model, ...lease };
+    return { provider: data.provider, model: AI_MODELS[data.provider], ...lease };
   }
   throw new Error('unavailable');
 }

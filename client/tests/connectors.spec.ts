@@ -865,13 +865,10 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(setup.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
   const openAi = setup.getByRole('radio', { name: 'OpenAI', exact: true });
   const openRouter = setup.getByRole('radio', { name: 'OpenRouter', exact: true });
-  const modelSettings = setup.getByText('Model settings', { exact: true });
   await expect(openAi).toBeChecked();
   await expect(openRouter).not.toBeChecked();
-  await expect(setup.getByLabel('Model ID')).toBeHidden();
-  await modelSettings.click();
-  await expect(setup.getByLabel('Model ID')).toHaveValue('gpt-6-luna');
-  await modelSettings.click();
+  await expect(setup.getByText('gpt-6-luna', { exact: true })).toBeVisible();
+  await expect(setup.getByRole('textbox', { name: 'Model ID' })).toHaveCount(0);
   await expect(
     setup.getByText(
       'Saving the AI connection is unavailable here. You can still connect until the tab reloads.',
@@ -880,7 +877,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(setup.getByRole('checkbox', { name: 'Remember for 7 days' })).toBeDisabled();
   expect(capabilityChecks).toBeGreaterThan(0);
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
-  await expect(errorToast).toHaveText(/Enter a model ID and API key/);
+  await expect(errorToast).toHaveText(/Enter an API key/);
   expect(requests).toHaveLength(0);
   await errorToast.getByRole('button', { name: 'Dismiss notification' }).click();
   await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
@@ -909,9 +906,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(openRouter).toBeChecked();
   await expect(key).toBeEmpty();
   await expect(key).toHaveAttribute('type', 'password');
-  await modelSettings.click();
-  await expect(setup.getByLabel('Model ID')).toHaveValue('openai/gpt-6-luna');
-  await modelSettings.click();
+  await expect(setup.getByText('openai/gpt-6-luna', { exact: true })).toBeVisible();
   await setup.getByText('Privacy and limits', { exact: true }).click();
   await expect(setup.getByText(/OpenRouter may forward the route summary/)).toBeVisible();
   await key.fill('synthetic-openrouter-key');

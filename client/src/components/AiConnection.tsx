@@ -240,13 +240,13 @@ function AiSettingsDialog({
               const form = new FormData(event.currentTarget);
               const credentials: AiCredentials = {
                 provider,
-                model: String(form.get('model') ?? '').trim(),
+                model: AI_PROVIDERS[provider].model,
                 key: String(form.get('key') ?? '').trim(),
               };
               setKeyVisible(false);
               const remember = availability === true && form.get('remember') === 'on';
               void run(async (signal) => {
-                if (!credentials.model || !credentials.key) throw new Error('missing-credentials');
+                if (!credentials.key) throw new Error('missing-credentials');
                 return requestAi(
                   credentials,
                   { action: 'check', ...(remember && { remember: true }) },
@@ -303,25 +303,9 @@ function AiSettingsDialog({
                 </Button>
               </span>
             </div>
-            <details>
-              <summary>{t('Model settings')}</summary>
-              <Label key={`model-${provider}`} className="mt-3" htmlFor={`${formId}-model`}>
-                {t('Model ID')}
-                <Input
-                  id={`${formId}-model`}
-                  name="model"
-                  defaultValue={
-                    connection?.provider === provider
-                      ? connection.model
-                      : AI_PROVIDERS[provider].defaultModel
-                  }
-                  maxLength={128}
-                  required
-                  disabled={busy}
-                  spellCheck={false}
-                />
-              </Label>
-            </details>
+            <p className="connector-note">
+              {t('Model ID')}: <span>{AI_PROVIDERS[provider].model}</span>
+            </p>
             <Label className="connector-remember-option">
               <input
                 type="checkbox"

@@ -40,6 +40,21 @@ yarn test:regression
 
 `yarn test:regression` runs lint, type checking, server/client units, the standalone Chromium layout checks, a production build, desktop/mobile E2E and production offline tests. `yarn test:layout` exposes the standalone layout tests that are outside Vitest's test selection. Browser suites exercise Chromium desktop/mobile layouts, English/Russian copy, light/dark themes, keyboard focus, touch targets, local library/GPX workflows and production service-worker recovery. Map and routing fixtures keep these checks deterministic; passing them does not verify live provider availability or Safari/Firefox. Browser checks wait for the global loader to release the editor and for responsive map controls to settle before interacting. Drag checks bring both endpoints into the planner's scroll viewport. Screenshots and retained failure traces use Playwright's output directory, not a developer-specific path. The complete runner separates `client/test-results/e2e` and `client/test-results/offline` so the offline run does not erase E2E evidence.
 
+## Live AI chat scenarios
+
+`yarn test:ai:live` is opt-in and is not part of CI, unit tests, or the regression gate. Run it once per provider with a scoped test key. It checks four Russian chat scenarios against the real selected model through Roamlet's server handler: a new route, appending a named stop, asking for placement, and swapping stops. It uses synthetic requests, does not call geocoding or mutate routes, and can send up to eight billable completion requests per run. A key is read only from the process environment and is not printed.
+
+From the repository root in Bash:
+
+```bash
+read -r -s -p 'Provider API key: ' ROAMLET_AI_LIVE_KEY
+printf '\n'
+ROAMLET_AI_LIVE_PROVIDER=deepseek ROAMLET_AI_LIVE_KEY="$ROAMLET_AI_LIVE_KEY" yarn test:ai:live
+unset ROAMLET_AI_LIVE_KEY
+```
+
+Use `openai` or `openrouter` instead of `deepseek` with the key for that provider. Do not put the key in source files, shared logs or the command line. Missing configuration fails before making a provider request. The suite reports actual model behavior for the run, not a guarantee that subsequent responses will match.
+
 ## Route slope checks
 
 Use `yarn test:client src/domain/routeSlope.test.ts src/components/RouteMap.test.tsx src/App.test.tsx src/i18n.test.ts`, followed by `yarn typecheck` and `yarn test:e2e map-view.spec.ts`. Domain tests cover the distance window, gaps, zero-distance height jumps, partial/invalid data and bounded large tracks without mutation. For manual additions retaining known heights, also select `src/domain/routeElevation.test.ts`, `src/components/elevationChartSamples.test.ts`, `src/components/Statistics.test.tsx`, `src/services/mixedRouting.test.ts` and `src/domain/routingPersistence.test.ts`, then run `yarn test:e2e routing-tools.spec.ts -g 'section detour'`. These checks distinguish explicitly labeled known-section metrics from unavailable whole-route totals and verify partial heights survive library/draft/backup/GPX round trips. Map/component tests cover provenance, keyboard toggling, localized legends, ORS notices, stale data and style restoration. Browser tests exercise synthetic GPX coloring and the tools menu on desktop/mobile in both languages/themes without routing requests. They do not establish real-world height accuracy.

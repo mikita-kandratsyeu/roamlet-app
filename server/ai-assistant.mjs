@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import { AI_SESSION_SECONDS } from '../shared/ai-session.mjs';
+import { AI_MODELS } from '../shared/ai-models.mjs';
 import { normalizeComparisonDurations, readableTime } from '../shared/ai-time.mjs';
 import {
   CHAT_ANSWER_LIMIT,
@@ -220,13 +221,8 @@ The numerical units are metres and seconds; use readable kilometres and minutes 
 function validModel({ provider, model }) {
   return (
     typeof provider === 'string' &&
-    Object.hasOwn(ENDPOINTS, provider) &&
-    typeof model === 'string' &&
-    model.length <= 128 &&
-    (provider === 'openrouter'
-      ? /^~?[a-zA-Z0-9][a-zA-Z0-9_.-]*\/[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/
-      : /^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/
-    ).test(model)
+    Object.hasOwn(AI_MODELS, provider) &&
+    model === AI_MODELS[provider]
   );
 }
 

@@ -201,9 +201,9 @@ test('AI check sends no route and reviews forward only the approved summary', as
   assert.match(upstream[1].messages[0].content, /Russian/);
   assert.deepEqual(JSON.parse(upstream[1].messages[1].content.split('\n')[1]), review.summary);
   const custom = await request(handler, { ...check, model: 'gpt-4.1-mini' });
-  assert.deepEqual(custom.body, { connected: true });
-  assert.equal(upstream[2].model, 'gpt-4.1-mini');
-  assert.equal(upstream[2].reasoning_effort, undefined);
+  assert.equal(custom.status, 400);
+  assert.equal(custom.body.error.code, 'invalid-data');
+  assert.equal(upstream.length, 2);
 });
 
 test('route chat forwards only bounded dialogue and maps only targets present in route facts', async () => {
@@ -847,7 +847,7 @@ test('remembered sessions keep the key encrypted, restore metadata without OpenA
   );
   assert.equal(
     (await request(handler, { ...savedReview, model: 'gpt-4.1-mini' }, headers)).status,
-    401,
+    400,
   );
   assert.equal(
     (await request(handler, { ...savedReview, sessionId: 'f'.repeat(32) }, headers)).status,
