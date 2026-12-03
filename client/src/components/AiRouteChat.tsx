@@ -5,7 +5,7 @@ import {
   ArrowDownUp,
   ArrowUpRight,
   ArrowUp,
-  Bot,
+  BotMessageSquare,
   ChevronDown,
   CircleHelp,
   Clock3,
@@ -355,7 +355,7 @@ export function AiRouteChat({
     >
       <header className="route-chat-header mobile-sheet-header">
         <span className="route-chat-avatar" aria-hidden="true">
-          <Bot size={19} />
+          <BotMessageSquare size={19} />
         </span>
         <div className="route-chat-title">
           <h2 ref={heading} id="route-chat-heading" tabIndex={-1} aria-label={t('Route chat')}>
@@ -494,7 +494,7 @@ export function AiRouteChat({
                 </p>
                 <div className="route-chat-reply">
                   <span className="route-chat-avatar" aria-hidden="true">
-                    <Bot size={16} />
+                    <BotMessageSquare size={16} />
                   </span>
                   <p className="route-chat-answer">
                     <span className="sr-only">{t('AI assistant')}: </span>
@@ -572,7 +572,7 @@ export function AiRouteChat({
               {pending ? (
                 <div className="route-chat-reply">
                   <span className="route-chat-avatar" aria-hidden="true">
-                    <Bot size={16} />
+                    <BotMessageSquare size={16} />
                   </span>
                   <div className="route-chat-waiting">
                     <span className="route-chat-dots" aria-hidden="true">

@@ -12,7 +12,7 @@ import {
   Sun,
   Plug,
   Download,
-  MessageCircle,
+  BotMessageSquare,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
@@ -203,7 +203,7 @@ export function HeaderMenu({
             routeChat.onToggle();
           }}
         >
-          <MessageCircle size={19} aria-hidden="true" />
+          <BotMessageSquare size={19} aria-hidden="true" />
           <span>{t('Route chat')}</span>
         </Button>
       )}

@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type RefObject } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { BotMessageSquare, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../i18n';
 import { formatPreciseDuration } from '../domain/format';
@@ -120,7 +120,11 @@ export function TimeScenarioDialog({
                   );
               }}
             >
-              {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
+              {busy ? (
+                <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <BotMessageSquare size={16} aria-hidden="true" />
+              )}
               {t(busy ? 'Comparing scenarios…' : 'Explain comparison with AI')}
             </Button>
           </div>
