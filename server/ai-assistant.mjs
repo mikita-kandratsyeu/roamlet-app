@@ -400,7 +400,7 @@ function chatMessages(input) {
   const planning =
     input.pointCount === undefined
       ? 'Route proposals are unavailable for this draft. Do not return a plan or edit. If asked to edit, explain that you can discuss this route but cannot change its stops here.'
-      : `- For a single change to an existing route, return an "edit" object: {"op":"append","stop":"L1"}, {"op":"insert","after":2,"stop":"L1"}, {"op":"swap","first":2,"second":3}, or {"op":"remove","position":2}. Positions are one-based; insert after 0 means at the start. For append or insert, the new stop is a C or L reference. The app preserves unrelated stops. If the user names one new place but its position is unclear, ask where it should go and return {"op":"insert","stop":"L1"} without "after". Do not guess a position.
+      : `- For a single change to an existing route, return an "edit" object: {"op":"append","stop":"L1"}, {"op":"insert","after":2,"stop":"L1"}, {"op":"swap","first":2,"second":3}, or {"op":"remove","position":2}. Positions are one-based; insert after 0 means at the start. For append or insert, the new stop is a C or L reference. The app preserves unrelated stops. If the user names one new place but its position is unclear or they ask you to ask first, return {"op":"ask-placement","stop":"L1"} and its place query. Ask where it should go; do not guess a position or return a plan.
 - For a new route or an explicit multi-stop reorder, "plan" is the full proposed order, with 2 to ${CHAT_POINT_LIMIT} unique IDs. Return only one of "edit" and "plan". Use only known IDs. A request to build through existing stops does not imply reordering them. If nothing changes, omit both.
 - The order alone is not a routed path. Never claim the proposal was applied, that it is shorter, or that those stops are connected by a usable path. Do not guess locations from names or optimize by distance using existing stop IDs; their coordinates are unavailable. For an unidentified point, ask the user to pick it on the map or paste decimal latitude, longitude.
 - ${existingStops} Coordinates explicitly typed by the user, in latitude, longitude order: ${JSON.stringify(coordinates.map(([lon, lat], i) => [`C${i + 1}`, lat, lon]))}. Use earlier pairs only when relevant to the current request. In user-facing text, use stop numbers instead of internal IDs.`;
@@ -562,16 +562,65 @@ function readToolCalls(value, tools) {
   return calls;
 }
 
+function explicitPlacementRequest({ pointCount, messages }) {
+  if (!inRange(pointCount, 1, CHAT_POINT_LIMIT - 1)) return undefined;
+  const [latest] = messages.slice(-1);
+  const request = latest.content;
+  if (
+    !/(?:^|[\s,])(?:добавь|вставь|add|insert)\s+[«"]/iu.test(request) ||
+    !/(?:сначала|сперва)\s+(?:спроси|уточни)[^.!?]{0,80}(?:куда|где|после какой)|\b(?:first ask|ask me first)\b[^.!?]{0,80}\b(?:where|which position)\b/iu.test(
+      request,
+    )
+  )
+    return undefined;
+  const names = [...request.matchAll(/«([^»]+)»|"([^"]+)"/gu)];
+  if (names.length !== 1) return undefined;
+  return chatPlaceQueries([{ name: (names[0][1] ?? names[0][2]).trim() }], [latest])[0];
+}
+
+function explicitEndpointsProposal({ pointCount, messages, language }) {
+  if (pointCount !== 0) return null;
+  const latest = messages.at(-1);
+  const match =
+    /^(?:(?:проложи|построй|составь)\s+маршрут\s+от|(?:build|plan|create)\s+a\s+route\s+from)\s+(?<start>«[^»]+»|"[^"]+")\s+(?:до|to)\s+(?<finish>«[^»]+»|"[^"]+")(?:[.,]\s*(?:город|city):\s*(?<city>[^.!?]+?))?[.!?]?$/iu.exec(
+      latest.content.trim(),
+    );
+  if (!match) return null;
+  const { start, finish, city: rawCity } = match.groups;
+  const city = rawCity?.trim();
+  const placeQueries = chatPlaceQueries(
+    [start, finish].map((name) => ({ name: name.slice(1, -1).trim(), ...(city && { city }) })),
+    [latest],
+  );
+  if (placeQueries.length !== 2) return null;
+  return {
+    text:
+      language === 'ru'
+        ? 'Найдите места и выберите совпадение для каждой точки перед предпросмотром.'
+        : 'Find the places and select a match for each stop to preview them on the map.',
+    target: null,
+    plan: ['L1', 'L2'],
+    placeQueries,
+  };
+}
+
 function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlaces) {
+  const endpoints = explicitEndpointsProposal(input);
+  if (endpoints) return endpoints;
   const { pointCount, messages } = input;
   const value = parseModelObject(text);
   const content = text.trim();
+  const requestedPlacement = explicitPlacementRequest(input);
   if (
     value === undefined &&
     !['{', '[', '`'].includes(content[0]) &&
     content.length <= CHAT_ANSWER_LIMIT
   )
-    return { text: content, target: null };
+    return {
+      text: content,
+      target: null,
+      ...(requestedPlacement && { pendingPlace: requestedPlacement }),
+    };
   if (
     !hasFields(value, ['text'], ['target', 'plan', 'edit', 'placeQueries']) ||
     typeof value.text !== 'string' ||
@@ -579,6 +628,8 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
     value.text.length > CHAT_ANSWER_LIMIT
   )
     return null;
+  if (requestedPlacement)
+    return { text: value.text.trim(), target: null, pendingPlace: requestedPlacement };
   const usesEdit = Object.hasOwn(value, 'edit');
   const edit = usesEdit && !Object.hasOwn(value, 'plan') ? value.edit : null;
   const isPlaceRef = (id) => typeof id === 'string' && /^L[1-9]\d?$/.test(id);
@@ -604,7 +655,7 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
   const pendingPlace =
     inRange(pointCount, 1, CHAT_POINT_LIMIT - 1) &&
     hasFields(edit, ['op', 'stop']) &&
-    edit.op === 'insert' &&
+    (edit.op === 'ask-placement' || edit.op === 'insert') &&
     edit.stop === 'L1' &&
     placeQueries.length === 1
       ? placeQueries[0]

@@ -586,7 +586,10 @@ test('route edits preserve unaffected stops and clarify an unspecified placement
     [{ edit: { op: 'insert', stop: 'C1', after: 1 } }, { plan: ['P1', 'C1', 'P2', 'P3'] }],
     [{ edit: { op: 'swap', first: 2, second: 3 } }, { plan: ['P1', 'P3', 'P2'] }],
     [{ edit: { op: 'remove', position: 2 } }, { plan: ['P1', 'P3'] }],
-    [{ edit: { op: 'insert', stop: 'L1' }, placeQueries }, { pendingPlace: placeQueries[0] }],
+    [
+      { edit: { op: 'ask-placement', stop: 'L1' }, placeQueries },
+      { pendingPlace: placeQueries[0] },
+    ],
     [{ edit: { op: 'insert', stop: 'L1', after: 4 }, placeQueries }, {}],
     [{ edit: { op: 'append', stop: 'P1' } }, {}],
     [{ edit: { op: 'remove', position: 2 }, plan: ['P1', 'P3'] }, {}],
@@ -600,6 +603,89 @@ test('route edits preserve unaffected stops and clarify an unspecified placement
       ...expected,
     });
   }
+});
+
+test('an explicit placement question retains the quoted stop when the model only replies in text', async () => {
+  let content = 'Куда поставить остановку?';
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    placeKey: () => assert.fail('Asking for placement must not start geocoding.'),
+    fetcher: async () => Response.json({ choices: [{ message: { content } }] }),
+  });
+  const chat = {
+    ...base,
+    action: 'chat',
+    language: 'ru',
+    summary: null,
+    pointCount: 2,
+    messages: [
+      { role: 'user', content: 'Добавь «Аэропорт Гомель», но сперва спроси, куда его поставить.' },
+    ],
+  };
+  const result = await request(handler, chat);
+  assert.deepEqual(result.body.answer, {
+    text: 'Куда поставить остановку?',
+    target: null,
+    pendingPlace: { name: 'Аэропорт Гомель' },
+  });
+  const ambiguous = await request(handler, {
+    ...chat,
+    messages: [
+      {
+        role: 'user',
+        content: 'Добавь «Северный парк» или «Южный парк», но сперва спроси, куда его поставить.',
+      },
+    ],
+  });
+  assert.equal(ambiguous.body.answer.pendingPlace, undefined);
+
+  content = JSON.stringify({
+    text: 'Предлагаю добавить её в конец.',
+    edit: { op: 'append', stop: 'L1' },
+    placeQueries: [{ name: 'Аэропорт Гомель' }],
+  });
+  const premature = await request(handler, chat);
+  assert.equal(premature.body.answer.plan, undefined);
+  assert.deepEqual(premature.body.answer.pendingPlace, { name: 'Аэропорт Гомель' });
+});
+
+test('explicit endpoints on an empty draft remain a searchable proposal if the model omits the plan', async () => {
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    placeKey: () => assert.fail('An endpoint proposal must not start geocoding.'),
+    fetcher: async () =>
+      Response.json({ choices: [{ message: { content: 'Уточните точки маршрута.' } }] }),
+  });
+  const chat = {
+    ...base,
+    action: 'chat',
+    language: 'ru',
+    summary: null,
+    pointCount: 0,
+    messages: [
+      {
+        role: 'user',
+        content: 'Построй маршрут от «Северный парк» до «Южный парк». Город: Минск.',
+      },
+    ],
+  };
+  const result = await request(handler, chat);
+  assert.deepEqual(result.body.answer.plan, ['L1', 'L2']);
+  assert.deepEqual(result.body.answer.placeQueries, [
+    { name: 'Северный парк', city: 'Минск' },
+    { name: 'Южный парк', city: 'Минск' },
+  ]);
+  const existing = await request(handler, { ...chat, pointCount: 2 });
+  assert.equal(existing.body.answer.plan, undefined);
+  const english = await request(handler, {
+    ...chat,
+    language: 'en',
+    messages: [{ role: 'user', content: 'Build a route from "North Park" to "South Park".' }],
+  });
+  assert.deepEqual(english.body.answer.placeQueries, [
+    { name: 'North Park' },
+    { name: 'South Park' },
+  ]);
 });
 
 test('explicit place lookup forwards names only and keeps the AI key separate', async () => {
