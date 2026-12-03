@@ -50,8 +50,11 @@ test.beforeEach(async ({ page }) => {
         ['/api/github', '/api/google-drive'].includes(url.pathname) &&
         ['start', 'callback'].includes(url.searchParams.get('action') || '')
       ) &&
-      !(allowCalendarSession && url.pathname === '/api/google-calendar' &&
-        url.searchParams.get('action') === 'session') &&
+      !(
+        allowCalendarSession &&
+        url.pathname === '/api/google-calendar' &&
+        url.searchParams.get('action') === 'session'
+      ) &&
       !(allowUnavailableRoutingRequest && url.pathname === '/api/route')
     ) {
       forbiddenRequests.push(url.pathname);
@@ -396,7 +399,9 @@ for (const [viewport, colorScheme] of [
       await expect(outline.locator('title')).toHaveText(['Finish', 'Start']);
       await expect(page.getByRole('textbox', { name: 'Search by place name' })).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Map controls' })).toHaveCount(0);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
     } finally {
       await context.setOffline(false);
     }
