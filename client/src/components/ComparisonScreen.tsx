@@ -144,16 +144,16 @@ export function ComparisonScreen({
             {chatRoutes && (
               <Button
                 ref={chatTrigger}
-                variant={showChat ? 'secondary' : 'ghost'}
-                className="comparison-chat-trigger"
+                variant="ghost"
+                className="header-menu-trigger header-chat-trigger"
                 aria-label={t('Comparison chat')}
                 title={t('Comparison chat')}
                 aria-expanded={showChat}
                 aria-controls="ai-comparison-chat"
                 onClick={showChat ? closeChat : () => setChatOpen(true)}
               >
-                <BotMessageSquare size={18} aria-hidden="true" />
-                <span className="comparison-chat-label">{t('Comparison chat')}</span>
+                <BotMessageSquare size={19} aria-hidden="true" />
+                <span>{t('Comparison chat')}</span>
               </Button>
             )}
             <Button

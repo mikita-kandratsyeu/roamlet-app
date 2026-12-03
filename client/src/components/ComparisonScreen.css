@@ -41,6 +41,8 @@ body:has(.comparison-screen[data-state='open'])
 }
 .comparison-screen button {
   min-height: 44px;
+}
+.comparison-screen button:not(.header-chat-trigger) {
   white-space: normal;
 }
 .comparison-screen-workspace {
@@ -49,9 +51,6 @@ body:has(.comparison-screen[data-state='open'])
   display: block;
   flex: 1;
   min-height: 0;
-}
-.comparison-chat-trigger {
-  min-width: 44px;
 }
 .comparison-chat-facts {
   display: grid;
@@ -74,8 +73,12 @@ body:has(.comparison-screen[data-state='open'])
     display: none;
   }
 }
-@media (max-width: 800px) {
-  .comparison-chat-label {
+@media (700px < width <= 800px) {
+  .comparison-screen-header .header-chat-trigger {
+    width: 44px;
+    padding-inline: 0;
+  }
+  .comparison-screen-header .header-chat-trigger span {
     display: none;
   }
 }

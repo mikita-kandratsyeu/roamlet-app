@@ -196,6 +196,20 @@ test('comparison chat keeps the map visible and closes before the comparison', a
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(setup).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to map' }).click();
+  const chatButtonStyle = async (element: HTMLElement) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    const { backgroundColor, borderColor, borderRadius, borderStyle, color, fontWeight, height } =
+      getComputedStyle(element);
+    return { backgroundColor, borderColor, borderRadius, borderStyle, color, fontWeight, height };
+  };
+  const plannerTrigger = page.getByRole('button', { name: 'Route chat', exact: true });
+  await page.mouse.move(0, 0);
+  const closedStyle = await plannerTrigger.evaluate(chatButtonStyle);
+  await plannerTrigger.click();
+  await expect(plannerTrigger).toHaveAttribute('aria-expanded', 'true');
+  await page.mouse.move(0, 0);
+  const openStyle = await plannerTrigger.evaluate(chatButtonStyle);
+  await plannerTrigger.click();
   await page.getByLabel('Import GPX file').setInputFiles({
     name: 'comparison.gpx',
     mimeType: 'application/gpx+xml',
@@ -216,7 +230,11 @@ test('comparison chat keeps the map visible and closes before the comparison', a
   await page.getByRole('button', { name: 'Compare routes', exact: true }).click();
   const comparison = page.getByRole('dialog', { name: 'Compare saved routes' });
   const trigger = comparison.getByRole('button', { name: 'Comparison chat', exact: true });
+  await page.mouse.move(0, 0);
+  await expect.poll(() => trigger.evaluate(chatButtonStyle)).toEqual(closedStyle);
   await trigger.click();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => trigger.evaluate(chatButtonStyle)).toEqual(openStyle);
   const chat = comparison.getByRole('complementary', { name: 'Comparison chat' });
   const map = comparison.locator('.comparison-map');
   await expect(chat.getByRole('heading', { name: 'Comparison chat', exact: true })).toBeFocused();
