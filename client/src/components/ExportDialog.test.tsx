@@ -314,7 +314,10 @@ describe('ExportDialog', () => {
     });
     expect(screen.getByText('Saved as Weekend-trip.gpx')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Download GPX' }));
-    expect(onDownload).toHaveBeenCalledExactlyOnceWith(route, 'Weekend-trip.gpx');
+    expect(onDownload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'application/gpx+xml' }),
+      'Weekend-trip.gpx',
+    );
     expect(route.name).toBe('Forest walk');
   });
 

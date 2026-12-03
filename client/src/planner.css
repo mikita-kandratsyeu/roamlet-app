@@ -503,7 +503,11 @@
   inset-inline-end: 0;
   width: 44px;
   height: 44px;
+  background: transparent;
   color: var(--muted-foreground);
+}
+.place-search-field .place-search-clear:hover {
+  color: var(--foreground);
 }
 .place-search-row button[type='submit'] {
   min-height: 44px;
@@ -872,6 +876,12 @@
   text-align: center;
   font-size: var(--font-size-body);
   line-height: 1.45;
+}
+.panel-loading-inline {
+  inset: auto var(--space) var(--space) auto;
+  z-index: 4;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 .panel-loading-overlay p {
   margin: 0;

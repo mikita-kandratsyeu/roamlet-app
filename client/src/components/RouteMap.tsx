@@ -22,7 +22,7 @@ import {
   type MapStyle,
   type PreferencesChangeDetail,
 } from '../domain/preferences';
-import { routeInsertion } from '../domain/routeInsertion';
+import { createRouteInsertionLookup } from '../domain/routeInsertion';
 import { installRouteLineDrag, MAP_PAN_OPTIONS } from '../lib/routeLineDrag';
 import {
   mapTiles,
@@ -704,6 +704,18 @@ export function RouteMap(props: Props) {
         'Some map tiles could not load. The map provider may be unavailable even if other internet services work. No offline map is stored.',
       );
     });
+    let lookup: {
+      segments: Props['segments'];
+      waypoints: Props['waypoints'];
+      find: ReturnType<typeof createRouteInsertionLookup>;
+    } | undefined;
+    const findInsertion = (coordinate: Coordinate) => {
+      const { segments, waypoints } = latest.current;
+      if (lookup?.segments !== segments || lookup.waypoints !== waypoints) {
+        lookup = { segments, waypoints, find: createRouteInsertionLookup(segments, waypoints) };
+      }
+      return lookup.find(coordinate);
+    };
     instance.on('click', (event) => {
       const current = latest.current;
       if (
@@ -727,7 +739,7 @@ export function RouteMap(props: Props) {
         event.point &&
         instance.queryRenderedFeatures(event.point, { layers: ['route-hit'] }).length
       ) {
-        const insertion = routeInsertion(coordinate, current.segments, current.waypoints);
+        const insertion = findInsertion(coordinate);
         if (insertion) current.onInsert(insertion.coordinate, insertion.index);
         return;
       }
@@ -739,15 +751,24 @@ export function RouteMap(props: Props) {
         return;
       current.onAdd(coordinate);
     });
+    let hoverFrame: number | undefined;
+    let hoverEvent: maplibregl.MapMouseEvent;
+    const cancelHoverFrame = () => {
+      if (hoverFrame !== undefined) window.cancelAnimationFrame(hoverFrame);
+      hoverFrame = undefined;
+    };
     const clearHover = () => {
+      cancelHoverFrame();
       if (lineDrag.current?.isActive() || markerDraggingId.current) return;
       setRouteHovered(false);
       setInsertionPreview(null);
       instance.getCanvas().style.cursor =
         latest.current.manualDrawing && latest.current.editable ? 'crosshair' : '';
     };
-    instance.on('mousemove', (event) => {
+    const updateHover = () => {
+      hoverFrame = undefined;
       if (lineDrag.current?.isActive() || markerDraggingId.current) return;
+      const event = hoverEvent;
       const current = latest.current;
       if (
         !current.editable ||
@@ -760,18 +781,30 @@ export function RouteMap(props: Props) {
       setRouteHovered(true);
       instance.getCanvas().style.cursor = current.onInsert ? 'grab' : 'pointer';
       const insertion = current.onInsert
-        ? routeInsertion([event.lngLat.lng, event.lngLat.lat], current.segments, current.waypoints)
+        ? findInsertion([event.lngLat.lng, event.lngLat.lat])
         : null;
       setInsertionPreview(insertion?.coordinate ?? null);
+    };
+    instance.on('mousemove', (event) => {
+      if (lineDrag.current?.isActive() || markerDraggingId.current) return;
+      hoverEvent = event;
+      if (hoverFrame === undefined) hoverFrame = window.requestAnimationFrame(updateHover);
     });
     const canvas = instance.getCanvas();
-    const drag = installRouteLineDrag(instance, () => latest.current, (coordinates) => {
-      setDragPreview(coordinates);
-      setInsertionPreview(coordinates?.[1] ?? null);
-      setRouteHovered(false);
-      if (!coordinates) canvas.style.cursor =
-        latest.current.manualDrawing && latest.current.editable ? 'crosshair' : '';
-    }, (until) => { suppressClickUntil.current = until; });
+    const drag = installRouteLineDrag(
+      instance,
+      () => latest.current,
+      (coordinates) => {
+        setDragPreview(coordinates);
+        setInsertionPreview(coordinates?.[1] ?? null);
+        setRouteHovered(false);
+        if (!coordinates)
+          canvas.style.cursor =
+            latest.current.manualDrawing && latest.current.editable ? 'crosshair' : '';
+      },
+      (until) => { suppressClickUntil.current = until; },
+      findInsertion,
+    );
     lineDrag.current = drag;
     canvas.addEventListener('mouseleave', clearHover);
     const stopObservingResize = observeSettledMapResize(container.current, () => instance.resize());
@@ -780,6 +813,7 @@ export function RouteMap(props: Props) {
       window.removeEventListener('pagehide', persistOnHide);
       window.removeEventListener(PREFERENCES_CHANGE_EVENT, preferencesChanged);
       stopObservingResize();
+      cancelHoverFrame();
       drag.destroy();
       cancelMarkerDrag.current?.();
       lineDrag.current = null;

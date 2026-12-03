@@ -30,17 +30,16 @@ function nearest(coordinate: Coordinate, segments: Coordinate[][], minimum = 0):
           )
         : 0;
       const position = along + fraction * length;
-      const projected: Coordinate = [
-        a[0] + fraction * (b[0] - a[0]),
-        a[1] + fraction * (b[1] - a[1]),
-      ];
-      if (a.length === 3 && b.length === 3) projected.push(a[2]! + fraction * (b[2]! - a[2]!));
-      const distance = Math.hypot(
-        (coordinate[0] - projected[0]) * scale,
-        coordinate[1] - projected[1],
-      );
-      if (position >= minimum - 1e-10 && (!best || distance < best.distance))
-        best = { coordinate: projected, distance, along: position, segment, edge: i };
+      if (position >= minimum - 1e-10) {
+        const x = a[0] + fraction * (b[0] - a[0]);
+        const y = a[1] + fraction * (b[1] - a[1]);
+        const distance = Math.hypot((coordinate[0] - x) * scale, coordinate[1] - y);
+        if (!best || distance < best.distance) {
+          const projected: Coordinate =
+            a.length === 3 && b.length === 3 ? [x, y, a[2] + fraction * (b[2] - a[2])] : [x, y];
+          best = { coordinate: projected, distance, along: position, segment, edge: i };
+        }
+      }
       along += length;
     }
   }
@@ -81,23 +80,35 @@ export function routeInsertion(
   segments: Coordinate[][],
   waypoints: Waypoint[],
 ): { coordinate: Coordinate; index: number } | null {
-  if (waypoints.length < 2) return null;
-  const clicked = nearest(coordinate, segments);
-  if (!clicked) return null;
-  let previous = nearest(waypoints[0].coordinate, segments);
-  if (!previous) return null;
-  for (let index = 1; index < waypoints.length; index++) {
-    const next = nearest(waypoints[index].coordinate, segments, previous.along);
-    if (!next) return null;
-    if (
-      clicked.along > previous.along + 1e-10 &&
-      clicked.along < next.along - 1e-10 &&
-      clicked.segment === previous.segment &&
-      clicked.segment === next.segment
-    ) {
-      return { coordinate: clicked.coordinate, index };
+  return createRouteInsertionLookup(segments, waypoints)(coordinate);
+}
+
+export function createRouteInsertionLookup(segments: Coordinate[][], waypoints: Waypoint[]) {
+  const stops: (Position | null)[] = [];
+  const stopAt = (index: number, minimum?: number) => {
+    if (index === stops.length) stops.push(nearest(waypoints[index].coordinate, segments, minimum));
+    return stops[index];
+  };
+
+  return (coordinate: Coordinate): { coordinate: Coordinate; index: number } | null => {
+    if (waypoints.length < 2) return null;
+    const clicked = nearest(coordinate, segments);
+    if (!clicked) return null;
+    let previous = stopAt(0);
+    if (!previous) return null;
+    for (let index = 1; index < waypoints.length; index++) {
+      const next = stopAt(index, previous.along);
+      if (!next) return null;
+      if (
+        clicked.along > previous.along + 1e-10 &&
+        clicked.along < next.along - 1e-10 &&
+        clicked.segment === previous.segment &&
+        clicked.segment === next.segment
+      ) {
+        return { coordinate: clicked.coordinate, index };
+      }
+      previous = next;
     }
-    previous = next;
-  }
-  return null;
+    return null;
+  };
 }

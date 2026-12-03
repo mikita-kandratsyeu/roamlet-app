@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { listRoutes } from '../domain/storage';
+import { countSavedRoutes } from '../domain/storage';
 
 type SavedRouteCount = { status: 'checking' | 'unavailable' } | { status: 'ready'; count: number };
 
@@ -10,7 +10,7 @@ export function useSavedRouteCount(active: boolean): SavedRouteCount {
   useEffect(() => {
     setResult({ status: 'checking' });
     if (!active) return;
-    const subscription = liveQuery(async () => (await listRoutes()).length).subscribe({
+    const subscription = liveQuery(countSavedRoutes).subscribe({
       next: (count) => setResult({ status: 'ready', count }),
       error: () => setResult({ status: 'unavailable' }),
     });

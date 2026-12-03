@@ -28,8 +28,6 @@ import { useManualDetour } from './hooks/useManualDetour';
 import { ManualDetourToolbar } from './components/ManualDetourToolbar';
 import { PlannerTools } from './components/PlannerTools';
 import { AiConnection } from './components/AiConnection';
-import { AiRouteReview } from './components/AiRouteReview';
-import { AiRouteChat } from './components/AiRouteChat';
 import { useRouteChatResize } from './hooks/useRouteChatResize';
 import { CHAT_POINT_LIMIT } from '../../shared/ai-chat.mjs';
 import { TimeScenarioDialog } from './components/TimeScenarioDialog';
@@ -81,7 +79,6 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import type { Activity, Coordinate, PlannedRoute, RoutingResult, Waypoint } from './domain/types';
-import { exportGpx } from './domain/gpx';
 import { useGpxImport } from './hooks/useGpxImport';
 import { RouteDescription } from './components/RouteDescription';
 import { calculateStats } from './domain/stats';
@@ -129,6 +126,20 @@ const ExportDialog = optionalLazy<
   () => import('./components/ExportDialog').then(({ ExportDialog }) => ({ default: ExportDialog })),
   'dialog',
   'Export route',
+);
+const AiRouteChat = optionalLazy<
+  ComponentProps<typeof import('./components/AiRouteChat').AiRouteChat>
+>(
+  () => import('./components/AiRouteChat').then(({ AiRouteChat }) => ({ default: AiRouteChat })),
+  'inline',
+);
+const AiRouteReview = optionalLazy<
+  ComponentProps<typeof import('./components/AiRouteReview').AiRouteReview>
+>(
+  () =>
+    import('./components/AiRouteReview').then(({ AiRouteReview }) => ({ default: AiRouteReview })),
+  'dialog',
+  'Review route plan',
 );
 const StorageConnections = optionalLazy<
   ComponentProps<typeof import('./components/StorageConnections').StorageConnections>
@@ -300,7 +311,7 @@ export default function App() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [exportRoute, setExportRoute] = useState<PlannedRoute | null>(null);
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
-  const [aiChatOpen, setAiChatOpen] = useState(false);
+  const [aiChatOpen, setAiChatOpen] = useState<boolean | null>(null);
   const [aiChatFocus, setAiChatFocus] = useState<{
     route: PlannedRoute;
     segments: Coordinate[][];
@@ -891,8 +902,7 @@ export default function App() {
       .catch(() => undefined)
       .finally(() => setSaving(false));
   }
-  function download(route: PlannedRoute, filename: string) {
-    const blob = new Blob([exportGpx(route)], { type: 'application/gpx+xml' });
+  function download(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -2385,7 +2395,7 @@ export default function App() {
               title={t('Resize route chat')}
             />
           )}
-          {aiConnection && (
+          {aiConnection && aiChatOpen !== null && (
             <AiRouteChat
               connection={aiConnection}
               route={chatRoute}

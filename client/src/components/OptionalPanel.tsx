@@ -5,7 +5,7 @@ import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { Button } from './ui/button';
 import { MapLoader } from './MapLoader';
 import { Dialog } from './Dialog';
-type PanelKind = 'screen' | 'statistics' | 'dialog';
+type PanelKind = 'screen' | 'statistics' | 'dialog' | 'inline';
 function PanelFallback({
   kind,
   failed = false,
@@ -36,7 +36,7 @@ function PanelFallback({
     );
   const content = (
     <div
-      className={`panel-loading-overlay ${failed ? 'panel-loading-error' : ''}`}
+      className={`panel-loading-overlay ${failed ? 'panel-loading-error' : ''} ${kind === 'inline' ? 'panel-loading-inline' : ''}`}
       data-testid="panel-loader"
     >
       <div role={failed ? 'alert' : 'status'}>
@@ -52,7 +52,7 @@ function PanelFallback({
       </div>
     </div>
   );
-  if (kind === 'statistics') return content;
+  if (kind === 'statistics' || kind === 'inline') return content;
   if (kind === 'dialog')
     return (
       <Dialog
@@ -97,6 +97,7 @@ export function optionalLazy<P extends object>(
         key={attempt}
         kind={kind}
         onClose={(props as { onClose?: () => void }).onClose}
+        hideFallback={kind === 'inline' && 'open' in props && props.open === false}
         title={title}
         ariaLabel={ariaLabel}
         closeLabel={closeLabel}
@@ -120,6 +121,7 @@ export class OptionalPanel extends Component<
     title?: string;
     ariaLabel?: string;
     closeLabel?: string;
+    hideFallback?: boolean;
   },
   { failed: boolean }
 > {
@@ -130,7 +132,7 @@ export class OptionalPanel extends Component<
   render() {
     const kind = this.props.kind ?? 'statistics';
     if (this.state.failed)
-      return (
+      return this.props.hideFallback ? null : (
         <PanelFallback
           kind={kind}
           failed
@@ -147,13 +149,15 @@ export class OptionalPanel extends Component<
     return (
       <Suspense
         fallback={
-          <PanelFallback
-            kind={kind}
-            onClose={this.props.onClose}
-            title={this.props.title}
-            ariaLabel={this.props.ariaLabel}
-            closeLabel={this.props.closeLabel}
-          />
+          this.props.hideFallback ? null : (
+            <PanelFallback
+              kind={kind}
+              onClose={this.props.onClose}
+              title={this.props.title}
+              ariaLabel={this.props.ariaLabel}
+              closeLabel={this.props.closeLabel}
+            />
+          )
         }
       >
         {this.props.children}

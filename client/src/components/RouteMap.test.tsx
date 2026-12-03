@@ -1242,6 +1242,7 @@ it('updates only distance annotations on zoom and no sources on rotation or map 
 });
 
 it('isolates line hover and drag previews from persistent route layers', () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
   render(<RouteMap {...layerOptions} onInsert={vi.fn()} />);
   act(() => mocks.handlers.get('load')?.());
   mocks.query.mockReturnValue([{}]);
@@ -1252,6 +1253,7 @@ it('isolates line hover and drag previews from persistent route layers', () => {
       point: { x: 10, y: 0 },
     }),
   );
+  act(() => vi.advanceTimersToNextFrame());
   expectUpdatedSources('route-insertion');
   expect(mocks.paint).toHaveBeenCalledExactlyOnceWith('route-hover', 'line-opacity', 0.25);
   vi.clearAllMocks();
@@ -1555,6 +1557,7 @@ it('renders a line-drag preview, commits only on release and suppresses the foll
 });
 
 it('highlights the hit area and projected insertion point, clearing on leave and read-only changes', () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
   const options = {
     ...props,
     segments: annotationSegments,
@@ -1567,6 +1570,7 @@ it('highlights the hit area and projected insertion point, clearing on leave and
   act(() =>
     mocks.handlers.get('mousemove')?.({ lngLat: { lng: 0.01, lat: 0.001 }, point: { x: 1, y: 1 } }),
   );
+  act(() => vi.advanceTimersToNextFrame());
   expect(mocks.paint).toHaveBeenCalledWith('route-hover', 'line-opacity', 0.25);
   expect(mocks.extraData.get('route-insertion')).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -1582,11 +1586,32 @@ it('highlights the hit area and projected insertion point, clearing on leave and
     mocks.handlers.get('mousemove')?.({ lngLat: { lng: 0.01, lat: 0 }, point: { x: 1, y: 1 } }),
   );
   rerender(<RouteMap {...options} editable={false} />);
+  act(() => vi.advanceTimersToNextFrame());
   expect(mocks.extraData.get('route-insertion')).toHaveBeenLastCalledWith({
     type: 'FeatureCollection',
     features: [],
   });
   expect(mocks.paint).toHaveBeenLastCalledWith('route-hover', 'line-opacity', 0);
+});
+
+it('coalesces hover work to the latest pointer and cancels pending work on leave', () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  render(<RouteMap {...layerOptions} onInsert={vi.fn()} />);
+  act(() => mocks.handlers.get('load')?.());
+  mocks.query.mockReturnValue([{}]);
+  const move = (lng: number) =>
+    mocks.handlers.get('mousemove')?.({ lngLat: { lng, lat: 0 }, point: { x: lng, y: 0 } });
+  act(() => {
+    move(0.002);
+    move(0.01);
+  });
+  expect(mocks.query).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersToNextFrame());
+  expect(mocks.query).toHaveBeenCalledExactlyOnceWith({ x: 0.01, y: 0 }, { layers: ['route-hit'] });
+  act(() => move(0.008));
+  fireEvent.mouseLeave(mocks.canvas!);
+  act(() => vi.advanceTimersToNextFrame());
+  expect(mocks.query).toHaveBeenCalledOnce();
 });
 
 it('adds points directly on mobile without an extra toolbar button and respects readonly mode', () => {

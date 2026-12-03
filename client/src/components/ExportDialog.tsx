@@ -19,7 +19,7 @@ import { Notification } from './Notification';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
-import { gpxFilename } from '../domain/gpx';
+import { exportGpx, gpxFilename } from '../domain/gpx';
 import { measureElevation } from '../domain/stats';
 import { formatDistance, formatDuration } from '../domain/format';
 import type { PlannedRoute } from '../domain/types';
@@ -86,7 +86,7 @@ export function ExportDialog({
 }: {
   route: PlannedRoute;
   personalTime?: PersonalTimeOptions;
-  onDownload: (route: PlannedRoute, filename: string) => void;
+  onDownload: (file: Blob, filename: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -244,7 +244,8 @@ export function ExportDialog({
                       if (!filename.trim()) return;
                       setError(null);
                       try {
-                        onDownload(route, gpxFilename(filename));
+                        const file = new Blob([exportGpx(route)], { type: 'application/gpx+xml' });
+                        onDownload(file, gpxFilename(filename));
                       } catch (error) {
                         setError(
                           error instanceof Error

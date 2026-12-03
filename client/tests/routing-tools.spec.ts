@@ -52,7 +52,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('adds an explicitly selected place without connecting AI', async ({ page, isMobile }) => {
-  await page.emulateMedia({ colorScheme: isMobile ? 'dark' : 'light' });
+  await page.emulateMedia({ colorScheme: isMobile ? 'dark' : 'light', reducedMotion: 'reduce' });
   let attempts = 0;
   await page.route('**/api/ai-assistant', (route) => route.abort());
   await page.route('**/api/place-search', (route) => {
@@ -82,6 +82,13 @@ test('adds an explicitly selected place without connecting AI', async ({ page, i
     '12px',
   );
   await search.getByRole('textbox').fill('Minsk');
+  const clear = search.getByRole('button', { name: 'Очистить поиск' });
+  await expect(clear).toBeVisible();
+  await expect(clear).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  if (!isMobile) {
+    await clear.hover();
+    await expect(clear).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  }
   await search.getByRole('textbox').press('Enter');
   const error = page.locator('[data-sonner-toast][data-type="error"]');
   await expect(error).toBeVisible();

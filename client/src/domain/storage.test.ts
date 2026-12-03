@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  countSavedRoutes,
   deleteRoute,
   duplicateRoute,
   listRoutes,
@@ -9,7 +10,7 @@ import {
   saveRoute,
 } from './storage';
 import Dexie from 'dexie';
-import type { PlannedRoute } from './types';
+import type { Coordinate, PlannedRoute } from './types';
 
 function fixture(): PlannedRoute {
   return {
@@ -168,15 +169,22 @@ it('upgrades v2 non-destructively with safe defaults and an independent drafts t
 });
 
 it('isolates malformed records while returning valid snapshots and retaining every record', async () => {
+  const sparsePoint: Coordinate = [0, 0, 0];
+  Reflect.deleteProperty(sparsePoint, '2');
+  const sparseSegment = fixture().segments[0];
+  sparseSegment.length++;
   await routeDb.routes.bulkPut([
     fixture(),
     { ...fixture(), id: 'invalid', segments: [null] } as unknown as PlannedRoute,
     { ...fixture(), id: 'unindexed', updatedAt: undefined } as unknown as PlannedRoute,
+    { ...fixture(), id: 'sparse-point', segments: [[sparsePoint]] },
+    { ...fixture(), id: 'sparse-segment', segments: [sparseSegment] },
   ]);
   const diagnostic = vi.fn();
   expect(await listRoutes(diagnostic)).toEqual([
     { ...fixture(), favorite: false, tags: [], surface: 'unknown' },
   ]);
-  expect(diagnostic).toHaveBeenCalledWith(2);
-  expect(await routeDb.routes.count()).toBe(3);
+  expect(diagnostic).toHaveBeenCalledWith(4);
+  expect(await countSavedRoutes()).toBe(1);
+  expect(await routeDb.routes.count()).toBe(5);
 });

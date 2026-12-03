@@ -40,18 +40,31 @@ function failure(action: string, cause: unknown): Error {
   return new Error(`Unable to ${action} route data.`, { cause });
 }
 
+function isValidStoredRoute(route: PlannedRoute): boolean {
+  try {
+    validateRoute(route);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function countSavedRoutes(): Promise<number> {
+  try {
+    return await routeDb.routes.filter(isValidStoredRoute).count();
+  } catch (cause) {
+    throw failure('load', cause);
+  }
+}
+
 export async function listRoutes(onInvalid?: (count: number) => void): Promise<PlannedRoute[]> {
   try {
     const routes = await routeDb.routes.toArray();
     const valid: PlannedRoute[] = [];
     let invalid = 0;
     for (const route of routes) {
-      try {
-        validateRoute(route);
-        valid.push(withRouteDefaults(route));
-      } catch {
-        invalid++;
-      }
+      if (isValidStoredRoute(route)) valid.push(withRouteDefaults(route));
+      else invalid++;
     }
     if (invalid) onInvalid?.(invalid);
     return valid.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));

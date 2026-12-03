@@ -82,3 +82,21 @@ it('keeps lazy dialogs modal while loading and allows them to close', async () =
   finish({ default: () => <p>Export ready</p> });
   expect(await screen.findByText('Export ready')).toBeInTheDocument();
 });
+
+it('hides an inline loading state when closed without restarting the load on reopen', async () => {
+  let finish!: (value: { default: ComponentType<{ open: boolean }> }) => void;
+  const loader = vi.fn(
+    () => new Promise<{ default: ComponentType<{ open: boolean }> }>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const Panel = optionalLazy(loader, 'inline');
+  const { rerender } = render(<Panel open />);
+  expect(await screen.findByRole('status')).toHaveTextContent('Loading panel');
+  rerender(<Panel open={false} />);
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  finish({ default: ({ open }) => open && <p>Chat ready</p> });
+  rerender(<Panel open />);
+  expect(await screen.findByText('Chat ready')).toBeInTheDocument();
+  expect(loader).toHaveBeenCalledOnce();
+});

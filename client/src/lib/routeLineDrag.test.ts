@@ -2,6 +2,7 @@ import type { Map as RouteMap } from 'maplibre-gl';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Coordinate, Waypoint } from '../domain/types';
 import { installRouteLineDrag } from './routeLineDrag';
+import { routeInsertion } from '../domain/routeInsertion';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { cleanups.splice(0).forEach((cleanup) => cleanup()); });
@@ -33,7 +34,13 @@ function setup() {
   };
   const preview = vi.fn();
   const suppress = vi.fn();
-  const drag = installRouteLineDrag(map as unknown as RouteMap, () => route, preview, suppress);
+  const drag = installRouteLineDrag(
+    map as unknown as RouteMap,
+    () => route,
+    preview,
+    suppress,
+    (coordinate) => routeInsertion(coordinate, route.segments, route.waypoints),
+  );
   cleanups.push(drag.destroy);
   const pointer = (type: string, x: number, y: number, options: MouseEventInit & { pointerId?: number } = {}) => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true,

@@ -15,6 +15,12 @@ Keep this file in sync with [AGENTS.md](../AGENTS.md).
 - Update the directly related doc when a command, contract, or user-visible behavior changes. Link to an existing doc instead of copying the README.
 - Report the change, the commands that actually ran, and the remaining limits. Do not describe a guessed cause or an unrun check as verified.
 
+## Commit messages
+
+- When asked to prepare or create a commit, inspect its diff and use the subject format used on `main`: `<type>: <short English summary>`. Start the summary with a lowercase imperative verb and omit the final period. Name the concrete change, for example `style: align map controls on narrow screens` or `fix: preserve elevation in GPX exports`.
+- Choose the prefix by intent: `feat` for new or improved functionality, `fix` for a bug, `style` for visual-only changes, `refactor` for restructuring without behavior changes, `docs` for documentation, `test` for test-only changes, and `chore` for maintenance. Omit scopes by default; `chore(deps)` is an established exception for dependency updates.
+- Keep each commit focused on one logical change. Include its related tests and documentation, but leave unrelated changes out. Add a body after a blank line only if the reason or trade-off is not clear from the subject.
+
 ## Using these customizations
 
 [React/UI](./instructions/frontend.instructions.md), [API and connectors](./instructions/backend.instructions.md), and [testing](./instructions/testing.instructions.md) apply through their `applyTo` patterns. The same text is in `.cursor/rules` for Cursor.

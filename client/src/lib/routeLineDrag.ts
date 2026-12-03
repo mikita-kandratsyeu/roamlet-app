@@ -1,6 +1,6 @@
 import type { Map as RouteMap } from 'maplibre-gl';
 import type { Coordinate, Waypoint } from '../domain/types';
-import { routeInsertion } from '../domain/routeInsertion';
+import type { createRouteInsertionLookup } from '../domain/routeInsertion';
 
 export const MAP_PAN_OPTIONS = { maxSpeed: 0 };
 
@@ -18,6 +18,7 @@ export function installRouteLineDrag(
   current: () => DragRoute,
   preview: (coordinates: Coordinate[] | null) => void,
   suppressClick: (until: number) => void,
+  findInsertion: ReturnType<typeof createRouteInsertionLookup>,
 ) {
   const canvas = map.getCanvas();
   let drag: {
@@ -62,7 +63,7 @@ export function installRouteLineDrag(
     if (!map.getLayer('route-hit') ||
       !map.queryRenderedFeatures([position.x, position.y], { layers: ['route-hit'] }).length) return;
     const location = map.unproject([position.x, position.y]);
-    const insertion = routeInsertion([location.lng, location.lat], route.segments, route.waypoints);
+    const insertion = findInsertion([location.lng, location.lat]);
     if (!insertion) return;
     drag = { pointerId: event.pointerId, x: position.x, y: position.y,
       index: insertion.index, coordinate: insertion.coordinate, route, moved: false,

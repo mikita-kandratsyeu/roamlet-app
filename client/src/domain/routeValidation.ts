@@ -13,9 +13,20 @@ const nonnegative = (value: unknown): value is number =>
 const coordinate = (value: unknown) =>
   Array.isArray(value) &&
   (value.length === 2 || value.length === 3) &&
-  Array.from(value).every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+  Number.isFinite(value[0]) &&
+  Number.isFinite(value[1]) &&
+  (value.length === 2 || Number.isFinite(value[2])) &&
   Math.abs(value[0]) <= 180 &&
   Math.abs(value[1]) <= 90;
+
+function validSegments(value: unknown, minLength: number): value is PlannedRoute['segments'] {
+  if (!Array.isArray(value)) return false;
+  for (const segment of value) {
+    if (!Array.isArray(segment) || segment.length < minLength) return false;
+    for (const point of segment) if (!coordinate(point)) return false;
+  }
+  return true;
+}
 
 export function validTimestamp(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -46,10 +57,7 @@ export function validateRoute(value: unknown): asserts value is PlannedRoute {
     !text(value.description) ||
     !['cycling', 'hiking'].includes(value.activity as string) ||
     !['gpx', 'openrouteservice', 'mapbox', 'manual', 'mixed'].includes(value.source as string) ||
-    !Array.isArray(value.segments) ||
-    !Array.from(value.segments).every(
-      (segment) => Array.isArray(segment) && Array.from(segment).every(coordinate),
-    ) ||
+    !validSegments(value.segments, 0) ||
     !Array.isArray(value.waypoints) ||
     !validTimestamp(value.createdAt) ||
     !validTimestamp(value.updatedAt) ||
@@ -58,12 +66,7 @@ export function validateRoute(value: unknown): asserts value is PlannedRoute {
     (value.routingOptions !== undefined && !validRoutingOptions(value.routingOptions)) ||
     (value.routingInputKey !== undefined && !text(value.routingInputKey)) ||
     (value.elevationSource !== undefined && value.elevationSource !== 'openrouteservice') ||
-    (value.directSegments !== undefined &&
-      (!Array.isArray(value.directSegments) ||
-        !Array.from(value.directSegments).every(
-          (segment) =>
-            Array.isArray(segment) && segment.length >= 2 && Array.from(segment).every(coordinate),
-        ))) ||
+    (value.directSegments !== undefined && !validSegments(value.directSegments, 2)) ||
     (value.favorite !== undefined && typeof value.favorite !== 'boolean') ||
     (value.tags !== undefined &&
       (!Array.isArray(value.tags) || !Array.from(value.tags).every(text)))
@@ -85,7 +88,7 @@ export function validateRoute(value: unknown): asserts value is PlannedRoute {
     ids.add(waypoint.id);
   }
   const stats = value.stats;
-  const segments = value.segments as PlannedRoute['segments'];
+  const segments = value.segments;
   const partialMixedElevation =
     value.source === 'mixed' &&
     record(stats) &&
