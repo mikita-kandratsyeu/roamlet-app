@@ -6,6 +6,7 @@ import {
   chatCoordinates,
 } from '../../../shared/ai-chat.mjs';
 import type { AiRouteSummary } from '../domain/aiReview';
+import type { AiComparisonRoute } from '../domain/comparison';
 import { resolveAiRoutePlan, type NamedRoutePlan } from '../domain/aiRoutePlan';
 import type { PlannedRoute, Waypoint } from '../domain/types';
 import {
@@ -25,6 +26,7 @@ export function useAiRouteChat(
   language: 'en' | 'ru',
   online: boolean,
   editablePoints?: readonly Waypoint[],
+  comparisonRoutes?: readonly AiComparisonRoute[],
 ) {
   const [draft, setDraft] = useState('');
   const [conditions, setConditions] = useState(emptyConditions);
@@ -46,7 +48,8 @@ export function useAiRouteChat(
     invalidated?: 'route' | 'connection';
   } | null>(null);
   const { state, run, reset } = useAiRequest<AiChatAnswer>();
-  const revision = JSON.stringify(summary) ?? '';
+  const revision = JSON.stringify(comparisonRoutes ?? summary) ?? '';
+  const hasContext = Boolean(comparisonRoutes || summary || editablePoints);
   const connectionChanged = Boolean(
     context && (context.invalidated === 'connection' || context.connection !== connection),
   );
@@ -72,7 +75,7 @@ export function useAiRouteChat(
   function send(text = draft) {
     const question = text.trim();
     if (
-      (!summary && !editablePoints) ||
+      !hasContext ||
       stale ||
       !online ||
       pending ||
@@ -98,10 +101,14 @@ export function useAiRouteChat(
           {
             action: 'chat',
             language,
-            summary: summary ?? null,
             messages,
             ...(pinned.length && { conditions: pinned }),
-            ...(editablePoints && { pointCount: editablePoints.length }),
+            ...(comparisonRoutes
+              ? { comparisonRoutes }
+              : {
+                  summary: summary ?? null,
+                  ...(editablePoints && { pointCount: editablePoints.length }),
+                }),
           },
           signal,
         ),
@@ -126,7 +133,7 @@ export function useAiRouteChat(
   }
 
   function continueWithRoute() {
-    if (connectionChanged || (!summary && !editablePoints)) return;
+    if (connectionChanged || !hasContext) return;
     reset();
     setFirstCurrentTurn(turns.length);
     setSubmittedQuestion('');
@@ -159,5 +166,6 @@ export function useAiRouteChat(
     clear,
     conditions,
     setConditions,
+    hasContext,
   };
 }

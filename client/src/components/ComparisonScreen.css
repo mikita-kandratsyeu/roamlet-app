@@ -44,10 +44,40 @@ body:has(.comparison-screen[data-state='open'])
   white-space: normal;
 }
 .comparison-screen-workspace {
+  --route-chat-width: clamp(310px, 29vw, 420px);
   position: relative;
   display: block;
   flex: 1;
   min-height: 0;
+}
+.comparison-chat-trigger {
+  min-width: 44px;
+}
+.comparison-chat-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.comparison-chat-open .route-chat-context-body {
+  max-height: min(20dvh, 160px);
+  overflow: auto;
+}
+@media (width > 700px) {
+  .comparison-screen .comparison-chat-open .comparison-map {
+    inset-inline-end: var(--route-chat-width);
+  }
+}
+@media (max-width: 1100px) {
+  .comparison-screen .comparison-chat-open .comparison-screen-panel {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .comparison-chat-label {
+    display: none;
+  }
 }
 .comparison-screen .comparison-map {
   position: absolute;
@@ -366,6 +396,12 @@ body:has(.comparison-screen[data-state='open'])
   .comparison-screen .comparison-map {
     position: relative;
     inset: auto;
+  }
+  .comparison-screen-workspace.comparison-chat-open {
+    grid-template-rows: minmax(0, 1fr) clamp(0px, 57%, max(0px, 100% - 80px));
+  }
+  .comparison-screen-workspace.comparison-chat-open:has(.route-chat[data-expanded='true']) {
+    grid-template-rows: minmax(0, 1fr) max(0px, 100% - 80px);
   }
   .comparison-screen-panel {
     position: relative;

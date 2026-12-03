@@ -2477,6 +2477,7 @@ export default function App() {
         <ComparisonScreen
           routes={comparisonRoutes}
           online={online}
+          connection={aiConnection}
           onClose={() => setComparisonRoutes([])}
           onReturnToPlanner={() => {
             setComparisonRoutes([]);

@@ -63,7 +63,85 @@ async function open(online = true) {
   await user.click(screen.getByRole('button', { name: 'Compare routes' }));
   return user;
 }
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it('shares numbered facts for all selected routes only on send, with a read-only reply', async () => {
+  const user = userEvent.setup();
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () =>
+      Response.json({ answer: { text: 'Route 1 is shorter.', target: 'largest-climb' } }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <ComparisonScreen
+      routes={[
+        { ...routes[0], stats: { duration: 0, distance: 1800, ascent: 200 } },
+        {
+          ...routes[1],
+          segments: [
+            [
+              [11, 20, 100],
+              [12, 20, 150],
+              [13, 20, 130],
+            ],
+          ],
+          stats: { ...routes[1].stats, ascent: 50, descent: 20 },
+        },
+      ]}
+      online
+      connection={{ provider: 'openai', model: 'synthetic-model', key: 'synthetic-key' }}
+      onClose={() => {}}
+      onReturnToPlanner={() => {}}
+    />,
+  );
+  await user.click(screen.getByRole('checkbox', { name: 'Show route Forest on map' }));
+  const trigger = screen.getByRole('button', { name: 'Comparison chat' });
+  await user.click(trigger);
+  const chat = screen.getByRole('complementary', { name: 'Comparison chat' });
+  await user.click(within(chat).getByText('Comparison context'));
+  expect(within(chat).getByText('Route 2')).toBeVisible();
+  expect(fetcher).not.toHaveBeenCalled();
+  await user.click(
+    within(chat).getByRole('button', {
+      name: 'What are the main trade-offs between these routes?',
+    }),
+  );
+  expect(await within(chat).findByText('Route 1 is shorter.')).toBeVisible();
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
+    provider: 'openai',
+    model: 'synthetic-model',
+    action: 'chat',
+    language: 'en',
+    messages: [{ role: 'user', content: 'What are the main trade-offs between these routes?' }],
+    comparisonRoutes: [
+      { activity: 'hiking', distanceMetres: 1800 },
+      {
+        activity: 'hiking',
+        distanceMetres: 2000,
+        durationSeconds: 3600,
+        ascentMetres: 50,
+        descentMetres: 20,
+      },
+    ],
+  });
+  expect(within(chat).queryByRole('button', { name: 'Show on map' })).not.toBeInTheDocument();
+  await user.type(
+    within(chat).getByRole('textbox', { name: 'Your question' }),
+    'And the duration?{Enter}',
+  );
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).messages).toEqual([
+    { role: 'user', content: 'What are the main trade-offs between these routes?' },
+    { role: 'assistant', content: 'Route 1 is shorter.' },
+    { role: 'user', content: 'And the duration?' },
+  ]);
+  await user.keyboard('{Escape}');
+  expect(trigger).toHaveFocus();
+  expect(screen.queryByRole('complementary', { name: 'Comparison chat' })).not.toBeInTheDocument();
+});
 
 it('opens a full-screen workspace and restores focus after Back or Escape', async () => {
   const user = await open();

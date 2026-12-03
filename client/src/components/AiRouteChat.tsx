@@ -25,7 +25,8 @@ import {
 import { toast } from 'sonner';
 import { CHAT_CONDITION_LENGTH, CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
 import { buildAiRouteContext, type AiReviewTiming } from '../domain/aiReview';
-import { formatDistance } from '../domain/format';
+import type { AiComparisonRoute } from '../domain/comparison';
+import { formatDistance, formatDuration } from '../domain/format';
 import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
 import { reverseWaypoints } from '../domain/waypointLegs';
 import { useAiRouteChat } from '../hooks/useAiRouteChat';
@@ -41,8 +42,6 @@ import { Dialog } from './Dialog';
 import { Button } from './ui/button';
 import { Textarea } from './ui/textarea';
 import './AiRouteChat.css';
-
-const CHAT_ERROR_TOAST = 'route-chat-error';
 
 function RouteChatProposal({
   title,
@@ -128,7 +127,7 @@ function RouteChatPreviewControls({
 
 export function AiRouteChat({
   connection,
-  route,
+  route = null,
   waypoints,
   timing,
   stopsMinutes,
@@ -138,27 +137,46 @@ export function AiRouteChat({
   onClearMap,
   onShowOnMap,
   planning,
+  comparisonRoutes,
+  id = 'ai-route-chat',
 }: {
   connection: AiConnectionState;
-  route: PlannedRoute | null;
-  waypoints: readonly Waypoint[];
-  timing: AiReviewTiming | null;
-  stopsMinutes: number;
   online: boolean;
   open: boolean;
   onClose: () => void;
-  onClearMap: () => void;
-  onShowOnMap: (segments: Coordinate[][]) => void;
-  planning?: {
-    points: readonly Waypoint[];
-    preview?: Waypoint[];
-    previewOrigin?: 'reverse';
-    onPreview: (points: Waypoint[], origin?: 'reverse') => void;
-    onDismiss: () => void;
-    onApply: (points: Waypoint[]) => void;
-  };
-}) {
+  id?: string;
+} & (
+  | {
+      comparisonRoutes?: never;
+      route: PlannedRoute | null;
+      waypoints: readonly Waypoint[];
+      timing: AiReviewTiming | null;
+      stopsMinutes: number;
+      onClearMap: () => void;
+      onShowOnMap: (segments: Coordinate[][]) => void;
+      planning?: {
+        points: readonly Waypoint[];
+        preview?: Waypoint[];
+        previewOrigin?: 'reverse';
+        onPreview: (points: Waypoint[], origin?: 'reverse') => void;
+        onDismiss: () => void;
+        onApply: (points: Waypoint[]) => void;
+      };
+    }
+  | {
+      comparisonRoutes: readonly AiComparisonRoute[];
+      route?: never;
+      waypoints?: never;
+      timing?: never;
+      stopsMinutes?: never;
+      onClearMap?: never;
+      onShowOnMap?: never;
+      planning?: never;
+    }
+)) {
   const { t, i18n } = useTranslation();
+  const title = comparisonRoutes ? t('Comparison chat') : t('Route chat');
+  const errorToast = comparisonRoutes ? 'comparison-chat-error' : 'route-chat-error';
   const [expanded, setExpanded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [editConditions, setEditConditions] = useState(false);
@@ -177,7 +195,10 @@ export function AiRouteChat({
   const scroll = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const context = useMemo(
-    () => (route ? buildAiRouteContext(route, waypoints, timing, stopsMinutes) : null),
+    () =>
+      route && waypoints && stopsMinutes !== undefined
+        ? buildAiRouteContext(route, waypoints, timing ?? null, stopsMinutes)
+        : null,
     [route, waypoints, timing, stopsMinutes],
   );
   const summary = context?.summary;
@@ -188,6 +209,7 @@ export function AiRouteChat({
     i18n.resolvedLanguage === 'ru' ? 'ru' : 'en',
     online,
     planning?.points,
+    comparisonRoutes,
   );
   const provider = AI_PROVIDERS[connection.provider].label;
   const conditionCount = chat.conditions.filter((value) => value.trim()).length;
@@ -224,11 +246,11 @@ export function AiRouteChat({
   const error = !chat.stale && chat.state.status === 'error' ? chat.state : null;
   useEffect(() => {
     if (error)
-      toast.error(translateMessage(error.message), { id: CHAT_ERROR_TOAST, position: 'top-right' });
+      toast.error(translateMessage(error.message), { id: errorToast, position: 'top-right' });
     return () => {
-      toast.dismiss(CHAT_ERROR_TOAST);
+      toast.dismiss(errorToast);
     };
-  }, [error]);
+  }, [error, errorToast]);
   useEffect(() => {
     const list = scroll.current;
     if (open && list && followLatest.current) list.scrollTop = list.scrollHeight;
@@ -271,45 +293,55 @@ export function AiRouteChat({
       target === 'largest-climb' ? context?.largestClimb?.geometry : context?.longestStageSegments;
     if (segments?.length) {
       setExpanded(false);
-      onShowOnMap(segments);
+      onShowOnMap?.(segments);
     }
   }
 
-  const hasContext = Boolean(summary || planning);
+  const { hasContext } = chat;
   const canCompose = hasContext && online && !chat.stale && !pending;
   const stopCount = planning?.points.length ?? 0;
   const showSuggestions =
     hasContext && !turns.length && !pending && !chat.stale && !error && !reversedPreview;
-  const suggestions = summary
+  const suggestions = comparisonRoutes
     ? [
-        {
-          Icon: Clock3,
-          question: summary.details.totalRange
-            ? t('How much extra time should I allow?')
-            : t('What do the available time estimates cover?'),
-        },
-        summary.details.climbs?.largest
-          ? { Icon: Mountain, question: t('Where is the largest sustained climb?') }
-          : summary.details.stages && summary.details.stages.count > 1
-            ? { Icon: Route, question: t('Which stage is the longest?') }
-            : {
-                Icon: CircleHelp,
-                question: t('What information is missing from this route estimate?'),
-              },
+        { Icon: Route, question: t('What are the main trade-offs between these routes?') },
+        { Icon: Mountain, question: t('Which route is a better fit if I want less climbing?') },
       ]
-    : [
-        {
-          Icon: MapPin,
-          question:
-            stopCount === 0
-              ? t('How do I set a start and finish?')
-              : t('How do I add a stop by coordinates?'),
-        },
-      ];
-  const disclosure = t(
-    'Sending shares your message, pinned conditions, up to two exchanges about this route version and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
-    { provider },
-  );
+    : summary
+      ? [
+          {
+            Icon: Clock3,
+            question: summary.details.totalRange
+              ? t('How much extra time should I allow?')
+              : t('What do the available time estimates cover?'),
+          },
+          summary.details.climbs?.largest
+            ? { Icon: Mountain, question: t('Where is the largest sustained climb?') }
+            : summary.details.stages && summary.details.stages.count > 1
+              ? { Icon: Route, question: t('Which stage is the longest?') }
+              : {
+                  Icon: CircleHelp,
+                  question: t('What information is missing from this route estimate?'),
+                },
+        ]
+      : [
+          {
+            Icon: MapPin,
+            question:
+              stopCount === 0
+                ? t('How do I set a start and finish?')
+                : t('How do I add a stop by coordinates?'),
+          },
+        ];
+  const disclosure = comparisonRoutes
+    ? t(
+        'Sending shares numbered route statistics, your message, pinned conditions and up to two recent exchanges with {{provider}}. Route names and coordinates are not included unless you type them. Verify AI advice independently.',
+        { provider },
+      )
+    : t(
+        'Sending shares your message, pinned conditions, up to two exchanges about this route version and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
+        { provider },
+      );
   function send(text?: string) {
     scrollToLatest();
     (text === undefined ? input : scroll).current?.focus({ preventScroll: true });
@@ -318,7 +350,7 @@ export function AiRouteChat({
   function resetMapContext() {
     setPlaceReview(null);
     focusPlaces.current = false;
-    onClearMap();
+    onClearMap?.();
     scrollToLatest();
   }
   function clear() {
@@ -358,9 +390,9 @@ export function AiRouteChat({
   }
   return (
     <aside
-      id="ai-route-chat"
+      id={id}
       className="route-chat"
-      aria-labelledby="route-chat-heading"
+      aria-labelledby={`${id}-heading`}
       hidden={!open}
       data-expanded={expanded}
     >
@@ -369,8 +401,8 @@ export function AiRouteChat({
           <BotMessageSquare size={19} />
         </span>
         <div className="route-chat-title">
-          <h2 ref={heading} id="route-chat-heading" tabIndex={-1} aria-label={t('Route chat')}>
-            <span className="route-chat-desktop-title">{t('Route chat')}</span>
+          <h2 ref={heading} id={`${id}-heading`} tabIndex={-1} aria-label={title}>
+            <span className="route-chat-desktop-title">{title}</span>
             <Button
               className="mobile-sheet-toggle route-chat-mobile-toggle"
               type="button"
@@ -379,7 +411,7 @@ export function AiRouteChat({
               onClick={close}
             >
               <span className="sheet-identity">
-                <strong>{t('Route chat')}</strong>
+                <strong>{title}</strong>
                 <small>{provider}</small>
               </span>
               <span className="mobile-sheet-collapse-icon" aria-hidden="true">
@@ -477,11 +509,13 @@ export function AiRouteChat({
           {showSuggestions && (
             <div className="route-chat-suggestions">
               <h3>
-                {summary
-                  ? t('What would you like to know about this route?')
-                  : t('Let’s plan a route')}
+                {comparisonRoutes
+                  ? t('What would you like to compare?')
+                  : summary
+                    ? t('What would you like to know about this route?')
+                    : t('Let’s plan a route')}
               </h3>
-              {!summary && (
+              {!summary && !comparisonRoutes && (
                 <p>
                   {t(
                     'Choose stops on the map or type decimal coordinates as latitude, longitude (for example: 52.5200, 13.4050).',
@@ -554,7 +588,9 @@ export function AiRouteChat({
                     </Button>
                     {previousRoute && (
                       <small className="route-chat-reply-context">
-                        {t('Earlier route context')}
+                        {t(
+                          comparisonRoutes ? 'Earlier comparison context' : 'Earlier route context',
+                        )}
                       </small>
                     )}
                     {!previousRoute && answer.target && canShow(answer.target) && (
@@ -672,7 +708,43 @@ export function AiRouteChat({
         {!online && (
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
         )}
-        {planning && activePreview ? (
+        {comparisonRoutes ? (
+          <details className="route-chat-context">
+            <summary>
+              <span className="route-chat-context-icon" aria-hidden="true">
+                <Route size={16} />
+              </span>
+              <span className="route-chat-context-label">{t('Comparison context')}</span>
+              <ChevronDown className="route-chat-context-chevron" size={16} aria-hidden="true" />
+            </summary>
+            <div className="route-chat-context-body">
+              <p className="route-chat-context-note">
+                {t('This summary is included with each message.')}
+              </p>
+              <ol className="comparison-chat-facts">
+                {comparisonRoutes.map(
+                  (
+                    { activity, distanceMetres, durationSeconds, ascentMetres, descentMetres },
+                    index,
+                  ) => (
+                    <li key={index}>
+                      <strong>{t('Route {{number}}', { number: index + 1 })}</strong>
+                      {' · '}
+                      {t(activity === 'cycling' ? 'Cycling' : 'Hiking')}
+                      {distanceMetres !== undefined && ` · ${formatDistance(distanceMetres)}`}
+                      {durationSeconds !== undefined &&
+                        ` · ${t('Original duration')}: ${formatDuration(durationSeconds)}`}
+                      {ascentMetres !== undefined &&
+                        ` · ${t('Ascent')}: ${formatNumber(ascentMetres)} ${t('m')}`}
+                      {descentMetres !== undefined &&
+                        ` · ${t('Descent')}: ${formatNumber(descentMetres)} ${t('m')}`}
+                    </li>
+                  ),
+                )}
+              </ol>
+            </div>
+          </details>
+        ) : planning && activePreview ? (
           <RouteChatPreviewControls
             previous={planning.points}
             next={activePreview}
@@ -738,14 +810,24 @@ export function AiRouteChat({
             <div role="status">
               <p>
                 <strong>
-                  {t(chat.connectionChanged ? 'AI connection changed' : 'Route changed')}
+                  {t(
+                    chat.connectionChanged
+                      ? 'AI connection changed'
+                      : comparisonRoutes
+                        ? 'Comparison changed'
+                        : 'Route changed',
+                  )}
                 </strong>
               </p>
               <p>
                 {hasContext
                   ? chat.connectionChanged
                     ? t('A new chat starts without the previous conversation.')
-                    : t('Earlier replies remain visible but are not sent or used for map changes.')
+                    : comparisonRoutes
+                      ? t('Earlier replies remain visible but are not sent.')
+                      : t(
+                          'Earlier replies remain visible but are not sent or used for map changes.',
+                        )
                   : t('Prepare a current route to use route chat.')}
               </p>
             </div>
@@ -762,7 +844,13 @@ export function AiRouteChat({
                   }
                 }}
               >
-                {t(chat.connectionChanged ? 'Start new chat' : 'Continue with updated route')}
+                {t(
+                  chat.connectionChanged
+                    ? 'Start new chat'
+                    : comparisonRoutes
+                      ? 'Continue with updated comparison'
+                      : 'Continue with updated route',
+                )}
               </Button>
             )}
           </div>
@@ -772,8 +860,10 @@ export function AiRouteChat({
               ref={input}
               rows={1}
               aria-label={t('Your question')}
-              aria-describedby="route-chat-disclosure"
-              placeholder={t('Ask about this route…')}
+              aria-describedby={`${id}-disclosure`}
+              placeholder={t(
+                comparisonRoutes ? 'Ask about these routes…' : 'Ask about this route…',
+              )}
               maxLength={CHAT_QUESTION_LIMIT}
               value={chat.draft}
               onChange={(event) => chat.setDraft(event.target.value)}
@@ -829,7 +919,7 @@ export function AiRouteChat({
             </kbd>
           )}
         </div>
-        <span className="sr-only" id="route-chat-disclosure">
+        <span className="sr-only" id={`${id}-disclosure`}>
           {disclosure}
         </span>
       </form>

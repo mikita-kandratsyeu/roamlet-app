@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   Bike,
+  BotMessageSquare,
   ChevronDown,
   Eye,
   EyeOff,
@@ -16,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import type { PlannedRoute } from '../domain/types';
+import { buildAiComparisonRoutes, isValidComparisonSelection } from '../domain/comparison';
+import type { AiConnectionState } from '../services/connectors/aiAssistant';
 import { formatDistance, formatDuration } from '../domain/format';
 import { translateMessage } from '../i18n';
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
@@ -23,6 +26,7 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import './Library.css';
 import { RouteMap } from './RouteMap';
+import { AiRouteChat } from './AiRouteChat';
 import { RouteComparison, ROUTE_COMPARISON_COLORS } from './RouteComparison';
 import './ComparisonMap.css';
 import './ComparisonScreen.css';
@@ -30,17 +34,27 @@ import './ComparisonScreen.css';
 export function ComparisonScreen({
   routes,
   online,
+  connection,
   onClose,
   onReturnToPlanner,
 }: {
   routes: PlannedRoute[];
   online: boolean;
+  connection?: AiConnectionState | null;
   onClose: () => void;
   onReturnToPlanner: () => void;
 }) {
   const { t } = useTranslation();
   const previous = useRef<HTMLElement | null>(null);
   const back = useRef<HTMLButtonElement>(null);
+  const chatTrigger = useRef<HTMLButtonElement>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatRoutes = useMemo(
+    () =>
+      connection && isValidComparisonSelection(routes) ? buildAiComparisonRoutes(routes) : null,
+    [connection, routes],
+  );
+  const showChat = Boolean(chatRoutes && chatOpen);
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [fitToken, setFitToken] = useState(1);
@@ -83,6 +97,11 @@ export function ComparisonScreen({
     setFitToken((token) => token + 1);
   }
 
+  function closeChat() {
+    setChatOpen(false);
+    chatTrigger.current?.focus({ preventScroll: true });
+  }
+
   return (
     <Dialog
       open
@@ -94,6 +113,12 @@ export function ComparisonScreen({
         className="comparison-screen"
         showCloseButton={false}
         aria-describedby={undefined}
+        onEscapeKeyDown={(event) => {
+          if (showChat) {
+            event.preventDefault();
+            closeChat();
+          }
+        }}
         onOpenAutoFocus={(event) => {
           previous.current =
             document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -116,6 +141,21 @@ export function ComparisonScreen({
             </DialogTitle>
           </div>
           <nav className="comparison-screen-navigation" aria-label={t('Comparison navigation')}>
+            {chatRoutes && (
+              <Button
+                ref={chatTrigger}
+                variant={showChat ? 'secondary' : 'ghost'}
+                className="comparison-chat-trigger"
+                aria-label={t('Comparison chat')}
+                title={t('Comparison chat')}
+                aria-expanded={showChat}
+                aria-controls="ai-comparison-chat"
+                onClick={showChat ? closeChat : () => setChatOpen(true)}
+              >
+                <BotMessageSquare size={18} aria-hidden="true" />
+                <span className="comparison-chat-label">{t('Comparison chat')}</span>
+              </Button>
+            )}
             <Button
               ref={back}
               variant="ghost"
@@ -139,7 +179,9 @@ export function ComparisonScreen({
             </Button>
           </nav>
         </header>
-        <div className={`comparison-screen-workspace${expanded ? '' : ' panel-collapsed'}`}>
+        <div
+          className={`comparison-screen-workspace${expanded ? '' : ' panel-collapsed'}${showChat ? ' comparison-chat-open' : ''}`}
+        >
           <div className="comparison-map">
             <RouteMap
               online={online}
@@ -331,6 +373,16 @@ export function ComparisonScreen({
               </details>
             </div>
           </aside>
+          {connection && chatRoutes && (
+            <AiRouteChat
+              id="ai-comparison-chat"
+              connection={connection}
+              comparisonRoutes={chatRoutes}
+              online={online}
+              open={showChat}
+              onClose={closeChat}
+            />
+          )}
         </div>
       </DialogContent>
     </Dialog>

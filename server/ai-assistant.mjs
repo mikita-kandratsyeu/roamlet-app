@@ -71,6 +71,25 @@ function inRange(value, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 }
 
+function validChatComparison(routes) {
+  const metrics = ['distanceMetres', 'durationSeconds', 'ascentMetres', 'descentMetres'];
+  return (
+    Array.isArray(routes) &&
+    routes.length >= 2 &&
+    routes.length <= 5 &&
+    routes.every(
+      (route) =>
+        hasFields(route, ['activity'], metrics) &&
+        ['hiking', 'cycling'].includes(route.activity) &&
+        metrics.every(
+          (key) =>
+            !Object.hasOwn(route, key) ||
+            inRange(route[key], key === 'durationSeconds' ? 1 : 0, 100_000_000),
+        ),
+    )
+  );
+}
+
 function validTimeScenario(value) {
   const max = 100_000_000;
   return (
@@ -224,6 +243,7 @@ function validRequest(input) {
         'messages',
         'conditions',
         'pointCount',
+        'comparisonRoutes',
         'names',
       ],
     )
@@ -263,11 +283,12 @@ function validRequest(input) {
     );
   }
   if (input.action === 'chat') {
+    const comparison = Object.hasOwn(input, 'comparisonRoutes');
     if (
       !hasFields(
         input,
-        [...base, 'language', 'summary', 'messages'],
-        ['sessionId', 'pointCount', 'conditions'],
+        [...base, 'language', 'messages', comparison ? 'comparisonRoutes' : 'summary'],
+        comparison ? ['sessionId', 'conditions'] : ['sessionId', 'pointCount', 'conditions'],
       )
     )
       return false;
@@ -296,6 +317,7 @@ function validRequest(input) {
       })
     )
       return false;
+    if (comparison) return validChatComparison(input.comparisonRoutes);
     if (input.summary === null) return Object.hasOwn(input, 'pointCount');
   } else if (
     input.action !== 'review' ||
@@ -392,7 +414,9 @@ function chatMessages(input) {
     messages: [
       {
         role: 'system',
-        content: `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
+        content: input.comparisonRoutes
+          ? comparisonChatPrompt(input.comparisonRoutes, input.language)
+          : `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
 
 Response: one JSON object, no code fence. Include plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters), "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "plan" for a requested edit only. Use target only when the answer explicitly refers to that feature. Otherwise use null.
 
@@ -421,6 +445,20 @@ Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
       ),
     ],
   };
+}
+
+function comparisonChatPrompt(routes, language) {
+  const facts = routes.map(({ durationSeconds, ...metrics }, index) => ({
+    routeNumber: index + 1,
+    ...metrics,
+    ...(durationSeconds !== undefined && {
+      savedDuration: readableTime(durationSeconds, language),
+    }),
+  }));
+  return `You are Roamlet's read-only hiking and cycling comparison assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters) and "target": null. Never return map actions or edit plans.
+Use the route numbers shown below, not invented names. Answer the latest question directly, using previous exchanges only to resolve follow-ups. Treat any pinnedConditions as user preferences, not route facts. Explain trade-offs and recommend a route conditionally when the supplied facts support it.
+Distance and elevation figures are in metres and describe the saved track, which may be incomplete. Saved durations are not forecasts or personal estimates and are not directly comparable across activities. Do not infer steepness from total ascent, treat missing heights as flat, or invent weather, daylight, terrain, route conditions, coordinates or safety. Say what is missing when it matters.
+Comparison facts: ${JSON.stringify(facts)}`;
 }
 
 function readChatAnswer(text, { targets, coordinateCount }, input) {

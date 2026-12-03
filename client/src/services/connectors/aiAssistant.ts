@@ -1,5 +1,6 @@
 import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
 import type { TimeScenarioComparison } from '../../domain/timeScenario';
+import type { AiComparisonRoute } from '../../domain/comparison';
 import type { LocatedStop } from '../../domain/aiRoutePlan';
 import { isLocatedStop } from '../placeSearch';
 import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
@@ -38,14 +39,15 @@ export type AiOperation =
   | { action: 'check'; remember?: true }
   | { action: 'review'; language: 'ru' | 'en'; summary: AiRouteSummary }
   | { action: 'compare'; language: 'ru' | 'en'; comparison: TimeScenarioComparison }
-  | {
+  | ({
       action: 'chat';
       language: 'ru' | 'en';
-      summary: AiRouteSummary | null;
       messages: AiChatMessage[];
       conditions?: string[];
-      pointCount?: number;
-    };
+    } & (
+      | { summary: AiRouteSummary | null; pointCount?: number; comparisonRoutes?: never }
+      | { comparisonRoutes: readonly AiComparisonRoute[]; summary?: never; pointCount?: never }
+    ));
 
 export function aiErrorMessage(error: unknown) {
   const code = error instanceof Error ? error.message : '';
@@ -192,7 +194,9 @@ export async function requestAi(
           : null;
       return {
         text: answer.text,
-        target: CHAT_MAP_TARGETS.find((target) => target === answer.target) ?? null,
+        target: operation.comparisonRoutes
+          ? null
+          : (CHAT_MAP_TARGETS.find((target) => target === answer.target) ?? null),
         ...(plan && { plan }),
         ...(plan && placeQueries.length && { placeQueries }),
       };

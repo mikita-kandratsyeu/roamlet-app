@@ -1,6 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import type { PlannedRoute } from '../domain/types';
-import { isValidComparisonSelection, MAX_COMPARISON_ROUTES } from '../domain/comparison';
+import {
+  hasComparisonElevation,
+  isValidComparisonSelection,
+  MAX_COMPARISON_ROUTES,
+} from '../domain/comparison';
 import { formatDistance, formatDuration } from '../domain/format';
 import { formatNumber } from '../i18n';
 import './RouteComparison.css';
@@ -21,14 +25,6 @@ const sourceLabels: Record<PlannedRoute['source'], string> = {
   mixed: 'Mixed sources',
 };
 
-function hasEligibleElevation(route: PlannedRoute): boolean {
-  if (route.source !== 'gpx' && route.elevationSource !== 'openrouteservice') return false;
-  const points = route.segments.flat();
-  return (
-    points.length > 1 && points.every((point) => point.length === 3 && Number.isFinite(point[2]))
-  );
-}
-
 /** Pure statistics content. The parent owns dismissal, focus restoration and the read-only map.
  * Assign legend and map colors by the original route order using ROUTE_COMPARISON_COLORS.
  * Fit combined geometry without replacing the editor route or rendering it as the map's base layer.
@@ -47,7 +43,7 @@ export function RouteComparison({ routes }: { routes: PlannedRoute[] }) {
   const nonnegative = (value: number | undefined) =>
     value !== undefined && Number.isFinite(value) && value >= 0;
   const elevation = (route: PlannedRoute, value: number | undefined) =>
-    hasEligibleElevation(route) && nonnegative(value)
+    hasComparisonElevation(route) && nonnegative(value)
       ? `${formatNumber(Math.round(value!))} ${t('m')}`
       : missing;
 

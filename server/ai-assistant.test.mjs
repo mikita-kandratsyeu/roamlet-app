@@ -143,6 +143,71 @@ test('route chat forwards only bounded dialogue and maps only targets present in
   }
 });
 
+test('comparison chat sends only numbered saved metrics and never returns actions', async () => {
+  const upstream = [];
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (_url, options) => {
+      upstream.push(JSON.parse(options.body).messages);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                text: 'Route 2 is shorter.',
+                target: 'largest-climb',
+                plan: ['P1', 'P2'],
+              }),
+            },
+          },
+        ],
+      });
+    },
+  });
+  const comparisonRoutes = [
+    { activity: 'hiking', distanceMetres: 7000, durationSeconds: 5400, ascentMetres: 450 },
+    { activity: 'cycling', distanceMetres: 5000 },
+  ];
+  const messages = [
+    { role: 'user', content: 'Compare distances.' },
+    { role: 'assistant', content: 'Route 2 is shorter.' },
+    { role: 'user', content: 'What about time?' },
+  ];
+  const chat = { ...base, action: 'chat', language: 'en', comparisonRoutes, messages };
+  assert.deepEqual((await request(handler, chat)).body, {
+    answer: { text: 'Route 2 is shorter.', target: null },
+  });
+  const [system, ...dialogue] = upstream[0];
+  assert.match(system.content, /not directly comparable across activities/);
+  assert.deepEqual(JSON.parse(system.content.split('Comparison facts: ')[1]), [
+    {
+      routeNumber: 1,
+      activity: 'hiking',
+      distanceMetres: 7000,
+      savedDuration: '1 h 30 min',
+      ascentMetres: 450,
+    },
+    { routeNumber: 2, activity: 'cycling', distanceMetres: 5000 },
+  ]);
+  assert.deepEqual(dialogue, messages);
+  for (const body of [
+    { ...chat, pointCount: 2 },
+    { ...chat, summary: review.summary },
+    { ...chat, comparisonRoutes: comparisonRoutes.slice(0, 1) },
+    { ...chat, comparisonRoutes: Array(6).fill(comparisonRoutes[0]) },
+    ...[{ name: 'Private name' }, { coordinates: [[11, 47]] }, { durationSeconds: 0 }].map(
+      (bad) => ({
+        ...chat,
+        comparisonRoutes: [{ ...comparisonRoutes[0], ...bad }, comparisonRoutes[1]],
+      }),
+    ),
+  ]) {
+    assert.equal((await request(handler, body)).status, 400);
+  }
+  assert.equal(upstream.length, 1);
+});
+
 test('route chat only proposes known stops and accepts plain-text model replies without actions', async () => {
   let content = JSON.stringify({
     text: 'Start at the existing stop.',

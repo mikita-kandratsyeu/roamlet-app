@@ -171,6 +171,68 @@ test('time scenarios work offline without an AI connection or changes to the pla
   expect(aiRequests).toBe(0);
 });
 
+test('comparison chat keeps the map visible and closes before the comparison', async ({
+  page,
+}, testInfo) => {
+  await page.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/github?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/ai-assistant', async (route) => {
+    const { action } = route.request().postDataJSON();
+    await route.fulfill({
+      json: action === 'check' ? { connected: true } : { rememberAvailable: false },
+    });
+  });
+  await openConnections(page);
+  await page
+    .getByRole('list', { name: 'Planning assistant' })
+    .getByRole('button', { name: 'Set up connection' })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(setup).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to map' }).click();
+  await page.getByLabel('Import GPX file').setInputFiles({
+    name: 'comparison.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+      '<gpx version="1.1"><trk><name>Saved loop</name><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>',
+    ),
+  });
+  await page.getByRole('button', { name: 'Save route', exact: true }).click();
+  await page.getByRole('button', { name: 'Save to library', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Save to library', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'My routes', exact: true }).click();
+  await page.getByRole('button', { name: 'More actions for Saved loop', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Duplicate Saved loop', exact: true }).click();
+  const checks = page.getByRole('checkbox', { name: /^Select .* for comparison$/ });
+  await checks.nth(0).check();
+  await checks.nth(1).check();
+  await page.getByRole('button', { name: 'Compare routes', exact: true }).click();
+  const comparison = page.getByRole('dialog', { name: 'Compare saved routes' });
+  const trigger = comparison.getByRole('button', { name: 'Comparison chat', exact: true });
+  await trigger.click();
+  const chat = comparison.getByRole('complementary', { name: 'Comparison chat' });
+  const map = comparison.locator('.comparison-map');
+  await expect(chat.getByRole('heading', { name: 'Comparison chat', exact: true })).toBeFocused();
+  await expect(chat.getByRole('textbox', { name: 'Your question' })).toBeInViewport();
+  await expect(map).toBeInViewport();
+  const mapBox = (await map.boundingBox())!;
+  const chatBox = (await chat.boundingBox())!;
+  if (testInfo.project.use.isMobile)
+    expect(mapBox.y + mapBox.height).toBeLessThanOrEqual(chatBox.y + 1);
+  else expect(mapBox.x + mapBox.width).toBeLessThanOrEqual(chatBox.x + 1);
+  await page.keyboard.press('Escape');
+  await expect(chat).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(comparison).toBeVisible();
+});
+
 test('route chat leaves the map available and retains messages when collapsed', async ({
   page,
 }, testInfo) => {
