@@ -1078,6 +1078,24 @@ test('planner never scrolls horizontally with long content, elevation and viewpo
     .toBeLessThanOrEqual(0);
 });
 
+test('offline outline separates the legend, explanation, and actions', async ({ page, isMobile }) => {
+  await page.getByLabel('Import GPX file').setInputFiles({
+    name: 'outline.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(gpx),
+  });
+  await expect(page.locator('.planner h1')).toHaveText('Mountain morning');
+  await page.context().setOffline(true);
+  const map = page.getByRole('region', { name: 'Interactive route map' });
+  await expect(map.getByRole('img', { name: 'Offline route outline' })).toBeVisible();
+  await expect(map.locator('figcaption')).toHaveCSS('padding-top', isMobile ? '8px' : '12px');
+  await expect(map.getByRole('status')).toHaveCSS('row-gap', isMobile ? '16px' : '28px');
+  const retry = map.getByRole('button', { name: 'Retry map' });
+  await expect(retry).toHaveCSS('min-height', '44px');
+  await retry.scrollIntoViewIfNeeded();
+  await expect(retry).toBeInViewport();
+});
+
 test('the collapsed planner shows the current route summary and reopens by keyboard', async ({
   page,
   isMobile,
