@@ -375,10 +375,21 @@
 .route-chat-reply-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
   color: var(--muted-foreground);
   margin-block-start: -4px;
   margin-inline-start: calc(var(--route-chat-avatar-size) + var(--route-chat-reply-gap));
+}
+
+.route-chat-reply-context {
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--muted);
+  font-size: var(--font-size-helper);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .route-chat-retry {
@@ -614,12 +625,18 @@
 
 .route-chat-meta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   color: var(--muted-foreground);
   font-size: var(--font-size-helper);
   line-height: 1.4;
+}
+
+.route-chat-meta > button {
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
 }
 
 .route-chat-privacy {
@@ -635,7 +652,7 @@
 }
 
 @media (min-width: 701px) and (hover: hover) and (pointer: fine) {
-  .route-chat-privacy:not([open]) + .route-chat-keys {
+  .route-chat-privacy:not([open]) ~ .route-chat-keys {
     display: inline-block;
     padding: 1px 6px;
     border: 1px solid var(--border);
@@ -791,6 +808,10 @@
   .route-chat-context-change > button {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  .route-chat-meta > button {
+    min-height: 44px;
   }
 
   .route-chat-plan-actions button {

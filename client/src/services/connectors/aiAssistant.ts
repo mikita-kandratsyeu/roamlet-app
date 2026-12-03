@@ -42,6 +42,7 @@ export type AiOperation =
       language: 'ru' | 'en';
       summary: AiRouteSummary | null;
       messages: AiChatMessage[];
+      conditions?: string[];
       pointCount?: number;
     };
 

@@ -14,6 +14,7 @@ import {
   Maximize2,
   Minimize2,
   Mountain,
+  Pin,
   RefreshCw,
   Route,
   Shield,
@@ -22,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
+import { CHAT_CONDITION_LENGTH, CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
 import { buildAiRouteContext, type AiReviewTiming } from '../domain/aiReview';
 import { formatDistance } from '../domain/format';
 import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
@@ -160,6 +161,7 @@ export function AiRouteChat({
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [editConditions, setEditConditions] = useState(false);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const [placeReview, setPlaceReview] = useState<{ afterTurns: number; index: number } | null>(
     null,
@@ -169,6 +171,7 @@ export function AiRouteChat({
   const focusPlaces = useRef(false);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const cancelClear = useRef<HTMLButtonElement>(null);
+  const conditionsButton = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const focusAfterRefresh = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -202,7 +205,11 @@ export function AiRouteChat({
   const reversedPreview = planning?.previewOrigin === 'reverse' ? planning.preview : undefined;
   const placeTurn = placeReview?.afterTurns === turns.length ? placeReview.index : turns.length - 1;
   const showPlaces = Boolean(
-    planning && !chat.stale && !activePreview && turns[placeTurn]?.namedPlan,
+    planning &&
+    !chat.stale &&
+    !activePreview &&
+    placeTurn >= chat.firstCurrentTurn &&
+    turns[placeTurn]?.namedPlan,
   );
   useEffect(() => {
     if (open && activePreview) previewHeading.current?.focus({ preventScroll: true });
@@ -299,7 +306,7 @@ export function AiRouteChat({
         },
       ];
   const disclosure = t(
-    'Sending shares your message, up to two recent exchanges and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
+    'Sending shares your message, pinned conditions, up to two exchanges about this route version and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
     { provider },
   );
   function send(text?: string) {
@@ -307,12 +314,15 @@ export function AiRouteChat({
     (text === undefined ? input : scroll).current?.focus({ preventScroll: true });
     chat.send(text);
   }
-  function clear() {
-    chat.refresh();
+  function resetMapContext() {
     setPlaceReview(null);
     focusPlaces.current = false;
     onClearMap();
     scrollToLatest();
+  }
+  function clear() {
+    chat.clear();
+    resetMapContext();
   }
   function reviewPlaces(index: number) {
     if (showPlaces && placeTurn === index) {
@@ -404,7 +414,13 @@ export function AiRouteChat({
           aria-label={t('Clear chat')}
           title={t('Clear chat')}
           disabled={
-            !turns.length && !chat.draft && !chat.stale && !pending && !error && !reversedPreview
+            !turns.length &&
+            !chat.draft &&
+            !chat.stale &&
+            !pending &&
+            !error &&
+            !reversedPreview &&
+            !chat.conditions.some((value) => value.trim())
           }
           onClick={() => setConfirmClear(true)}
         >
@@ -486,72 +502,80 @@ export function AiRouteChat({
             </div>
           )}
           <div className="route-chat-log" role="log" aria-label={t('Route chat conversation')}>
-            {turns.map(({ question, answer, proposal, namedPlan }, index) => (
-              <div className="route-chat-turn" key={index}>
-                <p className="route-chat-question">
-                  <span className="sr-only">{t('Your question')}: </span>
-                  {question}
-                </p>
-                <div className="route-chat-reply">
-                  <span className="route-chat-avatar" aria-hidden="true">
-                    <BotMessageSquare size={16} />
-                  </span>
-                  <p className="route-chat-answer">
-                    <span className="sr-only">{t('AI assistant')}: </span>
-                    {answer.text}
+            {turns.map(({ question, answer, proposal, namedPlan }, index) => {
+              const previousRoute = chat.stale || index < chat.firstCurrentTurn;
+              return (
+                <div className="route-chat-turn" key={index}>
+                  <p className="route-chat-question">
+                    <span className="sr-only">{t('Your question')}: </span>
+                    {question}
                   </p>
-                </div>
-                <div className="route-chat-reply-actions">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t('Copy answer')}
-                    title={t('Copy answer')}
-                    onClick={() => void copyAnswer(answer.text)}
-                  >
-                    <Copy aria-hidden="true" />
-                  </Button>
-                  {answer.target && canShow(answer.target) && (
+                  <div className="route-chat-reply">
+                    <span className="route-chat-avatar" aria-hidden="true">
+                      <BotMessageSquare size={16} />
+                    </span>
+                    <p className="route-chat-answer">
+                      <span className="sr-only">{t('AI assistant')}: </span>
+                      {answer.text}
+                    </p>
+                  </div>
+                  <div className="route-chat-reply-actions">
                     <Button
                       type="button"
                       variant="ghost"
+                      size="icon-sm"
+                      aria-label={t('Copy answer')}
+                      title={t('Copy answer')}
+                      onClick={() => void copyAnswer(answer.text)}
+                    >
+                      <Copy aria-hidden="true" />
+                    </Button>
+                    {previousRoute && (
+                      <small className="route-chat-reply-context">
+                        {t('Earlier route context')}
+                      </small>
+                    )}
+                    {!previousRoute && answer.target && canShow(answer.target) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => answer.target && show(answer.target)}
+                      >
+                        <MapPin aria-hidden="true" />
+                        {t('Show on map')}
+                      </Button>
+                    )}
+                  </div>
+                  {proposal && planning && !previousRoute && (
+                    <RouteChatProposal
+                      title={t('Proposed stops')}
+                      points={proposal}
+                      active={activePreview === proposal}
+                      onReview={() => {
+                        if (activePreview === proposal) previewHeading.current?.focus();
+                        else {
+                          setExpanded(false);
+                          planning.onPreview(proposal);
+                        }
+                      }}
+                    />
+                  )}
+                  {namedPlan && planning && !previousRoute && (
+                    <Button
+                      type="button"
                       size="sm"
-                      onClick={() => answer.target && show(answer.target)}
+                      variant="outline"
+                      disabled={Boolean(activePreview)}
+                      onClick={() => reviewPlaces(index)}
                     >
                       <MapPin aria-hidden="true" />
-                      {t('Show on map')}
+                      {t('Review named stops')}
                     </Button>
                   )}
                 </div>
-                {proposal && planning && !chat.stale && (
-                  <RouteChatProposal
-                    title={t('Proposed stops')}
-                    points={proposal}
-                    active={activePreview === proposal}
-                    onReview={() => {
-                      if (activePreview === proposal) previewHeading.current?.focus();
-                      else {
-                        setExpanded(false);
-                        planning.onPreview(proposal);
-                      }
-                    }}
-                  />
-                )}
-                {namedPlan && planning && !chat.stale && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={Boolean(activePreview)}
-                    onClick={() => reviewPlaces(index)}
-                  >
-                    <MapPin aria-hidden="true" />
-                    {t('Review named stops')}
-                  </Button>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
           {planning && reversedPreview && !chat.stale && (
             <div className="route-chat-local-preview">
@@ -664,6 +688,7 @@ export function AiRouteChat({
           !chat.stale &&
           turns.map(
             ({ namedPlan }, index) =>
+              index >= chat.firstCurrentTurn &&
               namedPlan && (
                 <AiNamedRouteProposal
                   key={index}
@@ -690,11 +715,15 @@ export function AiRouteChat({
             </span>
             <div role="status">
               <p>
-                <strong>{t('Route changed')}</strong>
+                <strong>
+                  {t(chat.connectionChanged ? 'AI connection changed' : 'Route changed')}
+                </strong>
               </p>
               <p>
                 {hasContext
-                  ? t('A new chat starts without the previous conversation.')
+                  ? chat.connectionChanged
+                    ? t('A new chat starts without the previous conversation.')
+                    : t('Earlier replies remain visible but are not sent or used for map changes.')
                   : t('Prepare a current route to use route chat.')}
               </p>
             </div>
@@ -704,10 +733,14 @@ export function AiRouteChat({
                 size="sm"
                 onClick={() => {
                   focusAfterRefresh.current = true;
-                  clear();
+                  if (chat.connectionChanged) clear();
+                  else {
+                    chat.continueWithRoute();
+                    resetMapContext();
+                  }
                 }}
               >
-                {t('Start new chat')}
+                {t(chat.connectionChanged ? 'Start new chat' : 'Continue with updated route')}
               </Button>
             )}
           </div>
@@ -768,21 +801,67 @@ export function AiRouteChat({
             </summary>
             <small>{disclosure}</small>
           </details>
+          <Button
+            ref={conditionsButton}
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setEditConditions(true)}
+          >
+            <Pin aria-hidden="true" />
+            {t('Pinned conditions')}
+            {chat.conditions.filter((value) => value.trim()).length || null}
+          </Button>
           {!chat.stale && (
             <kbd className="route-chat-keys" aria-hidden="true" title={t('Enter to send')}>
               Enter
             </kbd>
           )}
         </div>
+        <p className="text-xs text-muted-foreground">
+          {t('Only the last two exchanges about this route version are sent to the AI.')}
+        </p>
         <span className="sr-only" id="route-chat-disclosure">
           {disclosure}
         </span>
       </form>
+      {open && editConditions && (
+        <Dialog
+          title={t('Pinned conditions')}
+          description={t(
+            'These conditions are sent with each message to {{provider}}. Do not include personal information.',
+            { provider },
+          )}
+          compact
+          returnFocusRef={conditionsButton}
+          onClose={() => setEditConditions(false)}
+          footer={<Button onClick={() => setEditConditions(false)}>{t('Done')}</Button>}
+        >
+          <div className="grid gap-3">
+            {chat.conditions.map((value, index) => (
+              <label key={index} className="grid gap-1.5 text-sm">
+                {t('Condition {{number}}', { number: index + 1 })}
+                <Textarea
+                  rows={1}
+                  value={value}
+                  maxLength={CHAT_CONDITION_LENGTH}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value;
+                    chat.setConditions((current) =>
+                      current.map((item, i) => (i === index ? next : item)),
+                    );
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+        </Dialog>
+      )}
       {open && confirmClear && (
         <Dialog
           title={t('Clear chat?')}
           description={t(
-            'This removes the conversation and draft from this tab. The route will not change.',
+            'This removes the conversation, draft and pinned conditions from this tab. The route will not change.',
           )}
           compact
           initialFocusRef={cancelClear}

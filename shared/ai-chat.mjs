@@ -3,6 +3,8 @@ export const CHAT_ANSWER_LIMIT = 1000;
 export const CHAT_MAP_TARGETS = ['largest-climb', 'longest-stage'];
 export const CHAT_POINT_LIMIT = 50;
 export const CHAT_HISTORY_TURNS = 2;
+export const CHAT_CONDITION_LIMIT = 2;
+export const CHAT_CONDITION_LENGTH = 160;
 export const CHAT_PLACE_LIMIT = 4;
 
 export function validPlaceQuery(value) {

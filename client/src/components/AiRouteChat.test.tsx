@@ -339,10 +339,82 @@ it('aborts a stale request, ignores its late answer, and requires an explicit co
   expect(screen.queryByText('Stale answer')).not.toBeInTheDocument();
   expect(screen.getByText('Route changed')).toBeVisible();
   expect(screen.queryByRole('textbox', { name: 'Your question' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Start new chat' }));
+  await user.click(screen.getByRole('button', { name: 'Continue with updated route' }));
   const input = screen.getByRole('textbox', { name: 'Your question' });
   expect(input).toHaveFocus();
-  expect(input).toHaveValue('');
+  expect(input).toHaveValue('How long?');
   expect(screen.queryByText('Route changed')).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it('keeps older replies and pinned conditions locally but sends only current bounded history', async () => {
+  const olderReply = { text: 'The earlier climb is marked.', target: 'largest-climb' };
+  let response = 0;
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({
+      answer: response++ === 0 ? olderReply : { text: `Reply ${response}`, target: null },
+    }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  const { rerender } = render(<AiRouteChat {...props} />);
+  const user = userEvent.setup();
+  const pinned = screen.getByRole('button', { name: 'Pinned conditions' });
+  await user.click(pinned);
+  const editor = screen.getByRole('dialog', { name: 'Pinned conditions' });
+  await user.type(
+    within(editor).getByRole('textbox', { name: 'Condition 1' }),
+    'At most four hours',
+  );
+  await user.type(within(editor).getByRole('textbox', { name: 'Condition 2' }), 'No steep climbs');
+  await user.click(within(editor).getByRole('button', { name: 'Done' }));
+  expect(fetcher).not.toHaveBeenCalled();
+
+  async function send(question: string, reply: string) {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your question' }), {
+      target: { value: question },
+    });
+    await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+    await screen.findByText(reply);
+  }
+  await send('Where is the climb?', olderReply.text);
+  expect(screen.getByRole('button', { name: 'Show on map' })).toBeVisible();
+  rerender(<AiRouteChat {...props} stopsMinutes={15} />);
+  rerender(<AiRouteChat {...props} />);
+  expect(screen.getByText('Route changed')).toBeVisible();
+  rerender(<AiRouteChat {...props} stopsMinutes={15} />);
+  await user.click(screen.getByRole('button', { name: 'Continue with updated route' }));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(olderReply.text)).toBeVisible();
+  expect(screen.getByText('Earlier route context')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Show on map' })).not.toBeInTheDocument();
+
+  await send('First question', 'Reply 2');
+  await send('Second question', 'Reply 3');
+  await send('Third question', 'Reply 4');
+  await send('Fourth question', 'Reply 5');
+  const firstAfterUpdate = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+  const latest = JSON.parse(String(fetcher.mock.calls[4][1]?.body));
+  expect(firstAfterUpdate.messages).toEqual([{ role: 'user', content: 'First question' }]);
+  expect(firstAfterUpdate.summary.pauseSeconds).toBe(900);
+  expect(firstAfterUpdate.conditions).toEqual(['At most four hours', 'No steep climbs']);
+  expect(latest.messages.map(({ content }: { content: string }) => content)).toEqual([
+    'Second question',
+    'Reply 3',
+    'Third question',
+    'Reply 4',
+    'Fourth question',
+  ]);
+  expect(latest.conditions).toEqual(['At most four hours', 'No steep climbs']);
+  await user.click(screen.getByRole('button', { name: 'Clear chat' }));
+  await user.click(
+    within(screen.getByRole('dialog', { name: 'Clear chat?' })).getByRole('button', {
+      name: 'Clear chat',
+    }),
+  );
+  await user.click(pinned);
+  expect(
+    within(screen.getByRole('dialog', { name: 'Pinned conditions' })).getByRole('textbox', {
+      name: 'Condition 1',
+    }),
+  ).toHaveValue('');
 });

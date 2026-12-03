@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  CHAT_CONDITION_LIMIT,
   CHAT_HISTORY_TURNS,
   CHAT_QUESTION_LIMIT,
   chatCoordinates,
@@ -15,6 +16,8 @@ import {
 } from '../services/connectors/aiAssistant';
 import { useAiRequest } from './useAiRequest';
 
+const emptyConditions = () => Array.from({ length: CHAT_CONDITION_LIMIT }, () => '');
+
 export function useAiRouteChat(
   connection: AiConnectionState,
   route: PlannedRoute | null,
@@ -24,6 +27,8 @@ export function useAiRouteChat(
   editablePoints?: readonly Waypoint[],
 ) {
   const [draft, setDraft] = useState('');
+  const [conditions, setConditions] = useState(emptyConditions);
+  const [firstCurrentTurn, setFirstCurrentTurn] = useState(0);
   const [submittedQuestion, setSubmittedQuestion] = useState('');
   const [turns, setTurns] = useState<
     {
@@ -38,24 +43,31 @@ export function useAiRouteChat(
     revision: string;
     connection: AiConnectionState;
     editablePoints?: readonly Waypoint[];
+    invalidated?: 'route' | 'connection';
   } | null>(null);
   const { state, run, reset } = useAiRequest<AiChatAnswer>();
   const revision = JSON.stringify(summary) ?? '';
-  const stale = Boolean(
+  const connectionChanged = Boolean(
+    context && (context.invalidated === 'connection' || context.connection !== connection),
+  );
+  const routeChanged = Boolean(
     context &&
-    (context.route !== route ||
+    (context.invalidated === 'route' ||
+      context.route !== route ||
       context.revision !== revision ||
-      context.connection !== connection ||
       context.editablePoints !== editablePoints),
   );
+  const invalidated = connectionChanged ? 'connection' : routeChanged ? 'route' : undefined;
+  if (context && invalidated !== context.invalidated) setContext({ ...context, invalidated });
+  const stale = invalidated !== undefined;
   const pending = state.status === 'pending';
 
   useEffect(() => {
     if ((stale || !online) && pending) {
       reset();
-      if (!stale) setDraft((current) => current || submittedQuestion);
+      if (!connectionChanged) setDraft((current) => current || submittedQuestion);
     }
-  }, [stale, online, pending, reset, submittedQuestion]);
+  }, [stale, connectionChanged, online, pending, reset, submittedQuestion]);
 
   function send(text = draft) {
     const question = text.trim();
@@ -69,12 +81,13 @@ export function useAiRouteChat(
     )
       return;
     const messages = turns
-      .slice(-CHAT_HISTORY_TURNS)
+      .slice(Math.max(firstCurrentTurn, turns.length - CHAT_HISTORY_TURNS))
       .flatMap<AiChatMessage>(({ question, answer }) => [
         { role: 'user', content: question },
         { role: 'assistant', content: answer.text },
       ]);
     messages.push({ role: 'user', content: question });
+    const pinned = conditions.map((value) => value.trim()).filter(Boolean);
     setContext({ route, revision, connection, editablePoints });
     setSubmittedQuestion(question);
     if (draft.trim() === question) setDraft('');
@@ -87,6 +100,7 @@ export function useAiRouteChat(
             language,
             summary: summary ?? null,
             messages,
+            ...(pinned.length && { conditions: pinned }),
             ...(editablePoints && { pointCount: editablePoints.length }),
           },
           signal,
@@ -111,13 +125,39 @@ export function useAiRouteChat(
     setDraft((current) => current || submittedQuestion);
   }
 
-  function refresh() {
+  function continueWithRoute() {
+    if (connectionChanged || (!summary && !editablePoints)) return;
+    reset();
+    setFirstCurrentTurn(turns.length);
+    setSubmittedQuestion('');
+    setContext({ route, revision, connection, editablePoints });
+  }
+
+  function clear() {
     reset();
     setContext(null);
     setTurns([]);
+    setFirstCurrentTurn(0);
+    setConditions(emptyConditions());
     setDraft('');
     setSubmittedQuestion('');
   }
 
-  return { draft, setDraft, submittedQuestion, turns, state, stale, pending, send, stop, refresh };
+  return {
+    draft,
+    setDraft,
+    submittedQuestion,
+    turns,
+    state,
+    stale,
+    pending,
+    send,
+    stop,
+    firstCurrentTurn,
+    connectionChanged,
+    continueWithRoute,
+    clear,
+    conditions,
+    setConditions,
+  };
 }

@@ -424,8 +424,17 @@ test('route chat builds and reverses a draft only after approval', async ({ page
   await expect(pins).toHaveCount(2);
   await expect(chat.getByText('Route changed', { exact: true })).toBeVisible();
   await expect(input).toHaveCount(0);
-  await chat.getByRole('button', { name: 'Start new chat' }).click();
+  await chat.getByRole('button', { name: 'Continue with updated route' }).click();
   await expect(input).toBeFocused();
+  const earlierContext = chat.getByText('Earlier route context');
+  const copy = chat.getByRole('button', { name: 'Copy answer' });
+  await expect(earlierContext).toBeVisible();
+  const labelBox = await earlierContext.boundingBox();
+  const copyBox = await copy.boundingBox();
+  if (!labelBox || !copyBox) throw new Error('Expected the previous reply label and copy button');
+  expect(labelBox.x).toBeGreaterThanOrEqual(copyBox.x + copyBox.width);
+  expect(labelBox.y + labelBox.height / 2).toBeCloseTo(copyBox.y + copyBox.height / 2, 0);
+  await expect(preview).toHaveCount(0);
   await input.fill('Can we change the route?');
   await input.press('Enter');
   await expect(chat.getByText('This reply has no suggested stops.')).toBeVisible();

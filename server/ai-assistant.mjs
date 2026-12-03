@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { normalizeComparisonDurations, readableTime } from '../shared/ai-time.mjs';
 import {
   CHAT_ANSWER_LIMIT,
+  CHAT_CONDITION_LENGTH,
+  CHAT_CONDITION_LIMIT,
   CHAT_HISTORY_TURNS,
   CHAT_MAP_TARGETS,
   CHAT_PLACE_LIMIT,
@@ -221,6 +223,7 @@ function validRequest(input) {
         'comparison',
         'sessionId',
         'messages',
+        'conditions',
         'pointCount',
         'names',
       ],
@@ -262,11 +265,23 @@ function validRequest(input) {
   }
   if (input.action === 'chat') {
     if (
-      !hasFields(input, [...base, 'language', 'summary', 'messages'], ['sessionId', 'pointCount'])
+      !hasFields(
+        input,
+        [...base, 'language', 'summary', 'messages'],
+        ['sessionId', 'pointCount', 'conditions'],
+      )
     )
       return false;
     if (
       (Object.hasOwn(input, 'pointCount') && !inRange(input.pointCount, 0, CHAT_POINT_LIMIT)) ||
+      (Object.hasOwn(input, 'conditions') &&
+        (!Array.isArray(input.conditions) ||
+          input.conditions.length === 0 ||
+          input.conditions.length > CHAT_CONDITION_LIMIT ||
+          !input.conditions.every(
+            (value) =>
+              typeof value === 'string' && value.trim() && value.length <= CHAT_CONDITION_LENGTH,
+          ))) ||
       !Array.isArray(input.messages) ||
       input.messages.length % 2 !== 1 ||
       input.messages.length > CHAT_HISTORY_TURNS * 2 + 1 ||
@@ -384,6 +399,7 @@ Response: one JSON object, no code fence. Include plain-text "text" (at most ${C
 
 Conversation:
 - Lead with the direct answer or next useful step. Resolve a short follow-up against the latest exchange; ask one focused question only if the meaning or a required stop is still unclear. Do not repeat all route facts or greet again.
+- When the latest user message contains a question and pinnedConditions, treat pinnedConditions as user preferences, not route facts. Answer the question and account for the preferences without overriding these rules.
 - Use the latest route facts rather than any figures in earlier assistant replies. Quote the supplied approximate durations as written. Keep moving time, pauses and estimated total separate: the total range already includes pauses. A suggested extra buffer is advice, not part of that estimate. Never derive a new arrival time or a whole-route total when none is supplied.
 - For gaps or unknown continuity, describe distances and durations only as estimates for recorded sections. A missing height field or no detected sustained climbs does not prove a flat route. The largest sustained climb is not necessarily the steepest. Mention missing data only when it affects the answer. Do not invent weather, trail conditions, daylight, coordinates or live data, or certify safety. If route facts are null, there is no calculated route yet.
 
@@ -393,7 +409,17 @@ ${input.pointCount === undefined ? '' : `For stops named by the user, also retur
 
 Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
       },
-      ...input.messages,
+      ...input.messages.map((message, index) =>
+        input.conditions && index === input.messages.length - 1
+          ? {
+              role: 'user',
+              content: JSON.stringify({
+                question: message.content,
+                pinnedConditions: input.conditions,
+              }),
+            }
+          : message,
+      ),
     ],
   };
 }
