@@ -128,7 +128,13 @@
   padding: 12px 0 2px;
 }
 .settings-reset button {
+  width: 100%;
   padding-inline: 12px;
+  border-color: var(--destructive);
+  color: var(--destructive);
+}
+.settings-reset button:hover {
+  background: color-mix(in srgb, var(--destructive) 8%, var(--surface));
 }
 .mobile-new-route {
   display: none;

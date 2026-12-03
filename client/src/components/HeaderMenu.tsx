@@ -9,7 +9,7 @@ import {
   Moon,
   Orbit,
   Plus,
-  RotateCcw,
+  TriangleAlert,
   Sun,
   Plug,
   Download,
@@ -439,15 +439,15 @@ export function HeaderMenu({
           </fieldset>
           <div className="settings-reset">
             <Button ref={resetTrigger} variant="outline" onClick={() => setResetOpen(true)}>
-              <RotateCcw size={18} aria-hidden="true" />
-              {t('Reset settings')}
+              <TriangleAlert size={18} aria-hidden="true" />
+              {t('Reset all settings')}
             </Button>
           </div>
         </Dialog>
       )}
       {resetOpen && (
         <Dialog
-          title={t('Reset settings')}
+          title={t('Reset all settings')}
           description={t(
             'Reset planning, library, language, theme and map settings? Saved routes and drafts will not be deleted.',
           )}
@@ -466,7 +466,8 @@ export function HeaderMenu({
               {t('Cancel')}
             </Button>
             <Button
-              className="primary"
+              variant="destructive"
+              className="danger"
               onClick={() => {
                 if (resetPreferences()) {
                   setPreferencesError(false);
@@ -474,7 +475,7 @@ export function HeaderMenu({
                 }
               }}
             >
-              {t('Reset settings')}
+              {t('Reset all settings')}
             </Button>
           </div>
         </Dialog>

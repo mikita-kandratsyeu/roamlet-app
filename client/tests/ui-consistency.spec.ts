@@ -1092,9 +1092,28 @@ test('dialog close stays in the top-right corner with localized multiline descri
       for (const theme of ['light', 'dark']) {
         await chooseSetting(page, theme === 'dark' ? /^(Dark|Тёмная)$/ : /^(Light|Светлая)$/);
         const settings = await openSettings(page);
-        const reset = settings.getByRole('button', { name: /^(Reset settings|Сбросить настройки)$/ });
+        const resetName = /^(Reset all settings|Сбросить все настройки)$/;
+        const reset = settings.getByRole('button', { name: resetName });
+        const destructiveColor = await reset.evaluate((element) => {
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--destructive)';
+          element.append(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+        await expect(reset).toHaveCSS('color', destructiveColor);
+        await expect(reset).toHaveCSS('border-color', destructiveColor);
+        await expect(settings).toHaveCSS('scale', '1');
+        const resetSection = settings.locator('.settings-reset');
+        const resetWidth = (await reset.boundingBox())!.width;
+        expect(resetWidth).toBeCloseTo((await resetSection.boundingBox())!.width, 1);
         await reset.click();
-        const dialog = page.getByRole('dialog', { name: /^(Reset settings|Сбросить настройки)$/ });
+        const dialog = page.getByRole('dialog', { name: resetName });
+        await expect(dialog.getByRole('button', { name: resetName })).toHaveCSS(
+          'color',
+          destructiveColor,
+        );
         await expectDialogClosePosition(dialog);
         await expect(dialog.locator('.dialog-description')).toBeVisible();
         await page.screenshot({
@@ -1120,9 +1139,9 @@ test('reset confirmation uses shared action spacing and restores focus', async (
   });
   const menu = page.getByRole('button', { name: 'Menu', exact: true });
   const settings = await openSettings(page);
-  const reset = settings.getByRole('button', { name: 'Reset settings', exact: true });
+  const reset = settings.getByRole('button', { name: 'Reset all settings', exact: true });
   await reset.click();
-  const dialog = page.getByRole('dialog', { name: 'Reset settings', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Reset all settings', exact: true });
   await expectDialogTypography(dialog);
   await expect(dialog).toHaveClass(/\bcompact\b/);
   await expect(dialog).toHaveCSS('border-radius', '12px');
@@ -1146,7 +1165,7 @@ test('reset confirmation uses shared action spacing and restores focus', async (
   await expect(actions).toBeVisible();
   await expect(actions).toHaveCSS('gap', /^(8|10)px$/);
   const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
-  const confirm = dialog.getByRole('button', { name: 'Reset settings', exact: true });
+  const confirm = dialog.getByRole('button', { name: 'Reset all settings', exact: true });
   await expect(cancel).toBeFocused();
   const a = (await cancel.boundingBox())!;
   const b = (await confirm.boundingBox())!;

@@ -1103,7 +1103,7 @@
   "Invalid library backup JSON.": "Invalid library backup JSON.",
   "Unable to read library backup.": "Unable to read library backup.",
   "Invalid import conflict choice.": "Invalid import conflict choice.",
-  "Reset settings": "Reset settings",
+  "Reset all settings": "Reset all settings",
   "Reset planning, library, language, theme and map settings? Saved routes and drafts will not be deleted.": "Reset planning, library, language, theme and map settings? Saved routes and drafts will not be deleted.",
   "Settings could not be loaded or saved. Safe defaults are used when needed. Your routes and drafts are unchanged.": "Settings could not be loaded or saved. Safe defaults are used when needed. Your routes and drafts are unchanged.",
   "Dismiss settings notice": "Dismiss settings notice",

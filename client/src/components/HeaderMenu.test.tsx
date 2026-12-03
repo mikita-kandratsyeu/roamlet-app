@@ -409,22 +409,25 @@ it('requires local confirmation before resetting settings and leaves routes and 
     const ui = setup();
     await ui.openSettings();
     const { user, trigger } = ui;
-    const reset = screen.getByRole('button', { name: 'Reset settings' });
+    const reset = screen.getByRole('button', { name: 'Reset all settings' });
     await user.click(reset);
-    expect(screen.getByRole('dialog', { name: 'Reset settings' })).toHaveClass('compact');
+    expect(screen.getByRole('dialog', { name: 'Reset all settings' })).toHaveClass('compact');
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass('secondary');
-    expect(screen.getByRole('button', { name: 'Reset settings' })).toHaveClass('primary');
+    expect(screen.getByRole('button', { name: 'Reset all settings' })).toHaveAttribute(
+      'data-variant',
+      'destructive',
+    );
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus());
     const actions = screen.getByRole('button', { name: 'Cancel' }).parentElement;
     expect(actions).toHaveClass('button-row', 'dialog-actions');
-    expect(screen.getByRole('button', { name: 'Reset settings' }).parentElement).toBe(actions);
+    expect(screen.getByRole('button', { name: 'Reset all settings' }).parentElement).toBe(actions);
     expect(loadPreferences().targetKm).toBe(37);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(loadPreferences().targetKm).toBe(37);
     await waitFor(() => expect(reset).toHaveFocus());
     await user.click(reset);
-    await user.click(screen.getByRole('button', { name: 'Reset settings' }));
-    expect(screen.queryByRole('dialog', { name: 'Reset settings' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reset all settings' }));
+    expect(screen.queryByRole('dialog', { name: 'Reset all settings' })).not.toBeInTheDocument();
     expect(values.has(PREFERENCES_KEY)).toBe(false);
     expect(values.get('routes')).toBe('saved routes');
     expect(values.get('draft')).toBe('draft');
@@ -451,8 +454,8 @@ it('notifies about unavailable preference storage and keeps reset confirmation o
     const ui = setup();
     await ui.openSettings();
     const { user } = ui;
-    await user.click(screen.getByRole('button', { name: 'Reset settings' }));
-    await user.click(screen.getByRole('button', { name: 'Reset settings' }));
+    await user.click(screen.getByRole('button', { name: 'Reset all settings' }));
+    await user.click(screen.getByRole('button', { name: 'Reset all settings' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Settings could not be loaded or saved.');
   } finally {

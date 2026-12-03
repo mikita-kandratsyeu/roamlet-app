@@ -1103,7 +1103,7 @@
   "Invalid library backup JSON.": "Некорректный JSON резервной копии библиотеки.",
   "Unable to read library backup.": "Не удалось прочитать резервную копию библиотеки.",
   "Invalid import conflict choice.": "Некорректный способ обработки совпадающих маршрутов.",
-  "Reset settings": "Сбросить настройки",
+  "Reset all settings": "Сбросить все настройки",
   "Reset planning, library, language, theme and map settings? Saved routes and drafts will not be deleted.": "Сбросить настройки планирования, библиотеки, языка, темы и карты? Сохранённые маршруты и черновики не будут удалены.",
   "Settings could not be loaded or saved. Safe defaults are used when needed. Your routes and drafts are unchanged.": "Не удалось загрузить или сохранить настройки. При необходимости используются безопасные значения по умолчанию. Маршруты и черновики не изменены.",
   "Dismiss settings notice": "Закрыть уведомление о настройках",

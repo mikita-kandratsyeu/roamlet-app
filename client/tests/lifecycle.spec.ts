@@ -342,10 +342,10 @@ test('reset settings confirms without deleting a draft or saved routes', async (
   await addPoint(page, '47.26, 11.4');
   await addPoint(page, '47.27, 11.41');
   const settings = await openSettings(page);
-  await settings.getByRole('button', { name: 'Reset settings', exact: true }).click();
+  await settings.getByRole('button', { name: 'Reset all settings', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Reset settings', exact: true })
-    .getByRole('button', { name: 'Reset settings', exact: true })
+    .getByRole('dialog', { name: 'Reset all settings', exact: true })
+    .getByRole('button', { name: 'Reset all settings', exact: true })
     .click();
   await closeSettings(page);
   await expect(page.locator('.waypoint-marker')).toHaveCount(2);
