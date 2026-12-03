@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { BotMessageSquare } from 'lucide-react';
+import { BotMessageSquare, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAiRequest } from '../hooks/useAiRequest';
 import {
@@ -15,7 +15,6 @@ import {
 import { ConnectorCard } from './ConnectorCard';
 import { Dialog } from './Dialog';
 import { Notification } from './Notification';
-import { PlannerChoice } from './PlannerChoice';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -159,6 +158,7 @@ function AiSettingsDialog({
   const formId = useId();
   const [editing, setEditing] = useState(!connection);
   const [provider, setProvider] = useState<AiProvider>(connection?.provider ?? 'openai');
+  const [keyVisible, setKeyVisible] = useState(false);
   const [rememberOptIn, setRememberOptIn] = useState(!!connection && 'expiresAt' in connection);
   const [availability, setAvailability] = useState<boolean | null>(null);
   const [availabilityError, setAvailabilityError] = useState<ReturnType<
@@ -196,7 +196,7 @@ function AiSettingsDialog({
   return (
     <Dialog
       title={t('AI assistant connection settings')}
-      description={t('Connect an OpenAI-compatible provider to review route plans.')}
+      description={t('Connect your API key to chat about routes and review your plans.')}
       onClose={close}
       footer={
         editing && (
@@ -207,6 +207,7 @@ function AiSettingsDialog({
               disabled={!online || busy || availability === null}
               aria-busy={busy}
             >
+              {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}
               {t(busy ? 'Checking connection' : 'Verify and enable')}
             </Button>
           </div>
@@ -234,13 +235,14 @@ function AiSettingsDialog({
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              if (!online || busy) return;
+              if (!online || busy || availability === null) return;
               const form = new FormData(event.currentTarget);
               const credentials: AiCredentials = {
                 provider,
                 model: String(form.get('model') ?? '').trim(),
                 key: String(form.get('key') ?? '').trim(),
               };
+              setKeyVisible(false);
               const remember = availability === true && form.get('remember') === 'on';
               void run(async (signal) => {
                 if (!credentials.model || !credentials.key) throw new Error('missing-credentials');
@@ -252,49 +254,73 @@ function AiSettingsDialog({
               }, onConnect);
             }}
           >
-            <div className="connector-choice-field">
-              <span>{t('AI provider')}</span>
-              <PlannerChoice
-                label={t('AI provider')}
-                value={provider}
-                options={providerOptions}
-                disabled={busy}
-                onChange={(next) => {
-                  if (next !== provider) {
-                    reset();
-                    setProvider(next);
-                  }
-                }}
-              />
+            <fieldset className="min-w-0" disabled={busy}>
+              <legend className="mb-1.5 text-sm font-semibold">{t('AI provider')}</legend>
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-muted/40 p-1">
+                {providerOptions.map(({ value, label }) => (
+                  <label key={value}>
+                    <input
+                      className="peer sr-only"
+                      type="radio"
+                      name={`${formId}-provider`}
+                      checked={provider === value}
+                      onChange={() => {
+                        reset();
+                        setProvider(value);
+                        setKeyVisible(false);
+                      }}
+                    />
+                    <span className="grid min-h-11 cursor-pointer place-items-center rounded-md border border-transparent px-2 text-muted-foreground hover:text-foreground peer-checked:border-primary/50 peer-checked:bg-primary/10 peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-default">
+                      {label}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div key={`key-${provider}`} className="grid gap-1.5">
+              <Label htmlFor={`${formId}-key`}>{t('API key')}</Label>
+              <span className="connector-password-input">
+                <Input
+                  id={`${formId}-key`}
+                  name="key"
+                  type={keyVisible ? 'text' : 'password'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={512}
+                  required
+                  disabled={busy}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="connector-password-toggle"
+                  aria-label={t(keyVisible ? 'Hide API key' : 'Show API key')}
+                  disabled={busy}
+                  onClick={() => setKeyVisible(!keyVisible)}
+                >
+                  {keyVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                </Button>
+              </span>
             </div>
-            <Label key={`model-${provider}`} htmlFor={`${formId}-model`}>
-              {t('Model ID')}
-              <Input
-                id={`${formId}-model`}
-                name="model"
-                defaultValue={
-                  connection?.provider === provider
-                    ? connection.model
-                    : AI_PROVIDERS[provider].defaultModel
-                }
-                maxLength={128}
-                required
-                disabled={busy}
-                spellCheck={false}
-              />
-            </Label>
-            <Label key={`key-${provider}`} htmlFor={`${formId}-key`}>
-              {t('API key')}
-              <Input
-                id={`${formId}-key`}
-                name="key"
-                type="password"
-                autoComplete="off"
-                maxLength={512}
-                required
-                disabled={busy}
-              />
-            </Label>
+            <details>
+              <summary>{t('Model settings')}</summary>
+              <Label key={`model-${provider}`} className="mt-3" htmlFor={`${formId}-model`}>
+                {t('Model ID')}
+                <Input
+                  id={`${formId}-model`}
+                  name="model"
+                  defaultValue={
+                    connection?.provider === provider
+                      ? connection.model
+                      : AI_PROVIDERS[provider].defaultModel
+                  }
+                  maxLength={128}
+                  required
+                  disabled={busy}
+                  spellCheck={false}
+                />
+              </Label>
+            </details>
             <Label className="connector-remember-option">
               <input
                 type="checkbox"

@@ -153,7 +153,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
     .getByRole('button', { name: 'Set up connection' })
     .click();
   const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
-  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(setup).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to map' }).click();
@@ -381,7 +381,7 @@ test('route chat builds and reverses a draft only after approval', async ({ page
     .getByRole('button', { name: 'Set up connection' })
     .click();
   const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
-  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(setup).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to map' }).click();
@@ -536,7 +536,7 @@ test('route chat resolves named places before automatically routing approved sto
     .getByRole('button', { name: 'Set up connection' })
     .click();
   const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
-  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(setup).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to map' }).click();
@@ -693,7 +693,15 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await card.getByRole('button', { name: 'Set up connection' }).click();
   const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
   await expect(setup.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+  const openAi = setup.getByRole('radio', { name: 'OpenAI', exact: true });
+  const openRouter = setup.getByRole('radio', { name: 'OpenRouter', exact: true });
+  const modelSettings = setup.getByText('Model settings', { exact: true });
+  await expect(openAi).toBeChecked();
+  await expect(openRouter).not.toBeChecked();
+  await expect(setup.getByLabel('Model ID')).toBeHidden();
+  await modelSettings.click();
   await expect(setup.getByLabel('Model ID')).toHaveValue('gpt-6-luna');
+  await modelSettings.click();
   await expect(
     setup.getByText(
       'Saving the AI connection is unavailable here. You can still connect until the tab reloads.',
@@ -705,7 +713,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(errorToast).toHaveText(/Enter a model ID and API key/);
   expect(requests).toHaveLength(0);
   await errorToast.getByRole('button', { name: 'Dismiss notification' }).click();
-  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(errorToast).toHaveCount(1);
   await expect(errorToast).toContainText('The provider rejected the API key.');
@@ -718,14 +726,25 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expectReviewHidden();
   await openConnections(page);
   await card.getByRole('button', { name: 'Set up connection' }).click();
-  await setup.getByLabel('API key').fill('discard-this-draft-key');
-  await setup.getByRole('button', { name: 'AI provider' }).click();
-  await page.getByRole('menuitemradio', { name: 'OpenRouter' }).click();
-  await expect(setup.getByLabel('API key')).toBeEmpty();
+  const key = setup.getByLabel('API key', { exact: true });
+  await key.fill('discard-this-draft-key');
+  await expect(key).toHaveAttribute('type', 'password');
+  await setup.getByRole('button', { name: 'Show API key' }).click();
+  await expect(key).toHaveAttribute('type', 'text');
+  await setup.getByRole('button', { name: 'Hide API key' }).click();
+  await expect(key).toHaveAttribute('type', 'password');
+  await setup.getByRole('button', { name: 'Show API key' }).click();
+  await openAi.focus();
+  await openAi.press('ArrowRight');
+  await expect(openRouter).toBeChecked();
+  await expect(key).toBeEmpty();
+  await expect(key).toHaveAttribute('type', 'password');
+  await modelSettings.click();
   await expect(setup.getByLabel('Model ID')).toHaveValue('openai/gpt-6-luna');
+  await modelSettings.click();
   await setup.getByText('Privacy and limits', { exact: true }).click();
   await expect(setup.getByText(/OpenRouter may forward the route summary/)).toBeVisible();
-  await setup.getByLabel('API key').fill('synthetic-openrouter-key');
+  await key.fill('synthetic-openrouter-key');
   acceptedKey = true;
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(card.getByRole('status')).toHaveText('Connected');
@@ -738,7 +757,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(overview).toContainText('OpenRouter');
   await expect(overview).toContainText('openai/gpt-6-luna');
   await setup.getByRole('button', { name: 'Change AI settings' }).click();
-  await expect(setup.getByLabel('API key')).toBeEmpty();
+  await expect(key).toBeEmpty();
   await setup.getByRole('button', { name: 'Close dialog' }).click();
 
   await page.getByRole('button', { name: 'Back to map' }).click();
@@ -822,7 +841,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
 
   await openConnections(page);
   await card.getByRole('button', { name: 'Set up connection' }).click();
-  await setup.getByLabel('API key').fill('synthetic-openai-key');
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
   await setup.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(card.getByRole('status')).toHaveText('Connected');
   await page.reload();
@@ -909,7 +928,7 @@ test('remembered AI connection restores without the key in browser JavaScript an
   await rememberLabel.click();
   await expect(remember).toBeChecked();
   await expect(rememberRow).not.toHaveCSS('border-color', uncheckedBorder);
-  await settings.getByLabel('API key').fill('synthetic-remember-key');
+  await settings.getByLabel('API key', { exact: true }).fill('synthetic-remember-key');
   await settings.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(card.getByRole('status')).toHaveText('Connected');
   expect(calls).toEqual(['check']);
