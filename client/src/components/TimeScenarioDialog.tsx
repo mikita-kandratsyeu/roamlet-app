@@ -4,9 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../i18n';
 import { formatPreciseDuration } from '../domain/format';
 import { prepareRouteSchedule } from '../domain/schedule';
-import { estimateTimeScenario, type TimeScenario } from '../domain/timeScenario';
+import {
+  estimateTimeScenario,
+  latestScenarioDeparture,
+  type TimeScenario,
+} from '../domain/timeScenario';
 import { paceToSpeed, speedToPace, type PersonalTimeOptions } from '../domain/time';
 import type { PlannedRoute } from '../domain/types';
+import { deviceTimeZone, formatUtcOffset } from '../domain/zonedTime';
 import { parseDecimalValue } from '../hooks/useDecimalField';
 import { useAiRequest } from '../hooks/useAiRequest';
 import {
@@ -216,6 +221,9 @@ export function TimeScenarioDialog({
                   )}
           </p>
         )}
+        <ArrivalDeadline
+          scenario={continuous && current && current.upperSeconds > 0 ? current : null}
+        />
         {provider && continuous && (
           <p className="text-sm text-muted-foreground">
             {t(
@@ -244,6 +252,62 @@ export function TimeScenarioDialog({
         )}
       </div>
     </Dialog>
+  );
+}
+
+function ArrivalDeadline({ scenario }: { scenario: TimeScenario | null }) {
+  const { t, i18n } = useTranslation();
+  const id = useId();
+  const [deadline, setDeadline] = useState('');
+  const timeZone = deviceTimeZone();
+  const departure = deadline ? latestScenarioDeparture(deadline, scenario, timeZone) : null;
+  let status: string | undefined;
+  if (departure === 'missing') {
+    status = t('This arrival time is skipped when clocks go forward. Choose a time that exists.');
+  } else if (departure === 'ambiguous') {
+    status = t('This arrival time happens twice when clocks go back. Choose a different time.');
+  } else if (departure) {
+    const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'UTC',
+    }).format(new Date(`${departure.local}:00Z`));
+    status = t('Latest departure: {{date}} ({{offset}})', {
+      date,
+      offset: formatUtcOffset(departure.offsetMinutes),
+    });
+  } else if (!scenario || !timeZone || deadline) {
+    status = t('Latest departure unavailable.');
+  }
+
+  return (
+    <div className="grid min-w-0 gap-2">
+      <Label htmlFor={id}>{t('Desired arrival deadline')}</Label>
+      <Input
+        id={id}
+        type="datetime-local"
+        value={deadline}
+        disabled={!scenario || !timeZone}
+        aria-describedby={`${id}-hint ${id}-result`}
+        aria-invalid={
+          Boolean(deadline && (!departure || typeof departure === 'string')) || undefined
+        }
+        onChange={(event) => setDeadline(event.currentTarget.value)}
+        className="dark:[color-scheme:dark]"
+      />
+      <p id={`${id}-hint`} className="text-sm text-muted-foreground empty:hidden">
+        {timeZone &&
+          t(
+            'Uses the current plan’s upper estimate with pauses and your device time zone ({{timezone}}).',
+            {
+              timezone: timeZone,
+            },
+          )}
+      </p>
+      <p role="status" id={`${id}-result`} className="text-sm font-semibold empty:absolute">
+        {status}
+      </p>
+    </div>
   );
 }
 

@@ -94,6 +94,7 @@ for (const profile of ['cycling-regular', 'cycling-road', 'cycling-mountain', 'f
     assert.ok(options.signal instanceof AbortSignal);
     const expected = { ...input };
     delete expected.profile;
+    if (profile !== 'foot-hiking') expected.extra_info = ['surface'];
     assert.deepEqual(JSON.parse(options.body), expected);
     assert.ok(!options.body.includes(SECRET));
     assert.ok(!JSON.stringify(options).includes('incoming-key'));
@@ -135,6 +136,7 @@ test('missing or whitespace key returns sanitized 503 without fetching', async (
 
 const invalidBodies = [
   null, [], {}, 'not json', { ...body(), key: SECRET }, { ...body(), authorization: SECRET },
+  { ...body(), extra_info: ['surface'] },
   { ...body(), profile: 'driving-car' }, { ...body(), profile: '../cycling-road' },
   { ...body(), instructions: true }, { ...body(), instructions: undefined },
   { ...body(), elevation: false }, { ...body(), elevation: undefined },

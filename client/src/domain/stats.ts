@@ -15,7 +15,7 @@ function validate(point: Coordinate): void {
   }
 }
 
-function distanceBetween(a: Coordinate, b: Coordinate): number {
+export function distanceBetween(a: Coordinate, b: Coordinate): number {
   const lat = (b[1] - a[1]) * RADIANS;
   const lon = (b[0] - a[0]) * RADIANS;
   const h =

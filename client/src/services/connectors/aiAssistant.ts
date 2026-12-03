@@ -1,6 +1,7 @@
 import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
 import type { TimeScenarioComparison } from '../../domain/timeScenario';
 import type { LocatedStop } from '../../domain/aiRoutePlan';
+import { isLocatedStop } from '../placeSearch';
 import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
 import {
   CHAT_ANSWER_LIMIT,
@@ -206,22 +207,6 @@ export async function requestAi(
   )
     return normalizeComparisonDurations(data.explanation, operation.language);
   throw new Error('unavailable');
-}
-
-function isLocatedStop(value: unknown): value is LocatedStop {
-  if (!value || typeof value !== 'object' || !('label' in value) || !('coordinate' in value))
-    return false;
-  const { label, coordinate } = value;
-  return (
-    typeof label === 'string' &&
-    Boolean(label.trim()) &&
-    label.length <= 200 &&
-    Array.isArray(coordinate) &&
-    coordinate.length === 2 &&
-    coordinate.every(Number.isFinite) &&
-    Math.abs(coordinate[0]) <= 180 &&
-    Math.abs(coordinate[1]) <= 90
-  );
 }
 
 export async function findAiChatPlaces(

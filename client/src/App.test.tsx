@@ -1359,7 +1359,7 @@ describe('route planner interactions', () => {
     expect(within(dialog).getByRole('button', { name: 'Удалить все точки' })).toBeInTheDocument();
   });
 
-  it('accepts only coordinates and never offers address search', () => {
+  it('validates coordinates separately from the online place search', () => {
     render(<App />);
     fireEvent.change(screen.getByRole('textbox', { name: 'Latitude' }), {
       target: { value: 'Minsk' },
@@ -1369,8 +1369,9 @@ describe('route planner interactions', () => {
     expect(screen.getByText('Enter longitude.')).toHaveAttribute('role', 'alert');
     expect(screen.getByRole('textbox', { name: 'Latitude' })).toHaveFocus();
     expect(provider.calculateRoute).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: /^Search$/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Search results' })).not.toBeInTheDocument();
+    const placeSearch = screen.getByRole('form', { name: 'Search by place name' });
+    expect(within(placeSearch).getByRole('textbox')).toHaveValue('');
+    expect(within(placeSearch).getByRole('button', { name: /^Search$/ })).toBeDisabled();
   });
   it('starts with an actionable empty overview instead of unavailable metrics', () => {
     render(<App />);

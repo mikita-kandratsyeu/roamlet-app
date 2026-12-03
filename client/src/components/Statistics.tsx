@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { RouteSurfaceBreakdown } from './RouteSurfaceBreakdown';
 import { useMemo, useEffect, useState, type ComponentProps } from 'react';
 import { optionalLazy } from './OptionalPanel';
 import { ChevronDown, Info } from 'lucide-react';
@@ -344,6 +345,12 @@ export function Statistics({
             'Combined time uses ORS estimates for routed sections and average speed for direct sections.',
           )}
         </p>
+      )}
+      {route.activity === 'cycling' && route.surfaceBreakdown && route.stats.distance > 0 && (
+        <RouteSurfaceBreakdown
+          breakdown={route.surfaceBreakdown}
+          distance={route.stats.distance}
+        />
       )}
       {personal && (
         <details className="personal-time-assumptions time-explanation planner-disclosure">

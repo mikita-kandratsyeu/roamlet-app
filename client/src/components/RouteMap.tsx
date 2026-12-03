@@ -6,6 +6,7 @@ import { CompassIcon } from './CompassIcon';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { Popover } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { OfflineRoutePreview } from './OfflineRoutePreview';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { Coordinate, Waypoint } from '../domain/types';
@@ -1151,11 +1152,17 @@ export function RouteMap(props: Props) {
   }
 
   if (!online) {
+    const hasOutline =
+      props.waypoints.length > 0 || props.segments.some((segment) => segment.length > 0);
     return (
       <section className="map-region map-offline" aria-label={t('Interactive route map')}>
         <div className="offline-map-content" role="status">
-          <MapIcon size={44} strokeWidth={1.25} aria-hidden="true" />
+          {!hasOutline && <MapIcon size={44} strokeWidth={1.25} aria-hidden="true" />}
           <h2>{t('Map unavailable offline')}</h2>
+          {hasOutline && (
+            <OfflineRoutePreview segments={props.segments} waypoints={props.waypoints} />
+          )}
+          {hasOutline && props.routeStale && <p>{t('Route needs recalculation')}</p>}
           <p>
             {t(
               'Roamlet does not download map regions. Connect to the internet to see the map and calculate routes again.',

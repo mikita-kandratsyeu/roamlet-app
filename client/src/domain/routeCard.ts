@@ -204,7 +204,7 @@ function* projectedCoordinates(segment: Coordinate[]): Generator<Coordinate> {
   }
 }
 
-function projectGeometry(segments: Coordinate[][], bounds: RouteCardBounds) {
+function projectGeometry(segments: Coordinate[][], bounds: RouteCardBounds, interpolate = true) {
   const projected: RouteCardPoint[][] = [];
   let anchor: number | undefined;
   let minX = Infinity,
@@ -214,7 +214,7 @@ function projectGeometry(segments: Coordinate[][], bounds: RouteCardBounds) {
   for (const segment of segments) {
     let previous = anchor;
     const points: RouteCardPoint[] = [];
-    for (const point of projectedCoordinates(segment)) {
+    for (const point of interpolate ? projectedCoordinates(segment) : segment) {
       anchor ??= point[0];
       previous ??= anchor;
       const delta = ((((point[0] - previous + 180) % 360) + 360) % 360) - 180;
@@ -255,8 +255,11 @@ function projectGeometry(segments: Coordinate[][], bounds: RouteCardBounds) {
 export function projectRouteCardGeometry(
   segments: Coordinate[][],
   bounds: RouteCardBounds,
+  interpolate = true,
 ): RouteCardPoint[][] {
-  return segments.some((segment) => segment.length) ? projectGeometry(segments, bounds).points : [];
+  return segments.some((segment) => segment.length)
+    ? projectGeometry(segments, bounds, interpolate).points
+    : [];
 }
 
 /** Conservative spherical-cap envelopes, expanded by eight pixels for stroke/AA safety. */

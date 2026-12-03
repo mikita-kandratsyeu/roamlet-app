@@ -19,6 +19,7 @@ import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
 import { RequestError } from './routing-contract.mjs';
 import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
 import { routingApiKey } from './routing-config.mjs';
+import { readProviderJson, searchPlace } from './place-search.mjs';
 import {
   aiSessionCookies,
   aiSessionKey,
@@ -32,9 +33,7 @@ const ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
   openrouter: 'https://openrouter.ai/api/v1/chat/completions',
 };
-const MAX_RESPONSE = 32 * 1024;
 const MAX_TEXT = 3000;
-const PLACE_ENDPOINT = 'https://api.heigit.org/pelias/v1/search';
 const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
 const MAX_REVIEW_SECTION = 600;
 const BEARER = /^Bearer [\x21-\x7e]{1,512}$/;
@@ -455,74 +454,6 @@ function readChatAnswer(text, { targets, coordinateCount }, input) {
     ...(plan && { plan }),
     ...(plan && placeQueries.length && { placeQueries }),
   };
-}
-
-async function searchPlace(name, key, fetcher, signal) {
-  const endpoint = new URL(PLACE_ENDPOINT);
-  endpoint.searchParams.set('text', name);
-  endpoint.searchParams.set('size', '4');
-  const response = await fetcher(endpoint, {
-    headers: { Authorization: key },
-    redirect: 'error',
-    signal,
-  });
-  if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
-    throw new Error('Place provider rejected search.');
-  }
-  const data = await readProviderJson(response, signal);
-  if (!Array.isArray(data?.features)) throw new Error('Place provider returned an invalid result.');
-  const matches = data.features.slice(0, 4).flatMap((feature) => {
-    const label = feature?.properties?.label;
-    const coordinates = feature?.geometry?.coordinates;
-    if (
-      typeof label !== 'string' ||
-      !label.trim() ||
-      label.length > 200 ||
-      feature.geometry.type !== 'Point' ||
-      !Array.isArray(coordinates) ||
-      coordinates.length !== 2 ||
-      !Number.isFinite(coordinates[0]) ||
-      !Number.isFinite(coordinates[1]) ||
-      Math.abs(coordinates[0]) > 180 ||
-      Math.abs(coordinates[1]) > 90
-    )
-      return [];
-    return [{ label: label.trim(), coordinate: coordinates }];
-  });
-  if (data.features.length && !matches.length)
-    throw new Error('Place provider returned no valid match data.');
-  return matches;
-}
-
-async function readProviderJson(response, signal) {
-  if (!response.body || Number(response.headers.get('content-length')) > MAX_RESPONSE) {
-    void response.body?.cancel().catch(() => {});
-    throw new Error('Invalid provider response.');
-  }
-  const reader = response.body.getReader();
-  const cancel = () => {
-    void reader.cancel().catch(() => {});
-  };
-  signal.addEventListener('abort', cancel, { once: true });
-  const chunks = [];
-  let size = 0;
-  try {
-    signal.throwIfAborted();
-    while (true) {
-      const { done, value } = await reader.read();
-      signal.throwIfAborted();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_RESPONSE) throw new Error('Invalid provider response.');
-      chunks.push(Buffer.from(value));
-    }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } finally {
-    signal.removeEventListener('abort', cancel);
-    cancel();
-    reader.releaseLock();
-  }
 }
 
 export function createAiAssistantHandler({

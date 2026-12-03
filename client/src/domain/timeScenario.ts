@@ -1,5 +1,6 @@
 import { estimatePersonalTime, type PersonalTimeOptions } from './time';
 import type { Activity, PlannedRoute } from './types';
+import { subtractZonedSeconds } from './zonedTime';
 
 export type TimeScenario = {
   movingSeconds: number;
@@ -31,4 +32,22 @@ export function estimateTimeScenario(
   )
     ? scenario
     : null;
+}
+
+export function latestScenarioDeparture(
+  deadline: string,
+  scenario: Pick<TimeScenario, 'lowerSeconds' | 'upperSeconds'> | null,
+  timeZone: string | undefined,
+) {
+  if (
+    !scenario ||
+    !timeZone ||
+    !Number.isSafeInteger(scenario.lowerSeconds) ||
+    !Number.isSafeInteger(scenario.upperSeconds) ||
+    scenario.lowerSeconds < 0 ||
+    scenario.upperSeconds <= 0 ||
+    scenario.upperSeconds < scenario.lowerSeconds
+  )
+    return null;
+  return subtractZonedSeconds(deadline, scenario.upperSeconds, timeZone);
 }

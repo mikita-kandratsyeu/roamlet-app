@@ -256,6 +256,34 @@ it('recreates the map and restores route layers when connectivity returns', () =
   expect(screen.getByRole('button', { name: 'Zoom in' })).toBeEnabled();
 });
 
+it('draws separate offline track segments and stop markers without a basemap', () => {
+  render(
+    <RouteMap
+      {...props}
+      online={false}
+      segments={[
+        [
+          [179, 10],
+          [179.5, 11],
+        ],
+        [
+          [-179.5, 11],
+          [-179, 10],
+        ],
+      ]}
+      waypoints={[{ id: 'stop', name: 'Rest stop', coordinate: [180, 11] }]}
+    />,
+  );
+  const outline = screen.getByRole('img', { name: 'Offline route outline' });
+  expect(outline.querySelectorAll('polyline')).toHaveLength(2);
+  expect(Array.from(outline.querySelectorAll('title'), (title) => title.textContent)).toEqual([
+    'Rest stop',
+    'Finish',
+    'Start',
+  ]);
+  expect(mocks.options).not.toHaveBeenCalled();
+});
+
 it('shows a global loader until the map loads, not just until its style loads', () => {
   const { container } = render(<RouteMap {...props} />);
   expect(screen.getByTestId('global-map-loader').parentElement).toBe(document.body);

@@ -49,7 +49,7 @@ export function createOrsClient({
               category: 'upstream_rejected',
             };
           }
-          return { status: 200, body: sanitizeSuccess(data), category: 'success' };
+          return { status: 200, body: sanitizeSuccess(data, request.profile), category: 'success' };
         })(),
         new Promise((_, reject) => {
           timer = setTimeout(() => {

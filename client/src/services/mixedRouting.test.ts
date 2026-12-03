@@ -32,6 +32,36 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 describe('mixed direct and automatic routing', () => {
+  it('keeps both direct distance and an unclassified automatic run in the unknown share', async () => {
+    const stops = points.slice(0, 4).map((point, index) => ({
+      ...point,
+      legMode: index === 1 ? ('direct' as const) : ('automatic' as const),
+    }));
+    const known = feature([stops[0].coordinate, stops[1].coordinate]);
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({
+          type: 'FeatureCollection',
+          features: [
+            {
+              ...known,
+              properties: { ...known.properties, extras: { surface: { values: [[0, 1, 3]] } } },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          type: 'FeatureCollection',
+          features: [feature([stops[2].coordinate, stops[3].coordinate])],
+        }),
+      );
+
+    const result = await new OpenRouteServiceRoutingService().calculateRoute(stops, 'cycling');
+    const knownDistance = calculateStats([result.segments[0]], 'cycling').distance;
+    expect(result.surfaceBreakdown?.[3]).toBeCloseTo(knownDistance);
+    expect(result.surfaceBreakdown?.[0]).toBeCloseTo(result.stats.distance - knownDistance);
+  });
   it('batches automatic runs and retains their height provenance without inventing direct-leg heights', async () => {
     const fetcher = mockProvider();
     const stops = points.map((point, index) => ({
@@ -90,6 +120,7 @@ describe('mixed direct and automatic routing', () => {
     expect(result.directSegments).toEqual(result.segments);
     expect(result.segments.flat().every((point) => point.length === 2)).toBe(true);
     expect(result.elevationSource).toBeUndefined();
+    expect(result.surfaceBreakdown).toBeUndefined();
   });
   it('allows up to1000 direct points and only50 automatic participants', async () => {
     const fetcher = mockProvider();

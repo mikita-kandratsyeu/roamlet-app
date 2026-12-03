@@ -38,6 +38,7 @@ import { PlannerPanel } from './components/PlannerPanel';
 import { PlannerDetails } from './components/PlannerDetails';
 import { PlannerChoice } from './components/PlannerChoice';
 import { CoordinateInput, type CoordinateInputHandle } from './components/CoordinateInput';
+import { PlaceSearch } from './components/PlaceSearch';
 import { DraftPrompt } from './components/DraftPrompt';
 import { OnboardingDialog } from './components/OnboardingDialog';
 import { useOnboarding } from './hooks/useOnboarding';
@@ -1594,6 +1595,19 @@ export default function App() {
                       </p>
                     </div>
                   )}
+                  {online &&
+                    !importing &&
+                    !drawingDetour &&
+                    (searchTarget || planningMode === 'loop' || canAddStop) && (
+                      <PlaceSearch
+                        key={`${editor.identity.id}:${planningMode}:${searchTarget ?? ''}`}
+                        replacing={Boolean(searchTarget)}
+                        onAdd={(coordinate, label) => {
+                          setNotice(null);
+                          addLocation(coordinate, label);
+                        }}
+                      />
+                    )}
                   <CoordinateInput
                     ref={searchInput}
                     replacing={Boolean(searchTarget)}

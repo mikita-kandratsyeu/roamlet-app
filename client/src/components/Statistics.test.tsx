@@ -34,6 +34,35 @@ function route(segments: Coordinate[][]): PlannedRoute {
   };
 }
 
+it('shows measured cycling surfaces and the explicit unknown share without changing old snapshots', async () => {
+  await i18n.changeLanguage('en');
+  const snapshot = {
+    ...route([
+      [
+        [11, 47],
+        [11.01, 47.01],
+      ],
+    ]),
+    source: 'openrouteservice' as const,
+  };
+  const { rerender } = render(<Statistics route={snapshot} />);
+  expect(screen.queryByText('Route surface breakdown')).not.toBeInTheDocument();
+  const distance = snapshot.stats.distance;
+  rerender(
+    <Statistics
+      route={{ ...snapshot, surfaceBreakdown: { 0: distance / 4, 3: distance * 0.75 } }}
+    />,
+  );
+  await userEvent.click(screen.getByText('Route surface breakdown'));
+  expect(screen.getByText('Unknown')).toBeVisible();
+  expect(screen.getByText('25%')).toBeVisible();
+  expect(screen.getByText('Asphalt')).toBeVisible();
+  expect(screen.getByText('75%')).toBeVisible();
+  rerender(<Statistics route={{ ...snapshot, surfaceBreakdown: { 0: distance } }} />);
+  expect(screen.getByText('100%')).toBeVisible();
+  expect(screen.queryByText('Asphalt')).not.toBeInTheDocument();
+});
+
 it('keeps the mobile overview compact and reveals unchanged statistics on demand', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const snapshot = route([[[11, 47, 100], [11.01, 47.01, 150]]]);

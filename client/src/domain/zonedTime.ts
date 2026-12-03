@@ -45,6 +45,7 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
     calendar: 'gregory',
     numberingSystem: 'latn',
     hourCycle: 'h23',
+    era: 'short',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -67,7 +68,11 @@ function wallUtc(instant: number, format: Intl.DateTimeFormat): number | null {
   const minute = part('minute');
   const second = part('second');
   if (![year, month, day, hour, minute, second].every(Number.isFinite)) return null;
-  return Date.UTC(year, month - 1, day, hour, minute, second);
+  const era = parts.find((item) => item.type === 'era')?.value;
+  const date = new Date(0);
+  date.setUTCFullYear(era === 'BC' ? 1 - year : year, month - 1, day);
+  date.setUTCHours(hour, minute, second);
+  return Number.isFinite(date.getTime()) ? date.getTime() : null;
 }
 
 /** The single instant for a wall clock in an IANA timezone.
@@ -92,11 +97,11 @@ function resolveInstant(local: string, timeZone: string): number | 'missing' | '
 }
 
 function clockAt(instant: number, timeZone: string): ZonedClock | null {
-  if (!validTimeZone(timeZone) || !Number.isFinite(instant)) return null;
+  if (!validTimeZone(timeZone) || !Number.isFinite(new Date(instant).getTime())) return null;
   const localWall = wallUtc(instant, formatter(timeZone));
   if (localWall === null) return null;
   const local = new Date(localWall).toISOString().slice(0, 16);
-  if (!/^\d{4}-/.test(local)) return null;
+  if (!validLocal(local)) return null;
   return { local, offsetMinutes: Math.round((localWall - instant) / 60_000) };
 }
 
@@ -106,10 +111,19 @@ export function addZonedSeconds(
   seconds: number,
   timeZone: string,
 ): ZonedClock | 'missing' | 'ambiguous' | null {
+  return shiftZonedSeconds(departure, seconds, timeZone, 1);
+}
+
+/** Subtract elapsed seconds; display the minute at or before the resulting instant. */
+export function subtractZonedSeconds(deadline: string, seconds: number, timeZone: string) {
+  return shiftZonedSeconds(deadline, seconds, timeZone, -1);
+}
+
+function shiftZonedSeconds(local: string, seconds: number, timeZone: string, direction: 1 | -1) {
   if (!Number.isFinite(seconds) || seconds < 0) return null;
-  const start = resolveInstant(departure, timeZone);
-  if (typeof start !== 'number') return start;
-  return clockAt(start + Math.round(seconds * 1000), timeZone);
+  const instant = resolveInstant(local, timeZone);
+  if (typeof instant !== 'number') return instant;
+  return clockAt(instant + direction * Math.round(seconds * 1000), timeZone);
 }
 
 /** Hour key `YYYY-MM-DDTHH:00` for a wall clock after it is read in `fromTimeZone`. */

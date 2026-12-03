@@ -415,6 +415,32 @@
   gap: 8px;
   max-width: 100%;
 }
+.place-search {
+  display: grid;
+  gap: 8px;
+}
+.place-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.place-search-matches {
+  display: grid;
+  gap: 4px;
+}
+.place-search-row button,
+.place-search-matches button {
+  min-height: 44px;
+}
+.place-search-matches button {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  padding-block: 8px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .coordinate-entry {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -1678,7 +1704,7 @@
 }
 .map-offline {
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   padding: 32px var(--space) 32px calc(var(--panel-width) + var(--space) * 3);
   background: var(--background);
@@ -1713,6 +1739,47 @@
   color: var(--muted-foreground);
   font-size: var(--font-size-helper);
   line-height: 1.45;
+}
+.offline-route-preview {
+  width: min(100%, 380px);
+  color: var(--primary);
+}
+.offline-route-preview svg {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.offline-route-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.offline-route-track-point,
+.offline-route-start {
+  fill: currentColor;
+}
+.offline-route-marker:not(.offline-route-start) {
+  fill: var(--card);
+}
+.offline-route-marker {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.offline-route-start {
+  stroke: var(--card);
+}
+.offline-route-preview figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  padding-top: 4px;
+  color: var(--foreground);
+  font-size: var(--font-size-helper);
 }
 @media (max-width: 1024px) {
   .map-offline {

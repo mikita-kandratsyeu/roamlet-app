@@ -86,6 +86,36 @@ test('handlers and ORS client work with isolated dependencies', async () => {
   assert.deepEqual(logs, []);
 });
 
+test('passes through only well-formed cycling surface ranges for each alternative', async () => {
+  const data = geojson();
+  const first = data.features[0];
+  first.geometry.coordinates.push([13.2, 52.2, 130], [13.3, 52.3, 140]);
+  const values = [
+    [0, 1, 3],
+    [2, 3, 99],
+  ];
+  first.properties.extras = { surface: { values, summary: ['ignore'] }, waytype: ['ignore'] };
+  const overlap = structuredClone(first);
+  overlap.properties.extras.surface.values = [
+    [0, 2, 3],
+    [1, 3, 10],
+  ];
+  const outOfBounds = structuredClone(first);
+  outOfBounds.properties.extras.surface.values = [[0, 4, 3]];
+  data.features.push(overlap, outOfBounds);
+
+  const requestRoute = createOrsClient({ fetcher: async () => Response.json(data) });
+  const cycling = await requestRoute({ profile: 'cycling-road', upstream: {} }, 'test-key');
+  assert.equal(cycling.status, 200);
+  assert.deepEqual(
+    cycling.body.features.map(({ properties }) => properties.extras),
+    [{ surface: { values } }, undefined, undefined],
+  );
+  const hiking = await requestRoute({ profile: 'foot-hiking', upstream: {} }, 'test-key');
+  assert.equal(hiking.status, 200);
+  assert.ok(hiking.body.features.every(({ properties }) => !('extras' in properties)));
+});
+
 test('validation and configuration failures do not call the provider', async () => {
   const { routeHandler } = createRoutingHandlers({
     getApiKey: () => '',

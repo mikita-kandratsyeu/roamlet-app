@@ -139,9 +139,88 @@ describe('OpenRouteServiceRoutingService', () => {
   });
   it('routes hiking with foot-hiking, not a cycling fallback', async () => {
     const fetcher = mockJson(response());
-    await new OpenRouteServiceRoutingService().calculateRoute(points, 'hiking');
+    const result = await new OpenRouteServiceRoutingService().calculateRoute(points, 'hiking');
     expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).profile).toBe('foot-hiking');
+    expect(result.surfaceBreakdown).toBeUndefined();
   });
+  it('uses each alternative’s surface ranges and measures edges rather than counting points', async () => {
+    const data = response([
+      [0, 0],
+      [1, 0],
+      [3, 0],
+      [4, 0],
+      [5, 0],
+      [6, 0],
+    ]);
+    const first = {
+      ...data.features[0],
+      properties: {
+        ...data.features[0].properties,
+        extras: {
+          surface: {
+            values: [
+              [0, 1, 3],
+              [1, 2, 10],
+              [3, 4, 99],
+              [4, 5, 0],
+            ],
+          },
+        },
+      },
+    };
+    mockJson({
+      ...data,
+      features: [
+        first,
+        {
+          ...first,
+          properties: { ...first.properties, extras: { surface: { values: [[0, 5, 4]] } } },
+        },
+      ],
+    });
+    const [one, two] = await new OpenRouteServiceRoutingService().calculatePointAlternatives(
+      points,
+      'cycling',
+    );
+    expect(one.surfaceBreakdown?.[3]).toBeCloseTo(one.stats.distance / 6);
+    expect(one.surfaceBreakdown?.[10]).toBeCloseTo(one.stats.distance / 3);
+    expect(one.surfaceBreakdown?.[0]).toBeCloseTo(one.stats.distance / 2);
+    expect(one.surfaceBreakdown?.[99]).toBeUndefined();
+    expect(two.surfaceBreakdown).toEqual({ 0: 0, 4: two.stats.distance });
+  });
+  it.each([
+    undefined,
+    { values: null },
+    { values: [[0, 1, '3']] },
+    {
+      values: [
+        [0, 2, 3],
+        [1, 2, 4],
+      ],
+    },
+    { values: [[0, 3, 3]] },
+  ])(
+    'keeps the route and reports unknown coverage for absent or malformed surface: %j',
+    async (surface) => {
+      const data = response();
+      const feature = data.features[0];
+      mockJson({
+        ...data,
+        features: [
+          {
+            ...feature,
+            properties: {
+              ...feature.properties,
+              extras: { surface },
+            },
+          },
+        ],
+      });
+      const result = await new OpenRouteServiceRoutingService().calculateRoute(points, 'cycling');
+      expect(result.segments).toEqual([feature.geometry.coordinates]);
+      expect(result.surfaceBreakdown).toEqual({ 0: result.stats.distance });
+    },
+  );
   it('returns unavailable elevation instead of invented heights', async () => {
     mockJson(
       response([

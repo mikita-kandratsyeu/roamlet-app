@@ -6,6 +6,7 @@ export class RequestError extends Error {
 }
 
 const PROFILES = new Set(['cycling-regular', 'cycling-road', 'cycling-mountain', 'foot-hiking']);
+const cycling = (profile) => PROFILES.has(profile) && profile.startsWith('cycling-');
 
 function record(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -46,6 +47,7 @@ export function validateBody(body) {
     throw new RequestError(400);
 
   const upstream = { coordinates: body.coordinates, instructions: false, elevation: true };
+  if (cycling(body.profile)) upstream.extra_info = ['surface'];
   if (Object.hasOwn(body, 'options')) {
     const options = body.options;
     if (
@@ -75,7 +77,27 @@ export function validateBody(body) {
   return { profile: body.profile, upstream };
 }
 
-export function sanitizeSuccess(data) {
+function surfaceValues(value, coordinateCount) {
+  if (!Array.isArray(value) || !value.length || value.length >= coordinateCount) return;
+  let previousEnd = 0;
+  for (const range of value) {
+    if (!Array.isArray(range) || range.length !== 3) return;
+    const [start, end, code] = range;
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      !Number.isSafeInteger(code) ||
+      start < previousEnd ||
+      end <= start ||
+      end >= coordinateCount
+    )
+      return;
+    previousEnd = end;
+  }
+  return value;
+}
+
+export function sanitizeSuccess(data, profile) {
   if (
     !record(data) ||
     data.type !== 'FeatureCollection' ||
@@ -104,13 +126,19 @@ export function sanitizeSuccess(data) {
       ) {
         throw new Error('Invalid upstream response.');
       }
+      const values = cycling(profile)
+        ? surfaceValues(feature.properties.extras?.surface?.values, geometry.coordinates.length)
+        : undefined;
       return {
         type: 'Feature',
         geometry: {
           type: 'LineString',
           coordinates: geometry.coordinates.map((point) => [...point]),
         },
-        properties: { summary: { distance: summary.distance, duration: summary.duration } },
+        properties: {
+          summary: { distance: summary.distance, duration: summary.duration },
+          ...(values ? { extras: { surface: { values } } } : {}),
+        },
       };
     }),
   };

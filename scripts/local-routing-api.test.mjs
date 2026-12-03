@@ -100,6 +100,7 @@ for (const hook of ['configureServer', 'configurePreviewServer']) {
       else process.env.GOOGLE_DRIVE_CLIENT_ID = previousGoogle;
     });
     t.mock.method(console, 'info', () => {});
+    t.mock.method(console, 'warn', () => {});
     const fetcher = t.mock.method(globalThis, 'fetch', () => {
       throw new Error('Must not call provider');
     });
@@ -113,6 +114,12 @@ for (const hook of ['configureServer', 'configurePreviewServer']) {
     });
     for (const [url, method, status, expected] of [
       ['/api/routing-config?check=1', 'GET', 200, { available: false }],
+      [
+        '/api/place-search',
+        'POST',
+        503,
+        { error: { code: 'places-not-configured', message: 'Place search is not configured.' } },
+      ],
       ['/api/github?action=session', 'GET', 200, { available: false, connected: false }],
       ['/api/google-drive?action=session', 'GET', 200, { available: false, connected: false }],
       [
@@ -135,16 +142,24 @@ for (const hook of ['configureServer', 'configurePreviewServer']) {
           {
             url,
             method,
-            headers: { host: 'localhost', 'content-type': 'application/json' },
-            body: {
-              profile: 'foot-hiking',
-              coordinates: [
-                [0, 0],
-                [1, 1],
-              ],
-              instructions: false,
-              elevation: true,
+            headers: {
+              host: 'localhost',
+              origin: 'http://localhost',
+              'content-type': 'application/json',
+              'x-roamlet-request': '1',
             },
+            body:
+              url === '/api/place-search'
+                ? { query: 'Minsk' }
+                : {
+                    profile: 'foot-hiking',
+                    coordinates: [
+                      [0, 0],
+                      [1, 1],
+                    ],
+                    instructions: false,
+                    elevation: true,
+                  },
           },
           res,
           reject,

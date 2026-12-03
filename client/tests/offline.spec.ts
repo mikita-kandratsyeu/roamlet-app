@@ -7,10 +7,12 @@ import { createServer } from 'node:http';
 let forbiddenRequests: string[] = [];
 let allowUnavailableRoutingRequest = false;
 let allowConnectorNavigation = false;
+let allowCalendarSession = false;
 test.beforeEach(async ({ page }) => {
   forbiddenRequests = [];
   allowUnavailableRoutingRequest = false;
   allowConnectorNavigation = false;
+  allowCalendarSession = false;
   await page.route('**/*.mapbox.com/**', (route) => route.abort());
   await page.route('https://api.openrouteservice.org/**', (route) => route.abort());
   await page.route('https://api.heigit.org/**', (route) => route.abort());
@@ -48,6 +50,8 @@ test.beforeEach(async ({ page }) => {
         ['/api/github', '/api/google-drive'].includes(url.pathname) &&
         ['start', 'callback'].includes(url.searchParams.get('action') || '')
       ) &&
+      !(allowCalendarSession && url.pathname === '/api/google-calendar' &&
+        url.searchParams.get('action') === 'session') &&
       !(allowUnavailableRoutingRequest && url.pathname === '/api/route')
     ) {
       forbiddenRequests.push(url.pathname);
@@ -363,6 +367,41 @@ for (const width of [320, 390, 1440]) {
       }
     });
   }
+}
+
+for (const [viewport, colorScheme] of [
+  [{ width: 1440, height: 1000 }, 'light'],
+  [{ width: 390, height: 844 }, 'dark'],
+] as const) {
+  test(`draws a local route outline offline at ${viewport.width}px`, async ({ page, context }) => {
+    allowCalendarSession = true;
+    await page.route('**/api/google-calendar?action=session', (route) =>
+      route.fulfill({ json: { available: false, connected: false } }),
+    );
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
+    await page.getByLabel('Import GPX file').setInputFiles({
+      name: 'outline.gpx',
+      mimeType: 'application/gpx+xml',
+      buffer: Buffer.from(gpx),
+    });
+    await expect(page.getByRole('button', { name: 'Edit waypoints' })).toBeEnabled();
+    await context.setOffline(true);
+    try {
+      const outline = page.getByRole('img', { name: 'Offline route outline' });
+      await expect(outline).toBeVisible();
+      await expect(outline.locator('polyline')).toHaveCount(1);
+      await expect(outline.locator('title')).toHaveText(['Finish', 'Start']);
+      await expect(page.getByRole('textbox', { name: 'Search by place name' })).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Map controls' })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    } finally {
+      await context.setOffline(false);
+    }
+    await expect(page.getByRole('img', { name: 'Offline route outline' })).toHaveCount(0);
+  });
 }
 
 for (const viewport of [

@@ -3,11 +3,12 @@ import { validRoutingOptions } from './routingOptions';
 import { validLegMode } from './waypointLegs';
 import { validDepartureLocal, validPauseMinutes } from './schedule';
 import { isSurface } from './time';
+import { validRouteSurface } from './routeSurface';
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === 'string';
-const nonnegative = (value: unknown) =>
+const nonnegative = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const coordinate = (value: unknown) =>
   Array.isArray(value) &&
@@ -109,6 +110,10 @@ export function validateRoute(value: unknown): asserts value is PlannedRoute {
     !record(stats) ||
     !nonnegative(stats.distance) ||
     !nonnegative(stats.duration) ||
+    (value.surfaceBreakdown !== undefined &&
+      (value.activity !== 'cycling' ||
+        (value.source !== 'openrouteservice' && value.source !== 'mixed') ||
+        !validRouteSurface(value.surfaceBreakdown, stats.distance))) ||
     [stats.ascent, stats.descent].some((n) => n !== undefined && !nonnegative(n)) ||
     (value.elevationSource !== undefined &&
       !partialMixedElevation &&

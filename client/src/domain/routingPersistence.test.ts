@@ -111,6 +111,30 @@ it('round trips mixed routes and direct chunks through library, duplication and 
   await importBackup(backup, 'replace');
   expect((await listRoutes())[0]).toEqual(stored);
 });
+it('preserves the provider breakdown in library, drafts, duplicates and backup without backfilling old routes', async () => {
+  const legacy = mixed();
+  const route = { ...legacy, id: 'with-surface', surfaceBreakdown: { 0: 400, 3: 600 } };
+  await saveRoute(legacy);
+  await saveRoute(route);
+  const stored = (await listRoutes()).find((item) => item.id === route.id)!;
+  expect(stored.surfaceBreakdown).toEqual(route.surfaceBreakdown);
+  expect((await duplicateRoute(stored)).surfaceBreakdown).toEqual(route.surfaceBreakdown);
+  const writer = draftWriter(vi.fn());
+  writer.schedule({ ...initialEditor(), result: stored });
+  expect(await writer.flush()).toBe(true);
+  expect((await loadDraft())?.snapshot.result?.surfaceBreakdown).toEqual(route.surfaceBreakdown);
+
+  const backup = JSON.parse(exportBackup(await listRoutes()));
+  await routeDb.routes.clear();
+  await importBackup(backup, 'replace');
+  const restored = await listRoutes();
+  expect(restored.find((item) => item.id === route.id)).toEqual(stored);
+  expect(restored.find((item) => item.id === legacy.id)).not.toHaveProperty('surfaceBreakdown');
+  await expect(saveRoute({ ...route, surfaceBreakdown: { 0: 400, 3: 700 } })).rejects.toThrow(
+    'Unable to save route data.',
+  );
+});
+
 it('persists new routing preferences and keeps old preference defaults', () => {
   expect(loadPreferences().routingOptions).toEqual({
     cyclingProfile: 'cycling-regular',

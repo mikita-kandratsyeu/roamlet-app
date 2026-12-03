@@ -4,6 +4,7 @@ import type {
   RoutingProvider,
   RoutingResult,
   RoutingOptions,
+  SurfaceBreakdown,
   Waypoint,
 } from '../domain/types';
 import { manualRoute, MANUAL_STOP_LIMIT } from '../domain/manualRoute';
@@ -20,6 +21,7 @@ import {
   routingProfile,
 } from '../domain/routingOptions';
 import { calculateStats } from '../domain/stats';
+import { measureRouteSurface } from '../domain/routeSurface';
 import { coordinateDistance, loopWaypoints, rankLoopCandidates } from './loops';
 import { openRouteServiceProfile } from './openrouteservice';
 
@@ -309,7 +311,8 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
         !geometry.coordinates.every(validCoordinate)
       )
         throw new Error('The service returned invalid route geometry.');
-      const summary = object(object(route.properties).summary);
+      const properties = object(route.properties);
+      const summary = object(properties.summary);
       if (
         typeof summary.duration !== 'number' ||
         !Number.isFinite(summary.duration) ||
@@ -324,10 +327,15 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
       ];
       const stats = calculateStats(segments, activity);
       stats.duration = summary.duration;
+      const surfaceBreakdown =
+        activity === 'cycling'
+          ? measureRouteSurface(segments[0], properties.extras, stats.distance)
+          : undefined;
       return {
         segments,
         stats,
         ...(stats.ascent !== undefined ? { elevationSource: 'openrouteservice' as const } : {}),
+        ...(surfaceBreakdown ? { surfaceBreakdown } : {}),
       };
     });
     if (signal.aborted) throw new DOMException('Request cancelled', 'AbortError');
@@ -361,6 +369,8 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
     const directSegments: Coordinate[][] = [];
     let duration = 0;
     let hasOrsElevation = false;
+    let hasSurfaceBreakdown = false;
+    const surfaceBreakdown: SurfaceBreakdown = { 0: 0 };
     for (const run of waypointRuns(waypoints)) {
       if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
       const result =
@@ -376,6 +386,15 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
       if (run.mode === 'direct') directSegments.push(...result.segments);
       else hasOrsElevation ||= result.elevationSource === 'openrouteservice';
       duration += result.stats.duration;
+      if (result.surfaceBreakdown) {
+        hasSurfaceBreakdown = true;
+        for (const [key, metres] of Object.entries(result.surfaceBreakdown)) {
+          const code = Number(key);
+          surfaceBreakdown[code] = (surfaceBreakdown[code] ?? 0) + metres;
+        }
+      } else {
+        surfaceBreakdown[0] += result.stats.distance;
+      }
     }
     if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
     const stats = calculateStats(segments, activity);
@@ -385,6 +404,7 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
       stats,
       ...(directSegments.length ? { directSegments } : {}),
       ...(hasOrsElevation ? { elevationSource: 'openrouteservice' as const } : {}),
+      ...(hasSurfaceBreakdown ? { surfaceBreakdown } : {}),
     };
   }
   async calculatePointAlternatives(

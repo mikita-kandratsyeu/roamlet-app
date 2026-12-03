@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '../i18n';
 import type { PlannedRoute } from '../domain/types';
@@ -33,6 +33,7 @@ const options: PersonalTimeOptions = {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -92,6 +93,67 @@ it('compares total pauses locally offline without changing the current plan', as
     screen.queryByRole('button', { name: 'Explain comparison with AI' }),
   ).not.toBeInTheDocument();
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('plans backward locally from the current upper estimate including its pauses once', async () => {
+  await i18n.changeLanguage('en');
+  const resolved = Intl.DateTimeFormat().resolvedOptions();
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+    ...resolved,
+    timeZone: 'UTC',
+  });
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <TimeScenarioDialog
+      route={route}
+      options={options}
+      connection={{ provider: 'openai', model: 'gpt-6-luna', key: 'synthetic' }}
+      online
+      returnFocusRef={{ current: null }}
+      onClose={vi.fn()}
+    />,
+  );
+
+  const deadline = screen.getByLabelText('Desired arrival deadline');
+  fireEvent.change(deadline, { target: { value: '2026-12-03T00:30' } });
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Latest departure: Dec 2, 2026, 10:56 PM (UTC+00:00)',
+  );
+  fireEvent.change(deadline, { target: { value: '' } });
+  expect(screen.queryByText(/^Latest departure:/)).not.toBeInTheDocument();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it.each<{ route: PlannedRoute; options: PersonalTimeOptions }>([
+  {
+    route: {
+      ...route,
+      segments: [
+        ...route.segments,
+        [
+          [13, 49],
+          [14, 50],
+        ],
+      ],
+    },
+    options,
+  },
+  { route, options: { ...options, speedKmh: 0 } },
+])('shows unavailable for a gapped track or missing estimate (%#)', async (props) => {
+  await i18n.changeLanguage('en');
+  render(
+    <TimeScenarioDialog
+      {...props}
+      connection={null}
+      online={false}
+      returnFocusRef={{ current: null }}
+      onClose={vi.fn()}
+    />,
+  );
+  const deadline = screen.getByLabelText('Desired arrival deadline');
+  expect(deadline).toBeDisabled();
+  expect(deadline).toHaveAccessibleDescription(/Latest departure unavailable/);
 });
 
 it('only sends the two displayed time ranges on request and removes stale explanations when edited', async () => {

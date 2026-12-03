@@ -28,6 +28,8 @@ export interface RouteStats {
   ascent?: number;
   descent?: number;
 }
+/** Horizontal metres by ORS surface code. Code 0 includes all unclassified distance. */
+export type SurfaceBreakdown = Record<number, number> & { 0: number };
 export interface PlannedRoute {
   id: string;
   name: string;
@@ -48,6 +50,7 @@ export interface PlannedRoute {
   routingOptions?: RoutingOptions;
   /** Origin of known heights, not a guarantee of full-track coverage. */
   elevationSource?: 'openrouteservice';
+  surfaceBreakdown?: SurfaceBreakdown;
   routingInputKey?: string;
   directSegments?: Coordinate[][];
 }
@@ -57,6 +60,7 @@ export interface RoutingResult {
   directSegments?: Coordinate[][];
   /** Mixed routes can retain ORS heights while direct sections remain 2D. */
   elevationSource?: 'openrouteservice';
+  surfaceBreakdown?: SurfaceBreakdown;
 }
 export interface RoutingProvider {
   calculateRoute(

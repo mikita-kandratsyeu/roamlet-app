@@ -11,8 +11,9 @@ The files in `api/` remain thin Vercel entry points. Shared implementation lives
 - `server/routing-http.mjs`: bounded body parsing, same-origin checks and JSON responses.
 - `server/ors-client.mjs`: provider transport, bounded stream consumption and cancellation; `createOrsClient` accepts a fetch implementation and timeout.
 - `server/routing-config.mjs`: server-only environment access.
+- `server/place-search.mjs`: shared HeiGIT Pelias lookup and standalone `POST /api/place-search` handler. The planner sends `{ "query": "…" }` and receives at most four `{ "label": "…", "coordinate": [longitude, latitude] }` matches. No AI session or route payload is accepted.
 
-Vite development/preview middleware and Vercel entry points use the same default handlers. Endpoint URLs and successful response shapes are unchanged. Errors use `{ "error": { "code": "…", "message": "…" } }`; ORS codes `2004`, `2009` and `2010` remain numeric for route-limit/no-route handling.
+Vite development/preview middleware and Vercel entry points use the same default handlers. Errors use `{ "error": { "code": "…", "message": "…" } }`; the Directions endpoint keeps ORS codes `2004`, `2009` and `2010` numeric for route-limit/no-route handling.
 
 | HTTP status     | Application code                                                            | Meaning                                                                 |
 | --------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -44,7 +45,7 @@ Yarn has one application workspace, `client/`. Root scripts delegate frontend de
 - `client/src/hooks/`: serializable editor state/history, cancellable routing, draft autosaving and confirmed app updates.
 - `client/public/sw.js`: revisioned production shell and same-origin assets, including library/statistics code; excludes all third-party map/routing requests.
 
-IndexedDB version 3 adds favorites/tags and a separate draft store without deleting supported routes. The earlier version 2 cleanup removed unsupported retired sources, not supported snapshots. Supported sources are `openrouteservice`, legacy `mapbox`, `gpx` and `manual`; saving, duplicating and reopening retains each source and exact geometry. New ORS exports credit openrouteservice and OpenStreetMap contributors; legacy Mapbox exports retain Mapbox/OSM attribution. Manual/GPX exports make no routing-provider claim. No provider data is relabeled as ODbL-licensed.
+IndexedDB version 3 adds favorites/tags and a separate draft store without deleting supported routes. The earlier version 2 cleanup removed unsupported retired sources, not supported snapshots. Supported sources are `openrouteservice`, `mixed`, legacy `mapbox`, `gpx` and `manual`; saving, duplicating and reopening retains each source and exact geometry. Optional surface data for new cycling routes is stored with the route without a database schema change. GPX exports of `openrouteservice` routes credit openrouteservice and OpenStreetMap contributors; legacy Mapbox exports retain Mapbox/OSM attribution. Manual/GPX exports make no routing-provider claim. No provider data is relabeled as ODbL-licensed.
 
 `elevationSource: "openrouteservice"` records the origin of known heights, not necessarily complete coverage. A generated mixed route can retain this metadata with 3D automatic runs and 2D direct runs, while whole-route `stats.ascent`/`stats.descent` remain unset. Validation permits this partial mixed shape only with drawable known-height edges and height-free direct sections, without accepting fabricated full-route totals. Planner profiles and slope colors use separate known-run analysis, leaving strict full-route statistics/time contracts unchanged.
 

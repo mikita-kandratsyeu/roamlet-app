@@ -16,6 +16,7 @@ export function localRoutingApi(rootDirectory = new URL('../', import.meta.url).
 
 async function attach(server) {
   const { routeHandler, configHandler } = await import('../server/routing.mjs');
+  const { placeSearchHandler } = await import('../server/place-search.mjs');
   const { githubHandler } = await import('../server/github-handlers.mjs');
   const { googleDriveHandler } = await import('../server/google-drive-handlers.mjs');
   server.middlewares.use((request, response, next) => {
@@ -23,13 +24,15 @@ async function attach(server) {
     const handler =
       pathname === '/api/route'
         ? routeHandler
-        : pathname === '/api/routing-config'
-          ? configHandler
-          : pathname === '/api/github'
-            ? githubHandler
-            : pathname === '/api/google-drive'
-              ? googleDriveHandler
-              : undefined;
+        : pathname === '/api/place-search'
+          ? placeSearchHandler
+          : pathname === '/api/routing-config'
+            ? configHandler
+            : pathname === '/api/github'
+              ? githubHandler
+              : pathname === '/api/google-drive'
+                ? googleDriveHandler
+                : undefined;
     if (!handler) return next();
     void handler(request, response).catch(next);
   });

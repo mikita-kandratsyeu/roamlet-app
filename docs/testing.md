@@ -54,9 +54,9 @@ The root manifest overrides the ESLint/TypeScript tooling's Minimatch 10 ranges 
 
 ## Verification
 
-Earlier browser-only verification (28 October 2026) covered the previous implementation, not live ORS access. Tests use synthetic hosted ORS responses and non-real keys; they do not establish current provider availability, account quotas or legal permissions. Validate OpenFreeMap Liberty/Bright and custom style URLs, manual planning and GPX availability without an ORS key, visible OpenStreetMap/OpenMapTiles attribution without a Mapbox renderer logo, coordinate/map-only input, absence of geocoding/terrain requests, and GPX-only elevation visibility.
+Browser verification uses synthetic provider responses and non-real keys; it does not establish current provider availability, account quotas or legal permissions. Check both basemap styles and configured custom style URLs, manual planning and GPX without an ORS key, visible OpenStreetMap/OpenMapTiles attribution, and eligible GPX/ORS elevation. Coordinate/map editing should not trigger geocoding or terrain-tile requests.
 
-Chat place search is separate from ordinary map and coordinate editing. Use `node --test server/ai-assistant.test.mjs` for the names-only geocoder contract and `yarn test:e2e connectors.spec.ts --grep 'resolves named places'` for explicit search, ambiguous matches, preview and routing after approval. Both use mocked providers.
+Planner and chat place search share the server-side geocoder. Use `node --test server/place-search.test.mjs server/ai-assistant.test.mjs` for the names-only transport contract. Use `yarn test:e2e routing-tools.spec.ts --grep 'adds an explicitly selected place'` for standalone planner search and `yarn test:e2e connectors.spec.ts --grep 'resolves named places'` for chat preview. These checks use mocked providers.
 
 Run targeted client tests for changed workflows, then the full validation commands as appropriate. Native departure-field layout coverage uses desktop/mobile Chromium and mobile WebKit emulation: `node --test client/src/components/RouteSchedule.layout.test.mjs`. If browser binaries are missing, restore them with `yarn workspace @roamlet/client exec playwright install chromium webkit`. Emulation does not replace checking the native picker on physical devices.
 

@@ -142,10 +142,21 @@ test('time scenarios work offline without an AI connection or changes to the pla
   await expect(
     scenarios.getByRole('region', { name: /^(Current plan|Текущий план)$/ }),
   ).toContainText(/0 min|0 мин/);
+  const deadline = scenarios.getByLabel(/^(Desired arrival deadline|Прибыть не позднее)$/);
+  await deadline.fill('2026-12-03T18:00');
+  const result = scenarios
+    .getByRole('status')
+    .filter({ hasText: /Latest departure|Выйти не позднее/ });
+  await expect(result).toBeVisible();
+  expect(await deadline.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+    true,
+  );
   await scenarios.getByRole('button', { name: /^(Close dialog|Закрыть диалог)$/ }).click();
   await expect(actions).toBeFocused();
   await open();
   await expect(pauses).toHaveValue('0');
+  await expect(deadline).toHaveValue('');
+  await expect(result).toHaveCount(0);
   expect(aiRequests).toBe(0);
 });
 

@@ -50,6 +50,28 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
 });
 
+test('adds an explicitly selected place without connecting AI', async ({ page }) => {
+  await page.route('**/api/ai-assistant', (route) => route.abort());
+  await page.route('**/api/place-search', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ query: 'Minsk' });
+    return route.fulfill({
+      json: {
+        matches: [
+          { label: 'Minsk, Belarus', coordinate: [27.56, 53.9] },
+          { label: 'Minsk, Poland', coordinate: [21.56, 52.18] },
+        ],
+      },
+    });
+  });
+  const search = page.getByRole('form', { name: 'Поиск по названию места' });
+  await search.getByRole('textbox').fill('Minsk');
+  await search.getByRole('button', { name: 'Поиск', exact: true }).click();
+  await search.getByRole('button', { name: 'Добавить точку: Minsk, Belarus' }).click();
+  await expect(page.getByText('Minsk, Belarus', { exact: true }).first()).toBeVisible();
+  await expect(search.getByRole('textbox')).toBeEmpty();
+  await expect(page.getByRole('textbox', { name: 'Широта', exact: true })).toBeEnabled();
+});
+
 test('dragging a route line previews locally and creates one undoable waypoint on release', async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const directions: string[] = [];
