@@ -477,6 +477,83 @@ test('chat proposes only place names and cities supplied in user messages', asyn
   });
 });
 
+test('DeepSeek can reuse a validated place from its tool call without repeating it in the reply', async () => {
+  const original = 'аэропорту Гомель';
+  const proposed = { name: 'Аэропорт Гомель', sourceName: original };
+  let sourceName = original;
+  let finalPlaces;
+  let toolResult;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    placeKey: () => assert.fail('Chat cannot initiate geocoding'),
+    fetcher: async (_url, { body }) => {
+      const payload = JSON.parse(body);
+      assert.equal(payload.model, 'deepseek-flash');
+      if (payload.tools) {
+        return Response.json({
+          choices: [
+            {
+              finish_reason: 'tool_calls',
+              message: {
+                tool_calls: [
+                  {
+                    id: 'places',
+                    type: 'function',
+                    function: {
+                      name: 'prepare_place_search',
+                      arguments: JSON.stringify({ places: [{ ...proposed, sourceName }] }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      toolResult = JSON.parse(payload.messages.find(({ role }) => role === 'tool').content);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                text: 'Проверьте точку перед добавлением.',
+                target: null,
+                plan: ['P1', 'P2', 'L1'],
+                ...(finalPlaces && { placeQueries: finalPlaces }),
+              }),
+            },
+          },
+        ],
+      });
+    },
+  });
+  const input = {
+    provider: 'deepseek',
+    model: 'deepseek-flash',
+    action: 'chat',
+    language: 'ru',
+    summary: null,
+    pointCount: 2,
+    messages: [{ role: 'user', content: `Добавь последнюю остановку к ${original}.` }],
+  };
+  const accepted = await request(handler, input);
+  assert.deepEqual(toolResult, { places: [{ name: original }], searchRequiresConfirmation: true });
+  assert.deepEqual(accepted.body.answer.plan, ['P1', 'P2', 'L1']);
+  assert.deepEqual(accepted.body.answer.placeQueries, [{ name: original }]);
+
+  finalPlaces = [{ name: 'Неуказанный аэропорт' }];
+  const replaced = await request(handler, input);
+  assert.equal(replaced.body.answer.plan, undefined);
+  assert.equal(replaced.body.answer.placeQueries, undefined);
+
+  finalPlaces = undefined;
+  sourceName = 'неуказанному аэропорту';
+  const rejected = await request(handler, input);
+  assert.match(toolResult.error, /exact place-name spans/);
+  assert.equal(rejected.body.answer.plan, undefined);
+  assert.equal(rejected.body.answer.placeQueries, undefined);
+});
+
 test('explicit place lookup forwards names only and keeps the AI key separate', async () => {
   let calls = 0;
   const handler = createAiAssistantHandler({

@@ -25,20 +25,28 @@ export function chatPlaceQueries(value, messages) {
     .map(({ content }) => content.toLowerCase());
   const present = (text) =>
     validPlaceQuery(text) && userText.some((message) => message.includes(text.toLowerCase()));
-  if (
-    !value.every(
-      (place) =>
-        place &&
-        typeof place === 'object' &&
-        !Array.isArray(place) &&
-        Object.keys(place).every((key) => key === 'name' || key === 'city') &&
-        present(place.name) &&
-        (!Object.hasOwn(place, 'city') || present(place.city)) &&
-        validPlaceQuery(place.city ? `${place.name}, ${place.city}` : place.name),
+  const queries = [];
+  for (const place of value) {
+    if (
+      !place ||
+      typeof place !== 'object' ||
+      Array.isArray(place) ||
+      !Object.keys(place).every((key) =>
+        ['name', 'city', 'sourceName', 'sourceCity'].includes(key),
+      ) ||
+      !validPlaceQuery(place.name) ||
+      (Object.hasOwn(place, 'city') && !validPlaceQuery(place.city)) ||
+      (Object.hasOwn(place, 'sourceName') && !present(place.sourceName)) ||
+      (Object.hasOwn(place, 'sourceCity') && (!place.city || !present(place.sourceCity)))
     )
-  )
-    return [];
-  return value;
+      return [];
+    const name = present(place.name) ? place.name : place.sourceName;
+    const city = present(place.city) ? place.city : place.sourceCity;
+    if (!name || (place.city && !city) || !validPlaceQuery(city ? `${name}, ${city}` : name))
+      return [];
+    queries.push({ name, ...(city && { city }) });
+  }
+  return queries;
 }
 
 export function chatCoordinates(messages) {

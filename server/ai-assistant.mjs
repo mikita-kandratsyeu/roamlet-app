@@ -431,7 +431,7 @@ Conversation:
 
 Route proposals:
 ${planning}
-${input.pointCount === undefined ? '' : `For stops named by the user, use prepare_place_search when available. In the final reply, include "placeQueries": an array of at most ${CHAT_PLACE_LIMIT} objects {"name":"...","city":"..."}, referenced in plan as L1, L2, etc. Copy names and any explicitly stated city verbatim from user messages, never add a city or use the map area by inference. Omit city if absent. These stops need a separate search and user selection; do not guess their coordinates or say that a match has already been found. Only include names actually needed by the plan. You can mix P, C and L references.`}
+${input.pointCount === undefined ? '' : `For stops named by the user, use prepare_place_search when available. When it succeeds, omit "placeQueries" in the final reply and refer to the prepared list in its existing order as L1, L2, etc. Include only places needed by the plan when calling the tool. Without a successful tool result, provide "placeQueries" (up to ${CHAT_PLACE_LIMIT} objects) for the L references in the final plan. Use exact spans from user messages for "name" and optional "city". If you normalize or translate either field, also supply the exact original span as "sourceName" or "sourceCity" respectively. For example, for "к аэропорту Гомель" use {"name":"аэропорту Гомель"}, or {"name":"Аэропорт Гомель","sourceName":"аэропорту Гомель"}. City is optional: a place name alone is enough to offer a search. Do not add a city by inference or extract it from the place name; include it separately only if the user gave it as a location qualifier. These stops need a separate search and user selection; do not say you searched, selected or added them. You can mix P, C and L references.`}
 
 Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
       },
@@ -512,7 +512,7 @@ function chatTools(input) {
   if (input.pointCount !== undefined) {
     add(
       'prepare_place_search',
-      'Validate user-supplied place names for an editable route proposal. This does not search or select a match; the user must approve any search.',
+      'Prepare a search proposal using exact spans from user messages. If a name or city is normalized, provide its exact sourceName or sourceCity. A city is optional. This does not run a search.',
       {
         places: {
           type: 'array',
@@ -520,7 +520,12 @@ function chatTools(input) {
           maxItems: CHAT_PLACE_LIMIT,
           items: {
             type: 'object',
-            properties: { name: { type: 'string' }, city: { type: 'string' } },
+            properties: {
+              name: { type: 'string' },
+              city: { type: 'string' },
+              sourceName: { type: 'string' },
+              sourceCity: { type: 'string' },
+            },
             required: ['name'],
             additionalProperties: false,
           },
@@ -563,7 +568,7 @@ function readToolCalls(value, tools) {
   return calls;
 }
 
-function readChatAnswer(text, { targets, coordinateCount }, input) {
+function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlaces) {
   const { pointCount, messages } = input;
   const value = parseModelObject(text);
   const content = text.trim();
@@ -580,7 +585,13 @@ function readChatAnswer(text, { targets, coordinateCount }, input) {
     value.text.length > CHAT_ANSWER_LIMIT
   )
     return null;
-  const placeQueries = chatPlaceQueries(value.placeQueries, messages);
+  const hasPlaceRefs =
+    Array.isArray(value.plan) &&
+    value.plan.some((id) => typeof id === 'string' && /^L[1-9]\d?$/.test(id));
+  const placeQueries =
+    hasPlaceRefs && !Object.hasOwn(value, 'placeQueries')
+      ? preparedPlaces
+      : chatPlaceQueries(value.placeQueries, messages);
   const plan =
     pointCount !== undefined &&
     validChatPlan(value.plan, pointCount, coordinateCount, placeQueries.length) &&
@@ -777,18 +788,25 @@ export function createAiAssistantHandler({
       const response = await requestProvider(null, tools.size > 0);
       if (!response.ok) return providerFailure(response);
       let choice = (await readProviderJson(response, signal))?.choices?.[0];
+      let preparedPlaces = [];
       if (chat && (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)) {
         const calls = readToolCalls(choice.message?.tool_calls, tools);
         if (!calls || choice.finish_reason !== 'tool_calls')
           return fail(502, 'invalid-chat', 'provider');
         const results = calls.map(({ id, function: fn, run }) => {
           const result = run(parseModelObject(fn.arguments));
+          if (fn.name === 'prepare_place_search' && result) preparedPlaces = result.places;
           if (result) progress(fn.name);
           return {
             role: 'tool',
             tool_call_id: id,
             content: JSON.stringify(
-              result ?? { error: 'Invalid arguments. Do not guess missing information.' },
+              result ?? {
+                error:
+                  fn.name === 'prepare_place_search'
+                    ? 'Use exact place-name spans from user messages in the final placeQueries. A city is optional. Do not say a search was performed.'
+                    : 'Invalid arguments. Do not guess missing information.',
+              },
             ),
           };
         });
@@ -831,7 +849,7 @@ export function createAiAssistantHandler({
         return reply(res, 200, { explanation });
       }
       if (chat) {
-        const answer = readChatAnswer(text, chat, input);
+        const answer = readChatAnswer(text, chat, input, preparedPlaces);
         if (!answer) return fail(502, 'invalid-chat', 'provider');
         return finish(200, { answer });
       }
