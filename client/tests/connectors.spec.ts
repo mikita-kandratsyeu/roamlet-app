@@ -83,6 +83,7 @@ test('time scenarios work offline without an AI connection or changes to the pla
   page,
   context,
 }, testInfo) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 2, 12));
   let aiRequests = 0;
   await page.route('**/api/ai-assistant', (route) => {
     aiRequests++;
@@ -142,8 +143,18 @@ test('time scenarios work offline without an AI connection or changes to the pla
   await expect(
     scenarios.getByRole('region', { name: /^(Current plan|Текущий план)$/ }),
   ).toContainText(/0 min|0 мин/);
-  const deadline = scenarios.getByLabel(/^(Desired arrival deadline|Прибыть не позднее)$/);
-  await deadline.fill('2026-12-03T18:00');
+  const deadlineName = /^(Desired arrival deadline|Прибыть не позднее)$/;
+  const deadline = scenarios.getByRole('button', { name: deadlineName });
+  await deadline.click();
+  const picker = page.getByRole('dialog', { name: deadlineName });
+  await picker
+    .getByRole('grid')
+    .getByRole('button', { name: /December 3rd, 2026|\b3 декабря 2026/ })
+    .click();
+  await picker.getByLabel(/^(Arrival time|Время прибытия)$/).fill('18:00');
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(deadline).toBeFocused();
   const result = scenarios
     .getByRole('status')
     .filter({ hasText: /Latest departure|Выйти не позднее/ });
@@ -155,7 +166,7 @@ test('time scenarios work offline without an AI connection or changes to the pla
   await expect(actions).toBeFocused();
   await open();
   await expect(pauses).toHaveValue('0');
-  await expect(deadline).toHaveValue('');
+  await expect(deadline).toHaveText(/Choose a date and time|Выберите дату и время/);
   await expect(result).toHaveCount(0);
   expect(aiRequests).toBe(0);
 });

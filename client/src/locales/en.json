@@ -131,6 +131,7 @@
   "Enter a usable pace and a pause duration of zero or more.": "Enter a usable pace and a pause duration of zero or more.",
   "Current plan": "Current plan",
   "Desired arrival deadline": "Desired arrival deadline",
+  "Arrival time": "Arrival time",
   "Latest departure: {{date}} ({{offset}})": "Latest departure: {{date}} ({{offset}})",
   "Latest departure unavailable.": "Latest departure unavailable.",
   "This arrival time happens twice when clocks go back. Choose a different time.": "This arrival time happens twice when clocks go back. Choose a different time.",

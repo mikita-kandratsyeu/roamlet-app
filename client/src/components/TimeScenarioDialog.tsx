@@ -20,6 +20,7 @@ import {
   type AiConnectionState,
 } from '../services/connectors/aiAssistant';
 import { Dialog } from './Dialog';
+import { LocalDateTimePicker } from './LocalDateTimePicker';
 import { Notification } from './Notification';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -258,7 +259,7 @@ export function TimeScenarioDialog({
 function ArrivalDeadline({ scenario }: { scenario: TimeScenario | null }) {
   const { t, i18n } = useTranslation();
   const id = useId();
-  const [deadline, setDeadline] = useState('');
+  const [deadline, setDeadline] = useState<string>();
   const timeZone = deviceTimeZone();
   const departure = deadline ? latestScenarioDeparture(deadline, scenario, timeZone) : null;
   let status: string | undefined;
@@ -282,18 +283,14 @@ function ArrivalDeadline({ scenario }: { scenario: TimeScenario | null }) {
 
   return (
     <div className="grid min-w-0 gap-2">
-      <Label htmlFor={id}>{t('Desired arrival deadline')}</Label>
-      <Input
-        id={id}
-        type="datetime-local"
+      <LocalDateTimePicker
+        label={t('Desired arrival deadline')}
+        timeLabel={t('Arrival time')}
         value={deadline}
         disabled={!scenario || !timeZone}
-        aria-describedby={`${id}-hint ${id}-result`}
-        aria-invalid={
-          Boolean(deadline && (!departure || typeof departure === 'string')) || undefined
-        }
-        onChange={(event) => setDeadline(event.currentTarget.value)}
-        className="dark:[color-scheme:dark]"
+        describedBy={`${id}-hint ${id}-result`}
+        invalid={Boolean(deadline && (!departure || typeof departure === 'string'))}
+        onChange={setDeadline}
       />
       <p id={`${id}-hint`} className="text-sm text-muted-foreground empty:hidden">
         {timeZone &&

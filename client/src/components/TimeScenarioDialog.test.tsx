@@ -33,6 +33,7 @@ const options: PersonalTimeOptions = {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -98,6 +99,7 @@ it('compares total pauses locally offline without changing the current plan', as
 it('plans backward locally from the current upper estimate including its pauses once', async () => {
   await i18n.changeLanguage('en');
   const resolved = Intl.DateTimeFormat().resolvedOptions();
+  vi.setSystemTime(new Date(2026, 11, 2, 12));
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
     ...resolved,
     timeZone: 'UTC',
@@ -115,12 +117,22 @@ it('plans backward locally from the current upper estimate including its pauses 
     />,
   );
 
-  const deadline = screen.getByLabelText('Desired arrival deadline');
-  fireEvent.change(deadline, { target: { value: '2026-12-03T00:30' } });
-  expect(screen.getByRole('status')).toHaveTextContent(
-    'Latest departure: Dec 2, 2026, 10:56 PM (UTC+00:00)',
+  const user = userEvent.setup();
+  const deadline = screen.getByRole('button', { name: 'Desired arrival deadline' });
+  await user.click(deadline);
+  const picker = screen.getByRole('dialog', { name: 'Desired arrival deadline' });
+  await user.click(within(picker).getByRole('button', { name: /December 3rd, 2026/ }));
+  const time = within(picker).getByLabelText('Arrival time');
+  expect(time).toHaveValue('09:00');
+  fireEvent.change(time, { target: { value: '00:30' } });
+  const result = within(screen.getByRole('dialog', { name: 'Compare time scenarios' })).getByRole(
+    'status',
   );
-  fireEvent.change(deadline, { target: { value: '' } });
+  expect(result).toHaveTextContent('Latest departure: Dec 2, 2026, 10:56 PM (UTC+00:00)');
+  await user.click(within(picker).getByRole('button', { name: 'Now' }));
+  expect(time).toHaveValue('12:00');
+  await user.click(within(picker).getByRole('button', { name: 'Clear' }));
+  expect(deadline).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText(/^Latest departure:/)).not.toBeInTheDocument();
   expect(fetcher).not.toHaveBeenCalled();
 });

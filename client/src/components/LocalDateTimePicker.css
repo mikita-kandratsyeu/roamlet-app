@@ -1,0 +1,60 @@
+.local-date-time-picker {
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.local-date-time-picker-value,
+.local-date-time-picker-placeholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.local-date-time-picker-placeholder {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.local-date-time-picker-chevron {
+  margin-left: auto;
+  color: var(--muted-foreground);
+}
+.local-date-time-picker-popover {
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  padding: 0;
+}
+.local-date-time-picker-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--border);
+}
+.local-date-time-picker-time {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  font-variant-numeric: tabular-nums;
+}
+.local-date-time-picker-action {
+  height: 36px;
+  padding-inline: 8px;
+}
+@media (pointer: coarse) {
+  .local-date-time-picker,
+  .local-date-time-picker-time {
+    font-size: 16px;
+  }
+}

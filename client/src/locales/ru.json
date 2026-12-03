@@ -131,6 +131,7 @@
   "Enter a usable pace and a pause duration of zero or more.": "Введите допустимый темп и неотрицательную длительность пауз.",
   "Current plan": "Текущий план",
   "Desired arrival deadline": "Прибыть не позднее",
+  "Arrival time": "Время прибытия",
   "Latest departure: {{date}} ({{offset}})": "Выйти не позднее: {{date}} ({{offset}})",
   "Latest departure unavailable.": "Рассчитать время выхода не удалось.",
   "This arrival time happens twice when clocks go back. Choose a different time.": "При переводе часов назад это время наступает дважды. Выберите другое время.",
