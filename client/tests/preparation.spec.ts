@@ -247,6 +247,7 @@ test('comparison toolbar keeps actions accessible when collapsed', async ({ page
   expect(overviewBox.height).toBeGreaterThanOrEqual(44);
   if (desktop) {
     await expect(overview.getByText('Show all routes', { exact: true })).toBeVisible();
+    expect(overviewBox.x - (reopenBox.x + reopenBox.width)).toBe(4);
     const panel = (await dialog
       .getByRole('complementary', { name: 'Comparison controls' })
       .boundingBox())!;

@@ -340,10 +340,6 @@ body:has(.comparison-screen[data-state='open'])
     padding: 0;
     border-bottom: 0;
   }
-  .panel-collapsed .comparison-screen-panel-header {
-    padding-inline-end: 4px;
-    border-inline-end: 1px solid var(--border);
-  }
   .panel-collapsed .comparison-screen-overview {
     width: auto;
     padding-inline: 12px;
