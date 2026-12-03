@@ -418,28 +418,106 @@
 .place-search {
   display: grid;
   gap: 8px;
+  min-width: 0;
+  margin-block: 8px 14px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.place-search .place-search-label {
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.place-search-label svg,
+.place-search-matches button > svg:first-child {
+  color: var(--primary);
 }
 .place-search-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
 }
-.place-search-matches {
-  display: grid;
-  gap: 4px;
+.place-search-field {
+  position: relative;
+  min-width: 0;
 }
-.place-search-row button,
-.place-search-matches button {
+.place-search-field input {
+  height: 44px;
+  background: var(--surface);
+  font-size: var(--font-size-control);
+  line-height: 1.4;
+}
+@media (pointer: coarse) {
+  .place-search-field input {
+    font-size: max(1rem, var(--font-size-control));
+  }
+}
+.place-search-field:has(.place-search-clear) input {
+  padding-inline-end: 44px;
+}
+.place-search-field .place-search-clear {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  height: 44px;
+  color: var(--muted-foreground);
+}
+.place-search-row button[type='submit'] {
   min-height: 44px;
+  font-size: var(--font-size-control);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.place-search-row button[aria-disabled='true'] {
+  cursor: wait;
+}
+.place-search-results > p {
+  margin-block-end: 4px;
+  font-weight: 600;
+}
+.place-search-matches {
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.place-search-matches li {
+  padding-block: 3px;
+}
+.place-search-matches li + li {
+  border-block-start: 1px solid var(--border);
 }
 .place-search-matches button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   width: 100%;
   height: auto;
-  justify-content: flex-start;
-  padding-block: 8px;
+  min-height: 44px;
+  padding: 8px;
+  font-size: var(--font-size-control);
+  font-weight: 500;
+  line-height: 1.4;
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.place-search-matches button > svg:last-child {
+  color: var(--muted-foreground);
+}
+.place-search-provider {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.place-search-provider svg {
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 .coordinate-entry {
   display: grid;

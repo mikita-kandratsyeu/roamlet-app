@@ -6,9 +6,11 @@ import { searchPlaces } from '../services/placeSearch';
 type SearchState =
   | { status: 'idle' | 'pending' }
   | { status: 'done'; matches: LocatedStop[] }
-  | { status: 'error'; reason: 'query' | 'configuration' | 'provider' };
+  | { status: 'invalid-query' };
 
-export function usePlaceSearch() {
+export function usePlaceSearch(
+  onNotice: (reason: 'query' | 'configuration' | 'provider' | 'no-matches') => void,
+) {
   const [query, setQuery] = useState('');
   const [state, setState] = useState<SearchState>({ status: 'idle' });
   const request = useRef<AbortController | null>(null);
@@ -25,7 +27,8 @@ export function usePlaceSearch() {
     if (request.current) return;
     const value = query.trim();
     if (!validPlaceQuery(value)) {
-      setState({ status: 'error', reason: 'query' });
+      setState({ status: 'invalid-query' });
+      onNotice('query');
       return;
     }
     const controller = new AbortController();
@@ -33,16 +36,20 @@ export function usePlaceSearch() {
     setState({ status: 'pending' });
     try {
       const matches = await searchPlaces(value, controller.signal);
-      if (!controller.signal.aborted) setState({ status: 'done', matches });
+      if (controller.signal.aborted) return;
+      if (matches.length) setState({ status: 'done', matches });
+      else {
+        setState({ status: 'idle' });
+        onNotice('no-matches');
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
-        setState({
-          status: 'error',
-          reason:
-            error instanceof Error && error.message === 'places-not-configured'
-              ? 'configuration'
-              : 'provider',
-        });
+        setState({ status: 'idle' });
+        onNotice(
+          error instanceof Error && error.message === 'places-not-configured'
+            ? 'configuration'
+            : 'provider',
+        );
       }
     } finally {
       if (request.current === controller) request.current = null;

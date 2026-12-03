@@ -732,6 +732,8 @@
   "Search places or coordinates…": "Search places or coordinates…",
   "Search": "Search",
   "Search by place name": "Search by place name",
+  "City, address or landmark": "City, address or landmark",
+  "Places found: {{count}}": "Places found: {{count}}",
   "Only the text you search for is sent to OpenRouteService.": "Only the text you search for is sent to OpenRouteService.",
   "Enter a place name with at least two characters.": "Enter a place name with at least two characters, including a letter.",
   "Place matches": "Place matches",

@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Search } from 'lucide-react';
+import { ArrowRight, Info, LoaderCircle, MapPin, Plus, Search, X } from 'lucide-react';
+import { toast } from 'sonner';
 import type { Coordinate } from '../domain/types';
 import { usePlaceSearch } from '../hooks/usePlaceSearch';
 import { Button } from './ui/button';
@@ -17,80 +18,128 @@ export function PlaceSearch({
   const { t } = useTranslation();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const { query, state, changeQuery, submit } = usePlaceSearch();
+  const noticeId = `${id}-place-search`;
+  const { query, state, changeQuery, submit } = usePlaceSearch((reason) => {
+    if (reason === 'no-matches') {
+      toast.info(t('No places found. Try adding a city or enter coordinates.'), { id: noticeId });
+      return;
+    }
+    const message =
+      reason === 'query'
+        ? t('Enter a place name with at least two characters.')
+        : reason === 'configuration'
+          ? t(
+              'Place search is not configured here. Choose a point on the map or enter coordinates.',
+            )
+          : t('Place search is unavailable. Try again or enter coordinates.');
+    toast.error(message, { id: noticeId });
+    if (reason === 'query') input.current?.focus();
+  });
+  const pending = state.status === 'pending';
+
+  function updateQuery(value: string) {
+    toast.dismiss(noticeId);
+    changeQuery(value);
+  }
+
   return (
     <form
       className="place-search"
       aria-labelledby={id}
       onSubmit={(event) => {
         event.preventDefault();
+        if (pending || !query.trim()) return;
+        toast.dismiss(noticeId);
         void submit();
       }}
     >
-      <Label htmlFor={`${id}-query`} id={id}>
+      <Label className="place-search-label" htmlFor={`${id}-query`} id={id}>
+        <MapPin size={16} aria-hidden="true" />
         {t('Search by place name')}
       </Label>
       <div className="place-search-row">
-        <Input
-          id={`${id}-query`}
-          ref={input}
-          value={query}
-          maxLength={160}
-          autoComplete="off"
-          aria-describedby={`${id}-help`}
-          aria-invalid={state.status === 'error' && state.reason === 'query'}
-          onChange={(event) => changeQuery(event.target.value)}
-        />
-        <Button
-          type="submit"
-          variant="outline"
-          disabled={!query.trim() || state.status === 'pending'}
-        >
-          <Search size={16} aria-hidden="true" />
+        <div className="place-search-field">
+          <Input
+            id={`${id}-query`}
+            ref={input}
+            value={query}
+            maxLength={160}
+            autoComplete="off"
+            placeholder={t('City, address or landmark')}
+            aria-describedby={`${id}-help`}
+            aria-invalid={state.status === 'invalid-query'}
+            onChange={(event) => updateQuery(event.target.value)}
+          />
+          {query && (
+            <Button
+              className="place-search-clear"
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t('Clear search')}
+              onClick={() => {
+                updateQuery('');
+                input.current?.focus();
+              }}
+            >
+              <X size={16} aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+        <Button type="submit" disabled={!query.trim()} aria-disabled={pending || undefined}>
+          {pending ? (
+            <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" />
+          ) : (
+            <Search size={16} aria-hidden="true" />
+          )}
           {t('Search')}
         </Button>
       </div>
-      <p id={`${id}-help`} className="fine-print">
-        {t('Only the text you search for is sent to OpenRouteService.')}
-      </p>
-      {state.status === 'pending' && <p role="status">{t('Searching for places…')}</p>}
-      {state.status === 'error' && (
-        <p role="alert" className="fine-print">
-          {state.reason === 'query'
-            ? t('Enter a place name with at least two characters.')
-            : state.reason === 'configuration'
-              ? t(
-                  'Place search is not configured here. Choose a point on the map or enter coordinates.',
-                )
-              : t('Place search is unavailable. Try again or enter coordinates.')}
-        </p>
-      )}
-      {state.status === 'done' &&
-        (state.matches.length ? (
-          <ul className="place-search-matches" aria-label={t('Place matches')}>
+      <div role="status" className="sr-only">
+        {pending
+          ? t('Searching for places…')
+          : state.status === 'done'
+            ? t('Places found: {{count}}', { count: state.matches.length })
+            : null}
+      </div>
+      {state.status === 'done' && (
+        <div className="place-search-results">
+          <p className="fine-print" id={`${id}-matches`}>
+            {t('Place matches')}
+          </p>
+          <ul className="place-search-matches" aria-labelledby={`${id}-matches`}>
             {state.matches.map(({ label, coordinate }, index) => (
               <li key={`${index}:${label}`}>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   aria-label={t(
                     replacing ? 'Replace stop with {{place}}' : 'Add {{place}} as a stop',
                     { place: label },
                   )}
                   onClick={() => {
-                    changeQuery('');
+                    updateQuery('');
                     input.current?.focus();
                     onAdd(coordinate, label);
                   }}
                 >
-                  {label}
+                  <MapPin size={16} aria-hidden="true" />
+                  <span>{label}</span>
+                  {replacing ? (
+                    <ArrowRight size={16} aria-hidden="true" />
+                  ) : (
+                    <Plus size={16} aria-hidden="true" />
+                  )}
                 </Button>
               </li>
             ))}
           </ul>
-        ) : (
-          <p role="status">{t('No places found. Try adding a city or enter coordinates.')}</p>
-        ))}
+        </div>
+      )}
+      <p id={`${id}-help`} className="place-search-provider fine-print">
+        <Info size={14} aria-hidden="true" />
+        {t('Only the text you search for is sent to OpenRouteService.')}
+      </p>
     </form>
   );
 }

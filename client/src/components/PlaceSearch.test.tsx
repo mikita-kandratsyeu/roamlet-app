@@ -1,7 +1,8 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PlaceSearch } from './PlaceSearch';
+import { Toaster } from './ui/sonner';
 
 afterEach(() => {
   cleanup();
@@ -51,7 +52,12 @@ it('ignores a superseded response and retries a provider failure explicitly', as
     .mockResolvedValueOnce(Response.json({ matches: [] }));
   vi.stubGlobal('fetch', fetcher);
   const user = userEvent.setup();
-  render(<PlaceSearch onAdd={vi.fn()} replacing />);
+  render(
+    <>
+      <PlaceSearch onAdd={vi.fn()} replacing />
+      <Toaster />
+    </>,
+  );
   const input = screen.getByRole('textbox', { name: 'Search by place name' });
   const submit = screen.getByRole('button', { name: 'Search' });
   await user.type(input, 'Old City');
@@ -59,7 +65,13 @@ it('ignores a superseded response and retries a provider failure explicitly', as
   await user.clear(input);
   await user.type(input, 'New City');
   await user.click(submit);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Place search is unavailable');
+  const notice = await screen.findByText(
+    'Place search is unavailable. Try again or enter coordinates.',
+  );
+  expect(notice.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'error');
+  expect(
+    within(screen.getByRole('form', { name: 'Search by place name' })).queryByRole('alert'),
+  ).not.toBeInTheDocument();
   await act(async () =>
     resolveOld(Response.json({ matches: [{ label: 'Old City', coordinate: [0, 0] }] })),
   );
@@ -68,7 +80,37 @@ it('ignores a superseded response and retries a provider failure explicitly', as
   ).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledTimes(2);
   await user.click(submit);
-  expect(await screen.findByRole('status')).toHaveTextContent('No places found');
+  const empty = await screen.findByText(/No places found/);
+  expect(empty.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'info');
+  expect(
+    within(screen.getByRole('form', { name: 'Search by place name' })).queryByText(
+      /No places found/,
+    ),
+  ).not.toBeInTheDocument();
+  expect(input).toHaveValue('New City');
+});
+
+it('notifies invalid input through Sonner and clears the query without sending it', async () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const user = userEvent.setup();
+  render(
+    <>
+      <PlaceSearch onAdd={vi.fn()} replacing={false} />
+      <Toaster />
+    </>,
+  );
+  const input = screen.getByRole('textbox', { name: 'Search by place name' });
+  await user.type(input, '1{Enter}');
+  const toast = await screen.findByText(/Enter a place name with at least two characters/);
+  expect(toast.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'error');
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('aria-invalid', 'true');
+  await user.click(screen.getByRole('button', { name: 'Clear search' }));
+  expect(input).toHaveValue('');
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('aria-invalid', 'false');
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
 it('aborts the submitted search when the panel becomes unavailable', async () => {

@@ -50,10 +50,14 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('global-map-loader')).toHaveCount(0);
 });
 
-test('adds an explicitly selected place without connecting AI', async ({ page }) => {
+test('adds an explicitly selected place without connecting AI', async ({ page, isMobile }) => {
+  await page.emulateMedia({ colorScheme: isMobile ? 'dark' : 'light' });
+  let attempts = 0;
   await page.route('**/api/ai-assistant', (route) => route.abort());
   await page.route('**/api/place-search', (route) => {
     expect(route.request().postDataJSON()).toEqual({ query: 'Minsk' });
+    if (++attempts === 1) return route.fulfill({ status: 502, json: {} });
+    if (attempts === 2) return route.fulfill({ json: { matches: [] } });
     return route.fulfill({
       json: {
         matches: [
@@ -64,9 +68,28 @@ test('adds an explicitly selected place without connecting AI', async ({ page })
     });
   });
   const search = page.getByRole('form', { name: 'Поиск по названию места' });
+  await expect(search.getByText('Поиск по названию места', { exact: true })).toHaveCSS(
+    'font-size',
+    '13px',
+  );
+  await expect(search.getByRole('textbox')).toHaveCSS('font-size', isMobile ? '16px' : '14px');
+  await expect(search.getByText('В OpenRouteService', { exact: false })).toHaveCSS(
+    'font-size',
+    '12px',
+  );
   await search.getByRole('textbox').fill('Minsk');
-  await search.getByRole('button', { name: 'Поиск', exact: true }).click();
-  await search.getByRole('button', { name: 'Добавить точку: Minsk, Belarus' }).click();
+  await search.getByRole('textbox').press('Enter');
+  const error = page.locator('[data-sonner-toast][data-type="error"]');
+  await expect(error).toBeVisible();
+  await expect(search.getByRole('alert')).toHaveCount(0);
+  await search.getByRole('textbox').press('Enter');
+  const empty = page.locator('[data-sonner-toast][data-type="info"]');
+  await expect(empty).toBeVisible();
+  await expect(search.getByRole('list')).toHaveCount(0);
+  await search.getByRole('textbox').press('Enter');
+  const match = search.getByRole('button', { name: 'Добавить точку: Minsk, Belarus' });
+  await expect(match).toHaveCSS('font-size', '14px');
+  await match.click();
   await expect(page.getByText('Minsk, Belarus', { exact: true }).first()).toBeVisible();
   await expect(search.getByRole('textbox')).toBeEmpty();
   await expect(page.getByRole('textbox', { name: 'Широта', exact: true })).toBeEnabled();
