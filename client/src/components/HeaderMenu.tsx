@@ -5,6 +5,7 @@ import {
   Check,
   CircleHelp,
   Library,
+  LoaderCircle,
   Monitor,
   Moon,
   Orbit,
@@ -315,7 +316,14 @@ export function HeaderMenu({
                   aria-hidden="true"
                   title={countLabel}
                 >
-                  {count ?? (connectionCount.status === 'checking' ? '…' : '—')}
+                  {connectionCount.status === 'checking' ? (
+                    <LoaderCircle
+                      className="size-3 text-current motion-safe:animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    (count ?? '—')
+                  )}
                 </Badge>
                 <span hidden id={countId}>
                   {countLabel}

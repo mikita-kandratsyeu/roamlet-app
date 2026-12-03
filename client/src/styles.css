@@ -383,7 +383,7 @@ textarea::placeholder {
 .header-menu-item:focus-visible {
   outline-offset: -2px;
 }
-.header-menu-item svg {
+.header-menu-item > svg {
   width: 17px;
   height: 17px;
   color: var(--muted-foreground);

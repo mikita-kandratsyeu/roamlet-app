@@ -59,14 +59,20 @@ function setup(
 }
 
 it('counts verified sessions, hides a confirmed zero and distinguishes an unavailable count', async () => {
+  let finishFirstCheck = () => {};
+  const firstCheck = new Promise<void>((resolve) => {
+    finishFirstCheck = resolve;
+  });
   let githubConnected = true;
   let driveConnected = true;
   let calendarUnavailable = false;
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input), window.location.origin);
     expect(url.searchParams.get('action')).toBe('session');
-    if (url.pathname === '/api/github')
+    if (url.pathname === '/api/github') {
+      await firstCheck;
       return Response.json({ available: true, connected: githubConnected });
+    }
     if (url.pathname === '/api/google-drive' && driveConnected)
       return Response.json({
         available: true,
@@ -84,6 +90,12 @@ it('counts verified sessions, hides a confirmed zero and distinguishes an unavai
   const menuItem = () => screen.getByRole('menuitem', { name: /^Connections$/ });
   expect(fetcher).not.toHaveBeenCalled();
   await user.click(trigger);
+  expect(menuItem()).toHaveAccessibleDescription('Checking active connections…');
+  const loadingBadge = screen.getByTitle('Checking active connections…');
+  expect(loadingBadge).toBeVisible();
+  expect(loadingBadge.textContent).toBe('');
+  expect(loadingBadge.querySelector('svg')).toBeVisible();
+  finishFirstCheck();
   await waitFor(() => expect(menuItem()).toHaveAccessibleDescription('Active connections: 2'));
   expect(screen.getByTitle('Active connections: 2')).toHaveTextContent('2');
   await user.keyboard('{Escape}');
