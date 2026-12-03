@@ -25,6 +25,118 @@
   display: grid;
   gap: 8px;
 }
+.social-ai-panel {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+  overflow-wrap: anywhere;
+}
+.social-ai-heading,
+.social-ai-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.social-ai-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--primary);
+}
+.route-card-settings .social-ai-tones [data-slot='toggle-group-item'] {
+  justify-content: center;
+}
+.social-ai-privacy summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: var(--font-size-helper);
+}
+.social-ai-privacy summary::-webkit-details-marker {
+  display: none;
+}
+.social-ai-privacy summary::after {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  border-inline-end: 1px solid;
+  border-bottom: 1px solid;
+  content: '';
+  transform: rotate(45deg);
+}
+.social-ai-privacy[open] summary::after {
+  transform: rotate(225deg);
+}
+.social-ai-privacy summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.social-ai-actions,
+.social-ai-design,
+.social-ai-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.social-ai-actions > :first-child {
+  flex: 1 1 auto;
+}
+.social-ai-panel button {
+  height: auto;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.social-ai-panel button[aria-disabled='true'] {
+  cursor: default;
+}
+.social-ai-error {
+  color: var(--destructive);
+  font-size: var(--font-size-label);
+}
+.social-ai-error svg,
+.social-ai-privacy svg {
+  flex-shrink: 0;
+}
+.social-ai-results {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.social-ai-result {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.social-ai-result-label {
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+}
+.social-ai-metrics li {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+}
 .route-card-options {
   display: grid;
   gap: 16px;

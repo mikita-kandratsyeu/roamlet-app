@@ -92,8 +92,11 @@ it('requests AI suggestions explicitly with anonymous facts and applies each par
   );
   const title = screen.getByRole('textbox', { name: 'Image title' });
   const caption = screen.getByRole('textbox', { name: 'Publication caption' });
-  await user.click(screen.getByRole('button', { name: 'Caption tone' }));
-  await user.click(screen.getByRole('menuitemradio', { name: 'Inspiring' }));
+  const privacy = screen.getByText('Data sent to OpenAI').closest('details');
+  expect(privacy).not.toHaveAttribute('open');
+  await user.click(screen.getByText('Data sent to OpenAI'));
+  expect(screen.getByText(/No names, notes, track, stops or dates are sent/)).toBeVisible();
+  await user.click(screen.getByRole('radio', { name: 'Inspiring' }));
   expect(fetcher).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Suggest with AI' }));
   await screen.findByText('A hike on the horizon');
@@ -115,6 +118,10 @@ it('requests AI suggestions explicitly with anonymous facts and applies each par
   expect(caption).not.toHaveValue('A 12.4 km hike is on the plan.');
   await user.click(screen.getByRole('button', { name: 'Apply caption' }));
   expect(caption).toHaveValue('A 12.4 km hike is on the plan.');
+  expect(screen.getByRole('button', { name: 'Applied: Publication caption' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   expect(title).toHaveValue(route.name);
   await user.click(screen.getByRole('button', { name: 'Apply title' }));
   expect(title).toHaveValue('A hike on the horizon');
@@ -134,6 +141,13 @@ it('requests AI suggestions explicitly with anonymous facts and applies each par
     expect.any(AbortSignal),
   );
   expect(caption).toHaveValue('A 12.4 km hike is on the plan.');
+  expect(screen.getByRole('button', { name: 'All suggestions applied.' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  fireEvent.change(caption, { target: { value: 'My own caption' } });
+  expect(screen.getByRole('button', { name: 'Apply caption' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Generate another' })).toBeEnabled();
 });
 
 it('cancels suggestions when switching format and leaves local export available offline', async () => {
@@ -141,8 +155,17 @@ it('cancels suggestions when switching format and leaves local export available 
   const fetcher = vi.fn<typeof fetch>(() => new Promise(() => {}));
   vi.stubGlobal('fetch', fetcher);
   const { rerender } = render(<RouteCardExport route={route} connection={connection} online />);
-  await user.click(screen.getByRole('button', { name: 'Suggest with AI' }));
-  const signal = fetcher.mock.calls[0]?.[1]?.signal;
+  const suggest = screen.getByRole('button', { name: 'Suggest with AI' });
+  await user.click(suggest);
+  expect(screen.getByRole('button', { name: 'Preparing AI suggestions…' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  expect(suggest).toHaveFocus();
+  await user.click(suggest);
+  const signal = fetcher.mock.calls[1]?.[1]?.signal;
   expect(signal?.aborted).toBe(false);
   await user.click(screen.getByRole('radio', { name: /Story/ }));
   expect(signal?.aborted).toBe(true);
@@ -150,7 +173,7 @@ it('cancels suggestions when switching format and leaves local export available 
   expect(screen.getByRole('button', { name: 'Suggest with AI' })).toBeDisabled();
   await user.click(screen.getByRole('button', { name: 'Create preview' }));
   expect(await screen.findByRole('img', { name: 'Generated route image' })).toBeVisible();
-  expect(fetcher).toHaveBeenCalledOnce();
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
 it('rejects an unusable AI response and allows a retry without changing the draft', async () => {
@@ -171,15 +194,14 @@ it('rejects an unusable AI response and allows a retry without changing the draf
     );
   vi.stubGlobal('fetch', fetcher);
   render(<RouteCardExport route={route} connection={connection} online />);
-  const suggest = screen.getByRole('button', { name: 'Suggest with AI' });
-  await user.click(suggest);
+  await user.click(screen.getByRole('button', { name: 'Suggest with AI' }));
   expect(
     await screen.findByText(
       'The AI provider returned no usable social media suggestion. Try again.',
     ),
   ).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Apply title' })).not.toBeInTheDocument();
-  await user.click(suggest);
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('A day out')).toBeVisible();
   expect(screen.getByRole('textbox', { name: 'Image title' })).toHaveValue(route.name);
 });

@@ -1,5 +1,12 @@
-import { useId, useState } from 'react';
-import { BotMessageSquare, LoaderCircle } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import {
+  BotMessageSquare,
+  Check,
+  LoaderCircle,
+  RotateCw,
+  ShieldCheck,
+  TriangleAlert,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type {
   SocialFacts,
@@ -14,9 +21,8 @@ import {
   requestAi,
   type AiConnectionState,
 } from '../services/connectors/aiAssistant';
-import { Notification } from './Notification';
-import { PlannerChoice } from './PlannerChoice';
 import { Button } from './ui/button';
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 const tones = [
   { value: 'informative', label: 'Informative' },
@@ -32,6 +38,7 @@ export function AiSocialSuggestions({
   connection,
   online,
   facts,
+  current,
   onTitle,
   onCaption,
   onDesign,
@@ -39,129 +46,239 @@ export function AiSocialSuggestions({
   connection: AiConnectionState;
   online: boolean;
   facts: Omit<SocialFacts, 'tone'>;
+  current: Pick<SocialSuggestion, 'title' | 'caption' | 'template' | 'accent'> & {
+    metrics: Record<SocialMetric, boolean>;
+  };
   onTitle: (title: string) => void;
   onCaption: (caption: string) => void;
   onDesign: (design: Pick<SocialSuggestion, 'template' | 'accent' | 'metrics'>) => void;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
+  const generateButton = useRef<HTMLButtonElement>(null);
   const [tone, setTone] = useState<SocialTone>('informative');
   const { state, run, reset } = useAiRequest<SocialSuggestion>();
   const busy = state.status === 'pending';
   const result = state.status === 'done' ? state.result : null;
+  const titleApplied = result?.title === current.title;
+  const captionApplied = result?.caption === current.caption;
+  const designApplied = Boolean(
+    result &&
+    result.template === current.template &&
+    result.accent === current.accent &&
+    Object.entries(current.metrics).every(
+      ([metric, selected]) =>
+        result.metrics.some((key) => key === metric) === (Object.hasOwn(facts, metric) && selected),
+    ),
+  );
+  const allApplied = titleApplied && captionApplied && designApplied;
+  const provider = AI_PROVIDERS[connection.provider].label;
+  const generate = () => {
+    if (!online || busy) return;
+    const language = i18n.resolvedLanguage === 'ru' ? 'ru' : 'en';
+    void run((signal) =>
+      requestAi(connection, { action: 'social', language, facts: { ...facts, tone } }, signal),
+    );
+  };
+
   return (
-    <section className="grid min-w-0 gap-3 rounded-lg border p-3" aria-labelledby={`${id}-title`}>
-      <h4 id={`${id}-title`} className="font-semibold">
-        {t('AI suggestions for social media')}
-      </h4>
-      <p id={`${id}-privacy`} className="muted export-copy">
-        {t(
-          'Sends only your activity, selected format and tone, and available route statistics to {{provider}}. No names, notes, track, stops or dates are sent.',
-          { provider: AI_PROVIDERS[connection.provider].label },
+    <section className="social-ai-panel" aria-labelledby={`${id}-title`}>
+      <div className="social-ai-heading">
+        <span className="social-ai-icon" aria-hidden="true">
+          <BotMessageSquare size={18} />
+        </span>
+        <div>
+          <h4 id={`${id}-title`} className="font-semibold">
+            {t('AI suggestions for social media')}
+          </h4>
+          <p className="muted export-copy">
+            {t('Get a title, caption and design for your route card.')}
+          </p>
+        </div>
+      </div>
+      <div className="grid gap-2">
+        <span id={`${id}-tone`} className="text-sm font-medium">
+          {t('Caption tone')}
+        </span>
+        <ToggleGroup
+          type="single"
+          className="social-ai-tones"
+          aria-labelledby={`${id}-tone`}
+          disabled={busy}
+          value={tone}
+          onValueChange={(value) => {
+            if (value === 'informative' || value === 'inspiring') setTone(value);
+          }}
+        >
+          {tones.map(({ value, label }) => (
+            <ToggleGroupItem key={value} value={value}>
+              {t(label)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <details className="social-ai-privacy">
+        <summary>
+          <ShieldCheck size={16} aria-hidden="true" />
+          {t('Data sent to {{provider}}', { provider })}
+        </summary>
+        <p className="muted export-copy">
+          {t(
+            'Sends only your activity, selected format and tone, and available route statistics to {{provider}}. No names, notes, track, stops or dates are sent.',
+            { provider },
+          )}
+        </p>
+      </details>
+      <div className="social-ai-actions">
+        <Button
+          ref={generateButton}
+          variant={result ? 'outline' : 'default'}
+          disabled={!online && !busy}
+          aria-disabled={busy || undefined}
+          aria-describedby={online ? undefined : `${id}-offline`}
+          onClick={generate}
+        >
+          {busy ? (
+            <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+          ) : result || state.status === 'error' ? (
+            <RotateCw aria-hidden="true" />
+          ) : (
+            <BotMessageSquare aria-hidden="true" />
+          )}
+          {t(
+            busy
+              ? 'Preparing AI suggestions…'
+              : result
+                ? 'Generate another'
+                : state.status === 'error'
+                  ? 'Retry'
+                  : 'Suggest with AI',
+          )}
+        </Button>
+        {busy && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              reset();
+              generateButton.current?.focus();
+            }}
+          >
+            {t('Cancel')}
+          </Button>
         )}
-      </p>
-      <PlannerChoice
-        label={t('Caption tone')}
-        value={tone}
-        options={tones}
-        onChange={(value) => {
-          reset();
-          setTone(value);
-        }}
-      />
+      </div>
       {!online && (
         <p className="muted export-copy" id={`${id}-offline`}>
           {t('An internet connection is required to use the AI assistant.')}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!online || busy}
-          aria-describedby={`${id}-privacy${online ? '' : ` ${id}-offline`}`}
-          onClick={() => {
-            if (!online) return;
-            const language = i18n.resolvedLanguage === 'ru' ? 'ru' : 'en';
-            void run((signal) =>
-              requestAi(
-                connection,
-                { action: 'social', language, facts: { ...facts, tone } },
-                signal,
-              ),
-            );
-          }}
-        >
-          {busy ? (
-            <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
-          ) : (
-            <BotMessageSquare aria-hidden="true" />
-          )}
-          {t('Suggest with AI')}
-        </Button>
-        {busy && (
-          <Button type="button" variant="ghost" onClick={reset}>
-            {t('Cancel')}
-          </Button>
-        )}
-      </div>
       <p className="sr-only" role="status">
-        {busy ? t('Preparing AI suggestions…') : result ? t('AI suggestions ready.') : ''}
+        {busy
+          ? t('Preparing AI suggestions…')
+          : allApplied
+            ? t('All suggestions applied.')
+            : result
+              ? t('AI suggestions ready.')
+              : ''}
       </p>
       {state.status === 'error' && (
-        <Notification
-          title={t('AI suggestions for social media')}
-          message={t(state.message)}
-          variant="error"
-        />
+        <p className="social-ai-error" role="alert">
+          <TriangleAlert size={16} aria-hidden="true" />
+          {t(state.message)}
+        </p>
       )}
       {result && (
-        <div className="grid min-w-0 gap-3 wrap-anywhere">
-          <div className="grid gap-1">
+        <div className="social-ai-results">
+          <h5 className="font-semibold">{t('Review suggestions')}</h5>
+          <div className="social-ai-result">
+            <p className="social-ai-result-label">{t('Image title')}</p>
             <p className="text-sm font-semibold">{result.title}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="justify-self-start"
-              onClick={() => onTitle(result.title)}
-            >
-              {t('Apply title')}
-            </Button>
+            <ApplyButton
+              label="Apply title"
+              item="Image title"
+              applied={titleApplied}
+              onApply={() => onTitle(result.title)}
+            />
           </div>
-          <div className="grid gap-1">
+          <div className="social-ai-result">
+            <p className="social-ai-result-label">{t('Publication caption')}</p>
             <p className="whitespace-pre-wrap text-sm">{result.caption}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="justify-self-start"
-              onClick={() => onCaption(result.caption)}
-            >
-              {t('Apply caption')}
-            </Button>
+            <ApplyButton
+              label="Apply caption"
+              item="Publication caption"
+              applied={captionApplied}
+              onApply={() => onCaption(result.caption)}
+            />
           </div>
-          <div className="grid gap-1">
-            <p className="text-sm">
-              {t(socialTemplateLabels[result.template])} · {t(socialAccentLabels[result.accent])}
-            </p>
+          <div className="social-ai-result">
+            <p className="social-ai-result-label">{t('Image design')}</p>
+            <div className="social-ai-design text-sm">
+              <span className="font-medium">{t(socialTemplateLabels[result.template])}</span>
+              <span className="flex items-center gap-2">
+                <span
+                  className={`route-card-swatch route-card-swatch-${result.accent} shrink-0`}
+                  aria-hidden="true"
+                />
+                {t(socialAccentLabels[result.accent])}
+              </span>
+            </div>
             {result.metrics.length > 0 && (
-              <p className="muted export-copy">
-                {result.metrics.map((metric) => t(metricLabels[metric])).join(' · ')}
-              </p>
+              <ul className="social-ai-metrics" aria-label={t('Show on image')}>
+                {result.metrics.map((metric) => (
+                  <li key={metric}>{t(metricLabels[metric])}</li>
+                ))}
+              </ul>
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="justify-self-start"
-              onClick={() => onDesign(result)}
-            >
-              {t('Apply design')}
-            </Button>
+            <ApplyButton
+              label="Apply design"
+              item="Image design"
+              applied={designApplied}
+              onApply={() => onDesign(result)}
+            />
           </div>
+          <Button
+            variant="secondary"
+            aria-disabled={allApplied || undefined}
+            onClick={() => {
+              if (allApplied) return;
+              if (!titleApplied) onTitle(result.title);
+              if (!captionApplied) onCaption(result.caption);
+              if (!designApplied) onDesign(result);
+            }}
+          >
+            {allApplied && <Check aria-hidden="true" />}
+            {t(allApplied ? 'All suggestions applied.' : 'Apply all suggestions')}
+          </Button>
         </div>
       )}
     </section>
+  );
+}
+
+function ApplyButton({
+  label,
+  item,
+  applied,
+  onApply,
+}: {
+  label: 'Apply title' | 'Apply caption' | 'Apply design';
+  item: 'Image title' | 'Publication caption' | 'Image design';
+  applied: boolean;
+  onApply: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant={applied ? 'ghost' : 'outline'}
+      className="justify-self-start"
+      aria-disabled={applied || undefined}
+      aria-label={applied ? t('Applied: {{item}}', { item: t(item) }) : undefined}
+      onClick={() => {
+        if (!applied) onApply();
+      }}
+    >
+      {applied && <Check aria-hidden="true" />}
+      {t(applied ? 'Applied' : label)}
+    </Button>
   );
 }

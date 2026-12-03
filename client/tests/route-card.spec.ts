@@ -152,8 +152,9 @@ test('planned-route badge text is vertically centered in both languages and them
 
 test('connected AI suggests social copy and design without changing the route', async ({
   page,
-}) => {
+}, testInfo) => {
   let suggestions = 0;
+  const caption = `A new hiking plan for the weekend.\n${'LongUnbrokenTag'.repeat(12)}`;
   await page.route(/\/api\/(github|google-drive|google-calendar)\?/, (route) =>
     route.fulfill({ json: { available: false, connected: false } }),
   );
@@ -176,7 +177,7 @@ test('connected AI suggests social copy and design without changing the route', 
       json: {
         suggestion: {
           title: 'Weekend trail plan',
-          caption: 'A new hiking plan for the weekend.',
+          caption,
           template: 'elevation',
           accent: 'teal',
           metrics: ['distanceMetres', 'ascentMetres'],
@@ -184,6 +185,7 @@ test('connected AI suggests social copy and design without changing the route', 
       },
     });
   });
+  await chooseSetting(page, testInfo.project.name === 'mobile' ? 'Dark' : 'Light');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Connections', exact: true }).click();
   await page
@@ -207,13 +209,18 @@ test('connected AI suggests social copy and design without changing the route', 
   await ai.getByRole('button', { name: 'Suggest with AI' }).click();
   await expect(ai.getByText('Weekend trail plan')).toBeVisible();
   await expect(title).toHaveValue('Forest escape');
-  await ai.getByRole('button', { name: 'Apply title' }).click();
   await ai.getByRole('button', { name: 'Apply caption' }).click();
-  await ai.getByRole('button', { name: 'Apply design' }).click();
+  await expect(ai.getByRole('button', { name: 'Applied: Publication caption' })).toBeDisabled();
+  await expect(title).toHaveValue('Forest escape');
+  const applyAll = ai.getByRole('button', { name: 'Apply all suggestions' });
+  expect((await applyAll.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await ai.evaluate((element) => element.scrollWidth - element.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await applyAll.click();
+  await expect(ai.getByRole('button', { name: 'All suggestions applied.' })).toBeDisabled();
   await expect(title).toHaveValue('Weekend trail plan');
-  await expect(dialog.getByRole('textbox', { name: 'Publication caption' })).toHaveValue(
-    'A new hiking plan for the weekend.',
-  );
+  await expect(dialog.getByRole('textbox', { name: 'Publication caption' })).toHaveValue(caption);
   await expect(dialog.getByRole('radio', { name: 'Relief' })).toBeChecked();
   await expect(dialog.getByRole('heading', { name: 'Forest escape' })).toBeVisible();
 });

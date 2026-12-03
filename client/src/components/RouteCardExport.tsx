@@ -313,6 +313,17 @@ export function RouteCardExport({
             connection={connection}
             online={online}
             facts={socialRouteFacts(route, format, hasProfile ? elevationGain : undefined)}
+            current={{
+              title,
+              caption: captionDraft,
+              template,
+              accent,
+              metrics: {
+                distanceMetres: distance,
+                durationSeconds: duration,
+                ascentMetres: elevation,
+              },
+            }}
             onTitle={setTitle}
             onCaption={editCaption}
             onDesign={({ template, accent, metrics }) => {
