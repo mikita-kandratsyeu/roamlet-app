@@ -897,12 +897,14 @@ export function AiRouteChat({
             />
             {pending ? (
               <Button
+                key="stop"
                 type="button"
                 variant="outline"
                 size="icon"
                 aria-label={t('Stop response')}
                 title={t('Stop response')}
-                onClick={() => {
+                onClick={(event) => {
+                  event.preventDefault();
                   input.current?.focus({ preventScroll: true });
                   chat.stop();
                 }}
@@ -911,12 +913,17 @@ export function AiRouteChat({
               </Button>
             ) : (
               <Button
+                key="send"
                 type="submit"
                 size="icon"
                 aria-label={t('Send to {{provider}}', { provider })}
                 aria-keyshortcuts="Enter"
                 title={t('Send to {{provider}}', { provider })}
                 disabled={!canCompose || !chat.draft.trim()}
+                onClick={(event) => {
+                  // A second click on Stop can land on Send after the draft is restored.
+                  if (event.detail > 1) event.preventDefault();
+                }}
               >
                 <ArrowUp aria-hidden="true" />
               </Button>

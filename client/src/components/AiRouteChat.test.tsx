@@ -333,6 +333,39 @@ it('shows request errors in Sonner and keeps the question available to retry', a
   expect(fetcher.mock.calls[1]?.[1]?.body).toBe(fetcher.mock.calls[0]?.[1]?.body);
 });
 
+it.each(['single', 'double'])('does not resend on a %s Stop click', async (click) => {
+  await i18n.changeLanguage('en');
+  let resolveFirst!: (response: Response) => void;
+  const first = new Promise<Response>((resolve) => {
+    resolveFirst = resolve;
+  });
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockReturnValueOnce(first)
+    .mockImplementation(async () =>
+      Response.json({ answer: { text: 'New answer', target: null } }),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  render(<AiRouteChat {...props} />);
+  const user = userEvent.setup();
+  const input = screen.getByRole('textbox', { name: 'Your question' });
+  await user.type(input, 'How long?{Enter}');
+  const stop = screen.getByRole('button', { name: 'Stop response' });
+  if (click === 'single') expect(fireEvent.click(stop)).toBe(false);
+  else await user.dblClick(stop);
+  expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(input).toHaveValue('How long?');
+  expect(screen.getByRole('button', { name: 'Send to OpenAI' })).not.toBe(stop);
+  await act(async () =>
+    resolveFirst(Response.json({ answer: { text: 'Cancelled answer', target: null } })),
+  );
+  expect(screen.queryByText('Cancelled answer')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  expect(await screen.findByText('New answer')).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
 it('aborts a stale request, ignores its late answer, and requires an explicit context update', async () => {
   await i18n.changeLanguage('en');
   let resolveResponse!: (response: Response) => void;
