@@ -769,6 +769,88 @@ test('route edits preserve unaffected stops and clarify an unspecified placement
   }
 });
 
+test('explicit coordinate insertion and stop removal are planned locally', async () => {
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: () => assert.fail('Explicit route edits must not depend on provider output.'),
+  });
+  const cases = [
+    {
+      pointCount: 3,
+      language: 'ru',
+      content: 'Вставь точку 52.5200, 13.4050 после второй остановки. Остальные не меняй.',
+      plan: ['P1', 'P2', 'C1', 'P3'],
+    },
+    {
+      pointCount: 4,
+      language: 'ru',
+      content: 'Удали только вторую точку, сохрани порядок остальных.',
+      plan: ['P1', 'P3', 'P4'],
+    },
+    {
+      pointCount: 3,
+      language: 'en',
+      content: 'Insert point 52.5200, 13.4050 after the second stop.',
+      plan: ['P1', 'P2', 'C1', 'P3'],
+    },
+    {
+      pointCount: 4,
+      language: 'en',
+      content: 'Remove only the second stop and keep the others in order.',
+      plan: ['P1', 'P3', 'P4'],
+    },
+  ];
+  for (const { pointCount, language, content, plan } of cases) {
+    const result = await request(handler, {
+      ...base,
+      action: 'chat',
+      language,
+      summary: null,
+      pointCount,
+      messages: [{ role: 'user', content }],
+    });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.answer.plan, plan);
+    assert.equal(result.body.answer.placeQueries, undefined);
+  }
+});
+
+test('ambiguous compound route edits still use the model', async () => {
+  let calls = 0;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async () => {
+      calls++;
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({ text: 'Which edit should I make?', target: null }),
+            },
+          },
+        ],
+      });
+    },
+  });
+  const result = await request(handler, {
+    ...base,
+    action: 'chat',
+    language: 'en',
+    summary: null,
+    pointCount: 4,
+    messages: [
+      {
+        role: 'user',
+        content: 'Insert 52.5200, 13.4050 after the second stop and remove the fourth stop.',
+      },
+    ],
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.body.answer, { text: 'Which edit should I make?', target: null });
+});
+
 test('an explicit placement question retains the quoted stop when the model only replies in text', async () => {
   let content = 'Куда поставить остановку?';
   const handler = createAiAssistantHandler({

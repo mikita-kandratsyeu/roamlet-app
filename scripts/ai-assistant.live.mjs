@@ -99,7 +99,7 @@ test('live route chat with the selected provider', async (t) => {
     assert.equal(answer.placeQueries, undefined);
   });
 
-  await t.test('inserts a typed coordinate after the requested stop', async () => {
+  await t.test('locally inserts a typed coordinate after the requested stop', async () => {
     const answer = await chat(
       'Вставь точку 52.5200, 13.4050 после второй остановки. Остальные не меняй.',
       3,
@@ -108,7 +108,7 @@ test('live route chat with the selected provider', async (t) => {
     assert.equal(answer.placeQueries, undefined);
   });
 
-  await t.test('removes only the requested stop', async () => {
+  await t.test('locally removes only the requested stop', async () => {
     const answer = await chat('Удали только вторую точку, сохрани порядок остальных.', 4);
     assert.deepEqual(answer.plan, ['P1', 'P3', 'P4']);
     assert.equal(answer.placeQueries, undefined);

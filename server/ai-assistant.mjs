@@ -865,6 +865,106 @@ function explicitPlacementRequest({ pointCount, messages }) {
   return chatPlaceQueries([{ name: (names[0][1] ?? names[0][2]).trim() }], [latest])[0];
 }
 
+const STOP_ORDINALS = [
+  { number: 1, english: 'first', russian: /перв(?:ой|ую)/iu },
+  { number: 2, english: 'second', russian: /втор(?:ой|ую)/iu },
+  { number: 3, english: 'third', russian: /треть(?:ей|юю)/iu },
+  { number: 4, english: 'fourth', russian: /четверт(?:ой|ую)/iu },
+  { number: 5, english: 'fifth', russian: /пят(?:ой|ую)/iu },
+];
+
+function hasAdditionalRouteEdit(request) {
+  return /(?:,\s*|\s+(?:и|and)\s+)(?:встав\p{L}*|добав\p{L}*|удал\p{L}*|убер\p{L}*|помен\p{L}*|перестав\p{L}*|перемест\p{L}*|insert\b|add\b|remove\b|delete\b|swap\b|move\b)/iu.test(
+    request,
+  );
+}
+
+function explicitStopPosition(request, after) {
+  for (const { number, english, russian } of STOP_ORDINALS) {
+    const russianPattern = after
+      ? new RegExp(`(?:после|за)\\s+${russian.source}\\s+(?:остановк[иу]|точк[иу])`, 'iu')
+      : new RegExp(
+          `(?:удали|убери|удалить|убрать)\\s+(?:только\\s+)?${russian.source}\\s+(?:остановк[иу]|точк[иу])`,
+          'iu',
+        );
+    const englishPattern = after
+      ? new RegExp(`\\bafter\\s+(?:the\\s+)?${english}\\s+(?:stop|point)\\b`, 'i')
+      : new RegExp(
+          `\\b(?:remove|delete)\\s+(?:only\\s+)?(?:the\\s+)?${english}\\s+(?:stop|point)\\b`,
+          'i',
+        );
+    if (russianPattern.test(request) || englishPattern.test(request)) return number;
+  }
+  const numericPattern = after
+    ? /(?:после|за)\s+(?:(?:остановк[иу]|точк[иу])\s*(\d+)|(\d+)(?:-[\p{L}]+)?\s+(?:остановк[\p{L}]*|точк[\p{L}]*))|\bafter\s+(?:the\s+)?(?:stop|point)\s*#?\s*(\d+)\b/iu
+    : /(?:удали|убери|удалить|убрать)\s+(?:только\s+)?(?:остановку|точку)\s*(\d+)|\b(?:remove|delete)\s+(?:only\s+)?(?:the\s+)?(?:stop|point)\s*#?\s*(\d+)\b/iu;
+  const match = numericPattern.exec(request);
+  return match ? Number(match.slice(1).find(Boolean)) : undefined;
+}
+
+function explicitCoordinateInsertionProposal({ pointCount, messages, language }) {
+  if (!inRange(pointCount, 1, CHAT_POINT_LIMIT - 1)) return null;
+  const latest = messages.at(-1);
+  const request = latest.content.trim();
+  if (
+    !/^(?:вставь|вставить|добавь|добавить)(?=$|[\s,:])/iu.test(request) &&
+    !/^(?:insert|add)(?=$|[\s,:])/i.test(request)
+  )
+    return null;
+  if (hasAdditionalRouteEdit(request)) return null;
+  const latestCoordinates = chatCoordinates([latest]);
+  if (latestCoordinates.length !== 1) return null;
+  const [coordinate] = latestCoordinates;
+  const after = explicitStopPosition(request, true);
+  const coordinates = chatCoordinates(messages);
+  if (after === undefined) return null;
+  const coordinateIndex = coordinates.findIndex(
+    ([longitude, latitude]) => longitude === coordinate[0] && latitude === coordinate[1],
+  );
+  if (coordinateIndex < 0) return null;
+  const plan = chatEditPlan(
+    { op: 'insert', after, stop: `C${coordinateIndex + 1}` },
+    pointCount,
+    coordinates.length,
+  );
+  if (!plan) return null;
+  return {
+    text:
+      language === 'ru'
+        ? 'Проверьте предложенный порядок точек перед применением.'
+        : 'Review the proposed stop order before applying it.',
+    target: null,
+    plan,
+  };
+}
+
+function explicitStopRemovalProposal({ pointCount, messages, language }) {
+  if (!inRange(pointCount, 3, CHAT_POINT_LIMIT)) return null;
+  const request = messages.at(-1).content.trim();
+  if (
+    !/^(?:удали|удалить|убери|убрать)(?=$|[\s,:])/iu.test(request) &&
+    !/^(?:remove|delete)(?=$|[\s,:])/i.test(request)
+  )
+    return null;
+  if (hasAdditionalRouteEdit(request)) return null;
+  const position = explicitStopPosition(request, false);
+  if (position === undefined) return null;
+  const plan = chatEditPlan(
+    { op: 'remove', position },
+    pointCount,
+    chatCoordinates(messages).length,
+  );
+  if (!plan) return null;
+  return {
+    text:
+      language === 'ru'
+        ? 'Проверьте предложенный порядок точек перед применением.'
+        : 'Review the proposed stop order before applying it.',
+    target: null,
+    plan,
+  };
+}
+
 function explicitNamedRouteProposal({ pointCount, messages, language }) {
   if (!inRange(pointCount, 0, CHAT_POINT_LIMIT - 1)) return null;
   const latest = messages.at(-1);
@@ -1098,7 +1198,9 @@ export function createAiAssistantHandler({
       const chat = action === 'chat' ? chatMessages(input) : null;
       const detailed = action === 'review' && Object.hasOwn(input.summary, 'details');
       const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 1000 : chat ? 900 : 600;
-      const explicitProposal = chat && explicitNamedRouteProposal(input);
+      const explicitDirectEdit =
+        chat && (explicitCoordinateInsertionProposal(input) ?? explicitStopRemovalProposal(input));
+      const explicitProposal = explicitDirectEdit ?? (chat && explicitNamedRouteProposal(input));
       const streamChat = Boolean(chat && acceptsNdjson() && !explicitProposal);
       if (streamChat) {
         startStreaming();
@@ -1107,6 +1209,7 @@ export function createAiAssistantHandler({
           streamedText = true;
         });
       }
+      if (explicitDirectEdit) return finish(200, { answer: explicitDirectEdit });
       const question = check
         ? 'Reply with OK.'
         : comparing
