@@ -20,26 +20,100 @@
     <main>
       <section lang="en">
         <header class="document-heading">
-          <h1>Roamlet Privacy policy</h1>
+          <h1>Roamlet privacy policy</h1>
           <p>Version 1 · 4 December 2026</p>
         </header>
         <h2>Operator and contact</h2>
-        <p>Mikita Kandratsyeu, Belarus, operates the non-commercial Roamlet service at https://roamlet-app.vercel.app/. Contact <a href="mailto:nickondr.production@gmail.com">nickondr.production@gmail.com</a> with privacy questions or requests concerning your data.</p>
+        <p>
+          Mikita Kandratsyeu (Belarus) operates the non-commercial
+          <a href="https://roamlet-app.vercel.app/">Roamlet service</a>. For privacy questions or
+          requests about your data, email
+          <a href="mailto:nickondr.production@gmail.com">nickondr.production@gmail.com</a>.
+        </p>
         <h2>On your device</h2>
-        <p>No Roamlet account is required. The browser stores saved routes, the current draft, preferences, document acknowledgement and connection references. It can cache the app for offline use and keep forecasts usable for up to 24 hours. Manual calculations, GPX and local backup processing run on your device. There is no automatic library upload or Roamlet advertising or analytics tracking.</p>
-        <h2>Online services</h2>
+        <p>
+          You do not need a Roamlet account. Your browser stores your route library, draft,
+          preferences, confirmation of the legal documents and connection settings. Manual planning,
+          GPX import and export, and local backups are handled on your device. The app can cache its
+          files for offline use. Cached forecasts can be used for up to 24 hours.
+        </p>
+        <p>
+          Roamlet does not maintain a server-side route library, upload your library automatically
+          or use advertising or analytics trackers.
+        </p>
+        <h2>What is sent when you use online features</h2>
         <ul>
-          <li>Loading the online map exposes your IP address and requested map area to the configured map providers (normally OpenStreetMap or OpenFreeMap). Device location is requested only when you use the location button; recentering can change the map area requested.</li>
-          <li>Automatic routing sends route points and routing options through Roamlet to HeiGIT OpenRouteService. Place search sends the submitted search text to the same provider. Automatic recalculation can send updated points after edits.</li>
-          <li>Loading a forecast sends up to five longitude/latitude pairs directly to Open-Meteo.</li>
-          <li>Google Drive and GitHub receive encrypted backups and related file or repository metadata when you use those connectors. Roamlet processes provider tokens and encrypted backup files in transit, not the backup password. Google account email identifies the connected account. Publishing to Google Calendar sends the event title, description, location, times and reminder.</li>
-          <li>With AI enabled, Roamlet relays the API key and your request to the selected provider (OpenAI, OpenRouter or DeepSeek). Chat can send your message, route facts, pinned conditions and up to two recent exchanges. Names and coordinates are not included from route context, but the provider receives what you type. OpenRouter can forward requests to the model host. Avoid personal information. Verification can use provider quota without sending route data.</li>
+          <li>
+            <strong>Map.</strong> The map provider (normally OpenStreetMap or OpenFreeMap) receives
+            your IP address and the area requested. Roamlet asks for your device location only when
+            you use the location button. Moving the map to your location can change which area is
+            requested.
+          </li>
+          <li>
+            <strong>Routing and place search.</strong> Roamlet sends route points and options to
+            HeiGIT OpenRouteService to calculate or update a route. Place search sends the text you
+            submit to the same provider.
+          </li>
+          <li>
+            <strong>Weather.</strong> When you load a forecast, your browser sends the coordinates
+            of up to five route points directly to Open-Meteo.
+          </li>
+          <li>
+            <strong>Cloud backups.</strong> Google Drive and GitHub receive an encrypted backup file
+            when you upload one. They also process file or repository metadata. Roamlet handles
+            access tokens and encrypted files to relay the requests but does not receive your backup
+            password.
+          </li>
+          <li>
+            <strong>Google Calendar.</strong> When you publish an event, Google receives its title,
+            description, location, times and reminder. Roamlet uses your Google email address to
+            identify the connected Drive or Calendar account.
+          </li>
+          <li>
+            <strong>AI assistant.</strong> For model requests, Roamlet forwards your API key and
+            request to your chosen provider: OpenAI, OpenRouter or DeepSeek. Chat requests can
+            include the message, route statistics, pinned conditions and up to two recent exchanges.
+            Roamlet does not attach saved route names or coordinates to chat context, but the
+            provider receives them if you include them yourself. OpenRouter can forward the request
+            to the model host. Do not share sensitive information in chat. Verifying the key can use
+            your provider quota but does not send route data.
+          </li>
         </ul>
         <h2>Hosting, cookies and retention</h2>
-        <p>Vercel hosts the app and handles network requests and technical metadata. Its <a href="https://vercel.com/docs/logs/runtime#limits">published Hobby runtime-log retention</a> is one hour; this is not a limit on other platform or provider records. Roamlet's application diagnostics are designed to use technical metadata rather than route bodies or credentials. Providers may process data internationally under their own policies and retain it independently.</p>
-        <p>Optional connections use short-lived sign-in cookies and encrypted session cookies: Google access up to one hour, GitHub up to eight hours, remembered AI up to seven days if selected. A Google Calendar target cookie can last up to 365 days. Otherwise the AI key is kept in the current tab. The document acknowledgement stays in this browser until storage is cleared or a new version requires confirmation; it is not sent to Roamlet.</p>
-        <h2>Your choices</h2>
-        <p>Delete routes or clear site data to remove local records; export important routes first. Disconnect optional integrations or revoke their access in your provider account. Disconnecting does not delete existing backups or calendar events. Manage those separately through the relevant service, where supported. For access, correction, deletion or other applicable privacy requests, use the contact above. Some data is held only by your browser or the provider and is not available to the operator.</p>
+        <p>
+          Vercel hosts Roamlet and processes the requests made to it, along with technical metadata.
+          Vercel documents
+          <a href="https://vercel.com/docs/logs/runtime#limits"
+            >one hour of retention for Hobby runtime logs</a
+          >. This is not a retention limit for other records held by Vercel or by third-party
+          providers. Roamlet application logs are designed to record technical metadata for
+          troubleshooting, not route request bodies or credentials.
+        </p>
+        <p>
+          Optional integrations use short-lived sign-in cookies and encrypted session cookies.
+          Google sessions last up to one hour and GitHub sessions up to eight hours. The AI key
+          stays in the current tab unless you choose to remember it in an encrypted cookie for up to
+          seven days. Google Calendar can retain a separate encrypted cookie for up to 365 days to
+          identify the calendar. This cookie does not contain an access token.
+        </p>
+        <p>
+          Your confirmation of the legal documents is stored only in your browser and is not sent to
+          Roamlet. The app may ask you to confirm again after you clear site data or when a new
+          version requires confirmation. Third-party providers may process your data in other
+          countries and retain it under their own policies.
+        </p>
+        <h2>How to manage your data</h2>
+        <p>
+          Delete individual routes in the app or clear site data in your browser. Export important
+          routes first. To stop using an integration, disconnect it in Roamlet. To revoke its
+          permissions, use your provider account settings. Disconnecting does not delete cloud
+          backups or calendar events; manage these separately where the provider allows.
+        </p>
+        <p>
+          For access, correction, deletion or other applicable privacy requests, use the email
+          address above. The operator may not have access to data held only in your browser or by
+          the provider.
+        </p>
       </section>
       <section lang="ru">
         <header class="document-heading">
@@ -47,22 +121,97 @@
           <p>Версия 1 · 4 декабря 2026 г.</p>
         </header>
         <h2>Оператор и контакт</h2>
-        <p>Некоммерческий сервис Roamlet по адресу https://roamlet-app.vercel.app/ ведёт Mikita Kandratsyeu, Беларусь. По вопросам конфиденциальности и обработки данных: <a href="mailto:nickondr.production@gmail.com">nickondr.production@gmail.com</a>.</p>
+        <p>
+          Оператор некоммерческого сервиса <a href="https://roamlet-app.vercel.app/">Roamlet</a> —
+          Mikita Kandratsyeu (Беларусь). По вопросам конфиденциальности и обработки данных пишите на
+          <a href="mailto:nickondr.production@gmail.com">nickondr.production@gmail.com</a>.
+        </p>
         <h2>На вашем устройстве</h2>
-        <p>Аккаунт Roamlet не нужен. Браузер хранит сохранённые маршруты, черновик, настройки, подтверждение ознакомления с документами и сведения о подключениях. Он может кешировать приложение для офлайн-работы и сохранять доступные прогнозы на срок до 24 часов. Ручной расчёт, обработка GPX и локальных резервных копий выполняются на устройстве. Roamlet не загружает библиотеку автоматически и не использует рекламное или аналитическое отслеживание.</p>
-        <h2>Онлайн-сервисы</h2>
+        <p>
+          Аккаунт Roamlet не нужен. Браузер хранит библиотеку маршрутов, черновик, настройки,
+          подтверждение по документам и сведения о подключениях. Ручное планирование, импорт и
+          экспорт GPX, а также работа с локальными резервными копиями выполняются на устройстве.
+          Браузер может кешировать файлы приложения для офлайн-работы. Сохранённый прогноз можно
+          использовать до 24 часов.
+        </p>
+        <p>
+          Roamlet не хранит библиотеку маршрутов на сервере, не загружает её автоматически и не
+          использует трекеры для рекламы или аналитики.
+        </p>
+        <h2>Что передаётся при использовании онлайн-функций</h2>
         <ul>
-          <li>При загрузке онлайн-карты её поставщики (обычно OpenStreetMap или OpenFreeMap) получают IP-адрес и запрошенную область. Геолокация запрашивается только по кнопке; перемещение карты к вашей позиции может изменить запрошенную область.</li>
-          <li>Автоматический расчёт передаёт точки и параметры через Roamlet в HeiGIT OpenRouteService. Поиск передаёт введённый текст тому же поставщику. Автоматический пересчёт после правок может передавать обновлённые точки.</li>
-          <li>При загрузке прогноза до пяти пар долготы и широты отправляются напрямую в Open-Meteo.</li>
-          <li>При использовании Google Drive и GitHub поставщики получают зашифрованные резервные копии и связанные метаданные файлов или репозитория. Roamlet обрабатывает токены поставщиков и зашифрованные файлы при передаче, но не получает пароль копии. Адрес Google идентифицирует подключённый аккаунт. При публикации в Google Calendar передаются название, описание, место, время и напоминание.</li>
-          <li>При использовании ИИ Roamlet передаёт ключ API и запрос выбранному поставщику: OpenAI, OpenRouter или DeepSeek. Чат может отправлять сообщение, сведения о маршруте, закреплённые условия и до двух недавних обменов. Названия и координаты не добавляются из контекста маршрута, но поставщик получит всё, что вы введёте. OpenRouter может передать запрос поставщику модели. Не вводите личные данные. Проверка ключа может расходовать квоту и не отправляет данные маршрута.</li>
+          <li>
+            <strong>Карта.</strong> Поставщик карты (обычно OpenStreetMap или OpenFreeMap) получает
+            ваш IP-адрес и сведения о запрошенной области. Roamlet запрашивает геолокацию только по
+            кнопке. При перемещении карты к вашему местоположению запрошенная область может
+            измениться.
+          </li>
+          <li>
+            <strong>Маршрутизация и поиск мест.</strong> Для расчёта или пересчёта маршрута Roamlet
+            передаёт точки и параметры в HeiGIT OpenRouteService. При поиске мест тому же поставщику
+            отправляется текст запроса.
+          </li>
+          <li>
+            <strong>Погода.</strong> При загрузке прогноза браузер отправляет координаты не более
+            пяти точек маршрута напрямую в Open-Meteo.
+          </li>
+          <li>
+            <strong>Облачные копии.</strong> При загрузке резервной копии Google Drive или GitHub
+            получает зашифрованный файл. Поставщик также обрабатывает сведения о файлах или
+            репозитории. Roamlet обрабатывает токены доступа и зашифрованные файлы при передаче, но
+            не получает пароль от копии.
+          </li>
+          <li>
+            <strong>Google Calendar.</strong> При публикации события Google получает его название,
+            описание, место, время и напоминание. Roamlet использует ваш адрес электронной почты
+            Google, чтобы определить подключённый аккаунт Drive или Calendar.
+          </li>
+          <li>
+            <strong>ИИ-помощник.</strong> При обращении к модели Roamlet передаёт ключ API и запрос
+            выбранному поставщику: OpenAI, OpenRouter или DeepSeek. Запрос из чата может содержать
+            сообщение, показатели маршрута, закреплённые условия и до двух последних пар сообщений.
+            Roamlet не добавляет в контекст чата сохранённые названия и координаты, но поставщик
+            получит их, если вы укажете их сами. OpenRouter может передать запрос поставщику модели.
+            Не отправляйте в чат конфиденциальные данные. Проверка ключа может расходовать квоту
+            поставщика, но не отправляет данные маршрута.
+          </li>
         </ul>
         <h2>Хостинг, cookies и сроки хранения</h2>
-        <p>Vercel размещает приложение и обрабатывает сетевые запросы и технические метаданные. <a href="https://vercel.com/docs/logs/runtime#limits">Опубликованный срок хранения runtime-логов на Hobby</a> — один час; он не распространяется на все записи платформы и других поставщиков. Диагностика приложения рассчитана на технические метаданные, а не на запись содержимого маршрутов или учётных данных. Поставщики могут обрабатывать данные в других странах и хранить их по своим правилам.</p>
-        <p>Подключения используют краткосрочные cookies входа и зашифрованные cookies сессии: Google — до часа, GitHub — до восьми часов, запомненное подключение ИИ — до семи дней по выбору пользователя. Cookie выбранного календаря Google может сохраняться до 365 дней. Без запоминания ключ ИИ остаётся в текущей вкладке. Подтверждение ознакомления хранится только в браузере до очистки данных или запроса подтверждения новой версии; в Roamlet оно не отправляется.</p>
-        <h2>Ваши действия</h2>
-        <p>Удаляйте маршруты в приложении или очищайте данные сайта; предварительно экспортируйте нужные маршруты. Подключения можно отключить или отозвать доступ в аккаунте поставщика. Отключение не удаляет уже созданные облачные копии и события: управляйте ими отдельно, если поставщик это позволяет. По вопросам доступа, исправления, удаления или реализации других применимых прав пишите по адресу выше. Данные, хранящиеся только в браузере или у поставщика, могут быть недоступны оператору.</p>
+        <p>
+          Vercel размещает Roamlet и обрабатывает поступающие к нему запросы и технические сведения
+          о них. В документации Vercel указан
+          <a href="https://vercel.com/docs/logs/runtime#limits"
+            >один час хранения журналов выполнения функций на тарифе Hobby</a
+          >. Этот срок не относится к другим данным Vercel и сторонних поставщиков. Журналы
+          приложения предназначены для диагностики и рассчитаны на запись технических сведений, а не
+          содержимого запросов маршрутизации или учётных данных.
+        </p>
+        <p>
+          Дополнительные подключения используют краткосрочные cookie для входа и зашифрованные
+          cookie сессии. Сессия Google действует до часа, GitHub — до восьми часов. Ключ ИИ остаётся
+          в текущей вкладке, если вы не выбрали сохранить его в зашифрованном cookie на срок до семи
+          дней. Отдельный зашифрованный cookie Google Calendar может до 365 дней хранить информацию
+          о выбранном календаре. Токена доступа в нём нет.
+        </p>
+        <p>
+          Подтверждение по документам хранится только в браузере и не отправляется в Roamlet.
+          Приложение может запросить его снова после очистки данных сайта или при обновлении
+          документов. Сторонние поставщики могут обрабатывать данные в других странах и хранить их
+          по своим правилам.
+        </p>
+        <h2>Как управлять своими данными</h2>
+        <p>
+          Удаляйте отдельные маршруты в приложении или очищайте данные сайта в браузере. Сначала
+          экспортируйте важные маршруты. Чтобы перестать пользоваться интеграцией, отключите её в
+          Roamlet. Чтобы отозвать разрешения, используйте настройки аккаунта поставщика. Отключение
+          не удаляет облачные копии или события календаря: управляйте ими отдельно, если поставщик
+          это позволяет.
+        </p>
+        <p>
+          Для запросов о доступе, исправлении, удалении данных или реализации других применимых прав
+          используйте указанный выше email. Данные, которые хранятся только в вашем браузере или у
+          поставщика, могут быть недоступны оператору.
+        </p>
       </section>
     </main>
   </body>

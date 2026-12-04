@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ArrowUpRight,
   Menu,
   Check,
   CircleHelp,
@@ -13,8 +14,10 @@ import {
   Sun,
   Plug,
   Download,
+  FileText,
   BotMessageSquare,
   Settings,
+  ShieldCheck,
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
@@ -36,6 +39,8 @@ import { Dialog } from './Dialog';
 import { Notification } from './Notification';
 import { loadPreferences, resetPreferences, PREFERENCES_ERROR_EVENT } from '../domain/preferences';
 import { LEGAL_DOCUMENTS, legalDocumentHref } from '../domain/disclaimer';
+
+const legalIcons = { 'Terms of use': FileText, 'Privacy policy': ShieldCheck };
 
 interface Props {
   onNewRoute: () => void;
@@ -341,13 +346,19 @@ export function HeaderMenu({
             <CircleHelp size={18} aria-hidden="true" />
             <span>{t('Help and data sources')}</span>
           </DropdownMenuItem>
-          {LEGAL_DOCUMENTS.map(({ title, path }) => (
-            <DropdownMenuItem asChild key={path} className="header-menu-item">
-              <a href={legalDocumentHref(path, i18n.language)} target="_blank" rel="noopener">
-                <span>{t(title)}</span>
-              </a>
-            </DropdownMenuItem>
-          ))}
+          <DropdownMenuSeparator className="header-menu-separator" />
+          {LEGAL_DOCUMENTS.map(({ title, path }) => {
+            const Icon = legalIcons[title];
+            return (
+              <DropdownMenuItem asChild key={path} className="header-menu-item">
+                <a href={legalDocumentHref(path, i18n.language)} target="_blank" rel="noopener">
+                  <Icon aria-hidden="true" />
+                  <span>{t(title)}</span>
+                  <ArrowUpRight className="header-menu-external" aria-hidden="true" />
+                </a>
+              </DropdownMenuItem>
+            );
+          })}
         </DropdownMenuContent>
       </DropdownMenu>
       {preferencesError && (

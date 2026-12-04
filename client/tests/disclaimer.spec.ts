@@ -105,9 +105,31 @@ for (const language of ['en', 'ru']) {
         .click();
       expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('acknowledged');
       await page.reload();
-      await expect(
-        page.getByRole('button', { name: language === 'en' ? 'Menu' : 'Меню', exact: true }),
-      ).toBeVisible();
+      const menuButton = page.getByRole('button', {
+        name: language === 'en' ? 'Menu' : 'Меню',
+        exact: true,
+      });
+      await menuButton.click();
+      const menu = page.getByRole('menu');
+      const help = menu.getByRole('menuitem', {
+        name: language === 'en' ? 'Help and data sources' : 'Помощь и источники данных',
+      });
+      const helpLabel = await help.locator('span').elementHandle();
+      for (const path of ['terms', 'privacy']) {
+        const item = menu.locator(`a[href="/legal/${path}.html#${language}"]`);
+        await expect(item).toHaveAttribute('target', '_blank');
+        await expect(item).toBeInViewport({ ratio: 1 });
+        const layout = await item.evaluate((element, helpText) => {
+          const label = element.querySelector('span')!.getBoundingClientRect();
+          const arrow = element.querySelector('svg:last-child')!.getBoundingClientRect();
+          return {
+            offset: label.left - helpText.getBoundingClientRect().left,
+            gap: arrow.left - label.right,
+          };
+        }, helpLabel);
+        expect(layout.offset).toBeCloseTo(0, 0);
+        expect(layout.gap).toBeGreaterThan(0);
+      }
       await expect(dialog).toHaveCount(0);
       await page.evaluate((key) => localStorage.removeItem(key), key);
       await page.reload();

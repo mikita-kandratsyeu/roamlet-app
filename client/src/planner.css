@@ -56,6 +56,12 @@
   height: 18px;
   color: currentColor;
 }
+.header-menu-panel .header-menu-item .header-menu-external {
+  width: 14px;
+  height: 14px;
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+}
 .header-menu-panel .header-menu-separator {
   flex-shrink: 0;
   margin: 0;

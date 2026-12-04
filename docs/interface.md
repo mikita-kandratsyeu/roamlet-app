@@ -10,6 +10,8 @@ The first-run tour starts with the mandatory safety notice in the same dialog. I
 
 The tour shows **Back** only from the second step onward. Returning to the first step moves keyboard focus to **Next step**.
 
+The main menu groups **Terms of use** and **Privacy policy** below Help, with aligned icons and an arrow indicating that each document opens in a new tab.
+
 The application has a minimum layout width of 320 CSS pixels, including the library and comparison screens. Narrower browser windows produce horizontal scrolling instead of further shrinking the layout.
 
 On mobile (up to 700 px), the planner has three sizes: a compact route header, a planning panel balanced with the map, and an expanded editing panel. Tap the header to show/hide planning, use the separate expand/restore button, or swipe vertically on the header to move one size at a time. Swiping the planner content still scrolls it, not the sheet. Focusing a text field expands the panel to give editing more room; the map remains visible. On short screens the two open sizes share the available height. Compact mode hides the content and footer, retains the route summary and preserves inputs; reopen the panel for save/export/import. Its summary uses personal total time when available and flags outdated routes instead of presenting stale statistics. Panel collapse retains the existing local preference; the expanded editing size is temporary. On desktop and mobile, the footer keeps the labeled Save route action and 44 px export/import icon buttons on one row. Both icon actions retain accessible names and tooltips; import remains available after planning. While importing, a spinner, announced status and a cancel icon preserve the existing cancellation flow.
