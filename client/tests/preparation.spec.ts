@@ -132,6 +132,9 @@ test('schedule edits persist and do not reroute; arrivals cross midnight', async
   });
   await page.locator('.planner-details > summary').filter({ hasText: 'Route schedule' }).click();
   const schedule = page.getByRole('region', { name: 'Route schedule', exact: true });
+  await expect(schedule.getByRole('heading', { name: '1. Start', exact: true })).toBeVisible();
+  await expect(schedule.getByText('47.26000, 11.40000', { exact: true })).toBeVisible();
+  await expect(schedule.getByRole('heading', { name: '2. Finish', exact: true })).toBeVisible();
   const departure = schedule.getByTestId('departure-local');
   await departure.fill('2026-10-29T23:59', { force: true });
   await departure.press('Enter');

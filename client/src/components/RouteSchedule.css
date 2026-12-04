@@ -65,7 +65,15 @@
 }
 .route-schedule-list h4 {
   margin: 0;
-  font-size: var(--font-size-label, 13px);
+  font-size: var(--font-size-control, 14px);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.route-schedule-position {
+  margin: 2px 0 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper, 12px);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .route-schedule-times {

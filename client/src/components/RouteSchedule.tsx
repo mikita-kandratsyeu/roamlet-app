@@ -132,9 +132,11 @@ function DepartureField({
 }
 function PauseField({
   waypoint,
+  pointLabel,
   onCommit,
 }: {
   waypoint: Waypoint;
+  pointLabel: string;
   onCommit: RouteScheduleProps['onWaypointPause'];
 }) {
   const { t } = useTranslation();
@@ -154,7 +156,7 @@ function PauseField({
         type="text"
         inputMode="numeric"
         {...field}
-        aria-label={`${t('Pause (minutes)')}: ${waypoint.name}`}
+        aria-label={`${t('Pause (minutes)')}: ${pointLabel}`}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? `${id}-error` : undefined}
       />
@@ -245,48 +247,61 @@ export function RouteSchedule({
         <p className="route-schedule-notice">{t(reasons[schedule.unavailable])}</p>
       )}
       <ol className="route-schedule-list">
-        {schedule.rows.map((row, index) => (
-          <li key={`${contextKey ?? route?.id}:${row.waypoint.id}`}>
-            <h4>
-              {index + 1}. {row.waypoint.name || t('Waypoint')}
-            </h4>
-            <dl className="route-schedule-times">
-              <div>
-                <dt>{t('Arrival')}</dt>
-                <dd>
-                  {time(row.arrivalLocal, row.arrivalOffsetMinutes)}
-                  {row.dayOffset !== null && row.dayOffset > 0 && (
-                    <span className="route-schedule-day">
-                      {t('Day +{{count}}', { count: row.dayOffset })}
-                    </span>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('Departure after pause')}</dt>
-                <dd>{time(row.departureLocal, row.departureOffsetMinutes)}</dd>
-              </div>
-            </dl>
-            <PauseField waypoint={row.waypoint} onCommit={onWaypointPause} />
-            {onWaypointStopKind && (
-              <div className="route-schedule-stop-kind">
-                <span>
-                  {row.waypoint.stopKind && <StopIcon kind={row.waypoint.stopKind} />}
-                  {t('Stop type')}
-                </span>
-                <PlannerChoice<StopKind | ''>
-                  label={`${t('Stop type')}: ${row.waypoint.name || index + 1}`}
-                  value={row.waypoint.stopKind ?? ''}
-                  options={stopOptions}
-                  onChange={(value) => onWaypointStopKind(row.waypoint.id, value || undefined)}
-                />
-              </div>
-            )}
-            {row.unavailable && row.unavailable !== schedule.unavailable && (
-              <p className="fine-print">{t(reasons[row.unavailable])}</p>
-            )}
-          </li>
-        ))}
+        {schedule.rows.map((row, index) => {
+          const { waypoint } = row;
+          const [longitude, latitude] = waypoint.coordinate;
+          const position = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          const name = waypoint.name.trim();
+          const hasName = Boolean(name && name !== position);
+          const label = hasName
+            ? name
+            : t(index === 0 ? 'Start' : index === schedule.rows.length - 1 ? 'Finish' : 'Waypoint');
+          const title = `${index + 1}. ${label}`;
+          const pointLabel = hasName ? name : title;
+          return (
+            <li key={`${contextKey ?? route?.id}:${waypoint.id}`}>
+              <header>
+                <h4>{title}</h4>
+                {!hasName && <p className="route-schedule-position">{position}</p>}
+              </header>
+              <dl className="route-schedule-times">
+                <div>
+                  <dt>{t('Arrival')}</dt>
+                  <dd>
+                    {time(row.arrivalLocal, row.arrivalOffsetMinutes)}
+                    {row.dayOffset !== null && row.dayOffset > 0 && (
+                      <span className="route-schedule-day">
+                        {t('Day +{{count}}', { count: row.dayOffset })}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Departure after pause')}</dt>
+                  <dd>{time(row.departureLocal, row.departureOffsetMinutes)}</dd>
+                </div>
+              </dl>
+              <PauseField waypoint={waypoint} pointLabel={pointLabel} onCommit={onWaypointPause} />
+              {onWaypointStopKind && (
+                <div className="route-schedule-stop-kind">
+                  <span>
+                    {row.waypoint.stopKind && <StopIcon kind={row.waypoint.stopKind} />}
+                    {t('Stop type')}
+                  </span>
+                  <PlannerChoice<StopKind | ''>
+                    label={`${t('Stop type')}: ${pointLabel}`}
+                    value={row.waypoint.stopKind ?? ''}
+                    options={stopOptions}
+                    onChange={(value) => onWaypointStopKind(row.waypoint.id, value || undefined)}
+                  />
+                </div>
+              )}
+              {row.unavailable && row.unavailable !== schedule.unavailable && (
+                <p className="fine-print">{t(reasons[row.unavailable])}</p>
+              )}
+            </li>
+          );
+        })}
       </ol>
       <p className="route-schedule-finish">
         <strong>{t('Route end after all pauses')}</strong>{' '}

@@ -18,6 +18,35 @@ const props = (): RouteScheduleProps => ({ route, waypoints: route.waypoints,
   onDepartureLocal: vi.fn(), onWaypointPause: vi.fn() });
 beforeEach(async () => { await act(async () => { await i18n.changeLanguage('en'); }); });
 afterEach(cleanup);
+
+it('labels coordinate-only stops by position and preserves saved names in the schedule', async () => {
+  await act(async () => {
+    await i18n.changeLanguage('ru');
+  });
+  render(
+    <RouteSchedule
+      {...props()}
+      departureLocal={undefined}
+      waypoints={[
+        { id: 'a', name: '52.45218, 31.01631', coordinate: [31.01631, 52.45218] },
+        { id: 'b', name: '', coordinate: [31.013, 52.43079] },
+        { id: 'c', name: 'Лесная тропа', coordinate: [31.014, 52.431] },
+        { id: 'd', name: '52.42100, 31.01500', coordinate: [31.015, 52.421] },
+      ]}
+    />,
+  );
+  const rows = screen.getAllByRole('listitem');
+  expect(rows.map((row) => within(row).getByRole('heading').textContent)).toEqual([
+    '1. Старт',
+    '2. Точка',
+    '3. Лесная тропа',
+    '4. Финиш',
+  ]);
+  expect(within(rows[0]).getByText('52.45218, 31.01631')).toBeVisible();
+  expect(within(rows[1]).getByLabelText('Пауза (минуты): 2. Точка')).toBeEnabled();
+  expect(within(rows[2]).queryByText('52.43100, 31.01400')).not.toBeInTheDocument();
+});
+
 it('keeps one departure field with calendar actions across edits and route switches', async () => {
   const consoleError = vi.spyOn(console, 'error');
   const callbacks = props();

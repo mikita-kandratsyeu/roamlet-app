@@ -34,6 +34,8 @@ Acknowledgement is stored separately from preferences under `roamlet:disclaimer:
 
 ## Route schedules, comparison and climb analysis
 
+The schedule keeps saved waypoint names. Unnamed or coordinate-only points show their position in the route (start, waypoint, or finish), with coordinates below.
+
 In **Route actions → Compare time scenarios**, select a **Desired arrival deadline** to see the latest departure for the current plan. This field uses the same date and time picker as **Route schedule**, including **Now** and **Clear**. Roamlet subtracts the upper time estimate, including pauses once, using the displayed device time zone. The calculation works offline, does not set the route's departure, and is unavailable if the time range is missing or the local deadline is ambiguous or skipped by a clock change. It is a planning estimate, not a guaranteed arrival time.
 
 **Weather along the route** is a separate collapsed panel next to Route schedule. Choose a departure date/time there, then explicitly select **Load forecast**. One request sends at most five points along the route (longitude/latitude only, without elevation) directly to [Open-Meteo](https://open-meteo.com/en/docs), without cookies or referrer. Points are at least 10 km apart, so a short route sends only its start. Opening the panel, editing dates and planning routes never automatically request weather. No API key, backend or additional dependency is required. The free endpoint is for non-commercial use, subject to [provider limits and terms](https://open-meteo.com/en/pricing); commercial deployments require an appropriate subscription. Attribution links to Open-Meteo and CC BY 4.0 remain visible.
