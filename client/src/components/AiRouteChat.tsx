@@ -40,6 +40,7 @@ import { AiRouteSummaryPreview } from './AiRouteReview';
 import { AiNamedRouteProposal } from './AiNamedRouteProposal';
 import { Dialog } from './Dialog';
 import { Button } from './ui/button';
+import { Kbd } from './ui/kbd';
 import { Textarea } from './ui/textarea';
 import './AiRouteChat.css';
 
@@ -927,9 +928,9 @@ export function AiRouteChat({
             <small>{disclosure}</small>
           </details>
           {!chat.stale && (
-            <kbd className="route-chat-keys" aria-hidden="true" title={t('Enter to send')}>
+            <Kbd className="route-chat-keys pointer-events-auto" aria-hidden="true" title={t('Enter to send')}>
               Enter
-            </kbd>
+            </Kbd>
           )}
         </div>
         <span className="sr-only" id={`${id}-disclosure`}>

@@ -654,11 +654,7 @@
 
 @media (min-width: 701px) and (hover: hover) and (pointer: fine) {
   .route-chat-privacy:not([open]) ~ .route-chat-keys {
-    display: inline-block;
-    padding: 1px 6px;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    font: inherit;
+    display: inline-flex;
   }
 }
 

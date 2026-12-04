@@ -587,7 +587,7 @@ test('coordinate fields support pair paste, inline correction and aligned mobile
   }
 });
 
-test('history controls exist only on the map', async ({ page }) => {
+test('history controls exist only on the map', async ({ page }, testInfo) => {
   await mapTool(page, 'Undo');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Redo', exact: true })).toHaveCount(1);
@@ -596,6 +596,17 @@ test('history controls exist only on the map', async ({ page }) => {
   );
   await expect(page.locator('.map-undo-tool')).toBeVisible();
   await expect(page.locator('.map-redo-tool')).toBeVisible();
+  if (testInfo.project.name === 'desktop') {
+    await clickMapTool(page, 'Manual drawing');
+    await page.getByRole('textbox', { name: 'Latitude', exact: true }).fill('47.26, 11.4');
+    await page.getByRole('button', { name: 'Add coordinates', exact: true }).click();
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    await expect(undo).toBeEnabled();
+    await undo.focus();
+    await expect(page.locator('.map-history-tooltip > kbd')).toHaveText(/^(⌘Z|Ctrl\+Z)$/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.map-history-tooltip')).toHaveCount(0);
+  }
 });
 
 test('stop selection highlights the whole card without a text pill or layout shift', async ({

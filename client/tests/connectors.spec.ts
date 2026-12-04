@@ -318,6 +318,9 @@ test('route chat leaves the map available and retains messages when collapsed', 
   const resizeHandle = page.getByRole('separator', { name: 'Resize route chat' });
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(chat.getByRole('heading', { name: 'Route chat', exact: true })).toBeFocused();
+  const enterHint = chat.locator('kbd[data-slot="kbd"]').filter({ hasText: 'Enter' });
+  if (testInfo.project.use.isMobile) await expect(enterHint).toBeHidden();
+  else await expect(enterHint).toBeVisible();
   const header = chat.locator('.route-chat-header');
   const pinned = header.getByRole('button', { name: 'Pinned conditions' });
   await expect(pinned.locator('+ button')).toHaveAccessibleName('Clear chat');

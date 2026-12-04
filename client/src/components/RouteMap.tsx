@@ -2,9 +2,10 @@ import './map-controls.css';
 import { lineFeatures, pointFeature, routeAnnotations } from '../domain/mapAnnotations';
 import { observeSettledMapResize } from '../domain/mapResize';
 import { Button } from './ui/button';
+import { Kbd } from './ui/kbd';
 import { CompassIcon } from './CompassIcon';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
-import { Popover } from 'radix-ui';
+import { Popover, Tooltip } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
 import { OfflineRoutePreview } from './OfflineRoutePreview';
 import { createPortal } from 'react-dom';
@@ -1295,6 +1296,7 @@ export function RouteMap(props: Props) {
       </Button>
     </>
   );
+  const macKeyboard = /Mac/.test(navigator.platform);
   const editingControls = props.comparisonMode ? null : (
     <>
       <Button
@@ -1310,40 +1312,65 @@ export function RouteMap(props: Props) {
         <Ruler size={20} aria-hidden="true" />
         {compactControls && <span>{t('Manual drawing')}</span>}
       </Button>
-      {props.editable && (props.onUndo || props.canUndo !== undefined) && (
-        <Button
-          className="map-control map-undo-tool"
-          variant="outline"
-          size="icon"
-          aria-label={t(
-            props.manualDrawing && props.canUndo === undefined ? 'Undo last point' : 'Undo',
-          )}
-          title={t(props.manualDrawing && props.canUndo === undefined ? 'Undo last point' : 'Undo')}
-          disabled={!props.onUndo || props.canUndo === false}
-          onClick={props.onUndo}
-        >
-          <Undo2 size={18} aria-hidden="true" />
-          {compactControls && (
-            <span>
-              {t(props.manualDrawing && props.canUndo === undefined ? 'Undo last point' : 'Undo')}
-            </span>
-          )}
-        </Button>
-      )}
-      {props.editable && (props.onRedo || props.canRedo !== undefined) && (
-        <Button
-          className="map-control map-redo-tool"
-          variant="outline"
-          size="icon"
-          aria-label={t('Redo')}
-          title={t('Redo')}
-          disabled={!props.onRedo || props.canRedo === false}
-          onClick={props.onRedo}
-        >
-          <Redo2 size={18} aria-hidden="true" />
-          {compactControls && <span>{t('Redo')}</span>}
-        </Button>
-      )}
+      <Tooltip.Provider>
+        {props.editable &&
+          [
+            {
+              action: 'undo',
+              label: t(
+                props.manualDrawing && props.canUndo === undefined ? 'Undo last point' : 'Undo',
+              ),
+              perform: props.onUndo,
+              available: props.canUndo,
+              Icon: Undo2,
+            },
+            {
+              action: 'redo',
+              label: t('Redo'),
+              perform: props.onRedo,
+              available: props.canRedo,
+              Icon: Redo2,
+            },
+          ].map(({ action, label, perform, available, Icon }) => {
+            if (!perform && available === undefined) return null;
+            const disabled = !perform || available === false;
+            const redo = action === 'redo';
+            const shortcut = `${macKeyboard ? 'Meta' : 'Control'}+${redo ? 'Shift+' : ''}Z`;
+            const shortcutLabel = `${macKeyboard ? '⌘' : 'Ctrl+'}${redo ? (macKeyboard ? '⇧' : 'Shift+') : ''}Z`;
+            const button = (
+              <Button
+                key={action}
+                className={`map-control map-${action}-tool`}
+                variant="outline"
+                size="icon"
+                aria-label={label}
+                aria-keyshortcuts={shortcut}
+                title={disabled || compactControls ? label : undefined}
+                disabled={disabled}
+                onClick={perform}
+              >
+                <Icon size={18} aria-hidden="true" />
+                {compactControls && <span>{label}</span>}
+              </Button>
+            );
+            if (compactControls || disabled) return button;
+            return (
+              <Tooltip.Root key={action}>
+                <Tooltip.Trigger asChild>{button}</Tooltip.Trigger>
+                <Tooltip.Portal>
+                  <Tooltip.Content
+                    side="left"
+                    sideOffset={8}
+                    className="map-history-tooltip z-40 items-center gap-2 rounded-md border border-border bg-popover px-2 py-1.5 text-xs text-popover-foreground shadow-sm"
+                  >
+                    {label}
+                    <Kbd>{shortcutLabel}</Kbd>
+                  </Tooltip.Content>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+            );
+          })}
+      </Tooltip.Provider>
     </>
   );
   return (

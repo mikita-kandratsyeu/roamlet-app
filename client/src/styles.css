@@ -1134,6 +1134,14 @@ textarea::placeholder {
 .map-control:hover:not(:disabled) {
   background: var(--muted);
 }
+.map-history-tooltip {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .map-history-tooltip {
+    display: flex;
+  }
+}
 .map-control:focus-visible,
 .maplibregl-ctrl-attrib-button:focus-visible,
 .maplibregl-canvas:focus-visible {
