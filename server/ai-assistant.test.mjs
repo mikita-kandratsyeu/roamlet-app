@@ -157,9 +157,25 @@ test('all AI providers can run bounded local chat tools before replying', async 
                 ],
               },
             ]);
+          if (provider === 'openrouter' && requests.length === 2)
+            return providerStream([
+              { choices: [{ delta: { content: '{"text":"Unverified.","plan":["P1","P9"]}' } }] },
+              { choices: [{ delta: {}, finish_reason: 'stop' }] },
+            ]);
           return providerStream([
             { choices: [{ delta: { content: '{"target":null,"text":"You may ' } }] },
-            { choices: [{ delta: { content: 'overrun."}' } }] },
+            {
+              choices: [
+                {
+                  delta: {
+                    content:
+                      provider === 'openrouter'
+                        ? 'overrun.","plan":["P1","L1","P2"]}'
+                        : 'overrun."}',
+                  },
+                },
+              ],
+            },
             { choices: [{ delta: {}, finish_reason: 'stop' }] },
           ]);
         },
@@ -186,15 +202,25 @@ test('all AI providers can run bounded local chat tools before replying', async 
       assert.equal(result.status, 200);
       assert.equal(result.headers['Content-Type'], 'application/x-ndjson; charset=utf-8');
       assert.deepEqual(result.events, [
-        { delta: 'Checking the facts…' },
-        { reset: true },
         { progress: 'compare_time_budget' },
         { progress: 'prepare_place_search' },
-        { delta: 'You may ' },
-        { delta: 'overrun.' },
       ]);
-      assert.deepEqual(result.body, { answer: { text: 'You may overrun.', target: null } });
-      assert.equal(requests.length, 2);
+      assert.deepEqual(result.body, {
+        answer: {
+          text: 'You may overrun.',
+          target: null,
+          ...(provider === 'openrouter' && {
+            plan: ['P1', 'L1', 'P2'],
+            placeQueries: [{ name: 'North Park' }],
+          }),
+        },
+      });
+      assert.equal(requests.length, provider === 'openrouter' ? 3 : 2);
+      if (provider === 'openrouter') {
+        assert.equal(requests[2].tools, undefined);
+        assert.deepEqual(requests[2].messages.slice(0, -1), requests[1].messages);
+        assert.match(requests[2].messages.at(-1).content, /invalid stop references/);
+      }
       assert.deepEqual(
         requests[0].tools.map((tool) => tool.function.name),
         ['compare_time_budget', 'prepare_place_search'],
@@ -503,7 +529,7 @@ test('route chat only proposes known stops and accepts plain-text model replies 
   });
 });
 
-test('route chat streams multi-paragraph replies beyond the former character cap', async () => {
+test('route chat validates multi-paragraph replies from the provider stream without publishing drafts', async () => {
   const answer = [
     'Первый абзац. '.repeat(40).trim(),
     'Второй абзац. '.repeat(40).trim(),
@@ -532,7 +558,52 @@ test('route chat streams multi-paragraph replies beyond the former character cap
     { accept: 'application/x-ndjson' },
   );
   assert.deepEqual(result.body, { answer: { text: answer, target: null } });
-  assert.deepEqual(result.events, [{ delta: answer }]);
+  assert.deepEqual(result.events, []);
+});
+
+test('chat repairs malformed model replies once without exposing the draft', async () => {
+  for (const corrected of ['{"text":"Corrected answer.","target":null}', '{"text":']) {
+    const calls = [];
+    const handler = createAiAssistantHandler({
+      enabled: () => true,
+      logger: () => {},
+      fetcher: async (_url, { body, signal }) => {
+        calls.push({ payload: JSON.parse(body), signal });
+        return providerStream([
+          {
+            choices: [
+              { delta: { content: calls.length === 1 ? '{"text":"Unverified"' : corrected } },
+            ],
+          },
+          { choices: [{ delta: {}, finish_reason: 'stop' }] },
+        ]);
+      },
+    });
+    const result = await request(
+      handler,
+      {
+        ...base,
+        action: 'chat',
+        language: 'en',
+        summary: null,
+        pointCount: 0,
+        messages: [{ role: 'user', content: 'How should I plan?' }],
+      },
+      { accept: 'application/x-ndjson' },
+    );
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].signal, calls[0].signal);
+    assert.equal(calls[1].payload.tools, undefined);
+    assert.match(calls[1].payload.messages.at(-1).content, /expected format/);
+    assert.deepEqual(result.events, []);
+    if (corrected.endsWith('}'))
+      assert.deepEqual(result.body.answer, { text: 'Corrected answer.', target: null });
+    else {
+      assert.equal(result.status, 502);
+      assert.equal(result.body.error.code, 'invalid-chat');
+      assert.equal(result.body.answer, undefined);
+    }
+  }
 });
 
 test('route chat accepts long prior replies within its bounded request body', async () => {
@@ -562,6 +633,63 @@ test('route chat accepts long prior replies within its bounded request body', as
   });
   assert.equal(result.status, 200);
   assert.equal(forwarded[2].content, previousAnswer);
+});
+
+test('chat does not attempt a correction on quota, refusal, or an explicit planning limitation', async () => {
+  const cases = [
+    [() => new Response(null, { status: 429 }), 429, 'quota'],
+    [
+      () =>
+        providerStream([
+          { choices: [{ delta: { refusal: 'I cannot help with that.' } }] },
+          { choices: [{ delta: {}, finish_reason: 'stop' }] },
+        ]),
+      502,
+      'invalid-chat',
+    ],
+    [
+      () =>
+        providerStream([
+          {
+            choices: [
+              {
+                delta: { content: '{"text":"I cannot propose that edit.","planUnavailable":true}' },
+              },
+            ],
+          },
+          { choices: [{ delta: {}, finish_reason: 'stop' }] },
+        ]),
+      200,
+    ],
+  ];
+  for (const [respond, status, code] of cases) {
+    let calls = 0;
+    const handler = createAiAssistantHandler({
+      enabled: () => true,
+      logger: () => {},
+      fetcher: async () => {
+        calls++;
+        return respond();
+      },
+    });
+    const result = await request(
+      handler,
+      {
+        ...base,
+        action: 'chat',
+        language: 'en',
+        summary: null,
+        pointCount: 2,
+        messages: [{ role: 'user', content: 'Suggest a different finish.' }],
+      },
+      { accept: 'application/x-ndjson' },
+    );
+    assert.equal(calls, 1);
+    assert.equal(result.status, status);
+    if (code) assert.equal(result.body.error.code, code);
+    else assert.equal(result.body.answer.planUnavailable, true);
+    assert.deepEqual(result.events, []);
+  }
 });
 
 test('route chat reports truncated provider output without publishing text or proposed stops', async () => {

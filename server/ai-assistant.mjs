@@ -73,116 +73,7 @@ const errors = {
   unavailable: 'The AI provider could not complete the request.',
 };
 
-function readJsonString(source, start) {
-  if (source[start] !== '"') return null;
-  let value = '';
-  for (let index = start + 1; index < source.length; index++) {
-    const char = source[index];
-    if (char === '"') return { value, end: index + 1, complete: true };
-    if (char === '\\') {
-      const escape = source[index + 1];
-      if (escape === undefined) return { value, complete: false };
-      if (escape === 'u') {
-        const hex = source.slice(index + 2, index + 6);
-        if (hex.length < 4) return { value, complete: false };
-        if (!/^[\da-f]{4}$/i.test(hex)) return null;
-        value += String.fromCharCode(Number.parseInt(hex, 16));
-        index += 5;
-      } else {
-        const escapes = {
-          '"': '"',
-          '\\': '\\',
-          '/': '/',
-          b: '\b',
-          f: '\f',
-          n: '\n',
-          r: '\r',
-          t: '\t',
-        };
-        if (!Object.hasOwn(escapes, escape)) return null;
-        value += escapes[escape];
-        index++;
-      }
-    } else {
-      if (char.charCodeAt(0) < 0x20) return null;
-      value += char;
-    }
-  }
-  return { value, complete: false };
-}
-
-function skipJsonValue(source, start) {
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let index = start; index < source.length; index++) {
-    const char = source[index];
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (char === '\\') escaped = true;
-      else if (char === '"') inString = false;
-    } else if (char === '"') inString = true;
-    else if (char === '{' || char === '[') depth++;
-    else if (char === '}' || char === ']') {
-      if (depth === 0) return index;
-      depth--;
-    } else if (char === ',' && depth === 0) return index;
-  }
-  return null;
-}
-
-function streamedJsonText(source) {
-  let index = source.search(/\S/);
-  if (index < 0 || source[index] !== '{') return null;
-  index++;
-  while (index < source.length) {
-    while (/\s/.test(source[index] ?? '') || source[index] === ',') index++;
-    if (source[index] === '}' || index >= source.length) return null;
-    const key = readJsonString(source, index);
-    if (!key?.complete) return null;
-    index = key.end;
-    while (/\s/.test(source[index] ?? '')) index++;
-    if (source[index] !== ':') return null;
-    index++;
-    while (/\s/.test(source[index] ?? '')) index++;
-    if (key.value === 'text') {
-      const text = readJsonString(source, index);
-      return text ? text.value : null;
-    }
-    const end = skipJsonValue(source, index);
-    if (end === null) return null;
-    index = end;
-  }
-  return null;
-}
-
-function createChatTextEmitter(onText) {
-  let content = '';
-  let published = '';
-  let mode;
-  return {
-    add(chunk) {
-      content += chunk;
-      if (!mode) {
-        const first = content.search(/\S/);
-        if (first < 0) return;
-        mode = ['{', '[', '`'].includes(content[first]) ? 'json' : 'plain';
-      }
-      const text = mode === 'plain' ? content : streamedJsonText(content);
-      if (typeof text !== 'string' || !text.startsWith(published)) return;
-      const delta = text.slice(published.length);
-      published = text;
-      if (delta) onText(delta);
-    },
-    reset() {
-      content = '';
-      published = '';
-      mode = undefined;
-    },
-  };
-}
-
-async function readProviderChatStream(response, signal, onContent) {
+async function readProviderChatStream(response, signal) {
   if (
     !response.body ||
     response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !==
@@ -201,6 +92,7 @@ async function readProviderChatStream(response, signal, onContent) {
   let done = false;
   let finishReason = null;
   let content = '';
+  let refused = false;
   const cancel = () => void reader.cancel().catch(() => {});
   signal.addEventListener('abort', cancel, { once: true });
   const processEvent = () => {
@@ -221,10 +113,10 @@ async function readProviderChatStream(response, signal, onContent) {
       finishReason = choice.finish_reason;
     }
     const text = choice.delta.content;
+    if (typeof choice.delta.refusal === 'string' && choice.delta.refusal) refused = true;
     if (text !== undefined && text !== null) {
       if (typeof text !== 'string') throw new Error('Invalid provider stream.');
       content += text;
-      onContent(text);
     }
     if (choice.delta.tool_calls !== undefined) {
       if (!Array.isArray(choice.delta.tool_calls)) throw new Error('Invalid provider stream.');
@@ -306,6 +198,7 @@ async function readProviderChatStream(response, signal, onContent) {
           finish_reason: finishReason,
           message: {
             content: content || null,
+            ...(refused && { refusal: true }),
             ...(calls.size > 0 && { tool_calls: [...calls.values()] }),
           },
         },
@@ -1016,9 +909,11 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
   const requestedPlacement = explicitPlacementRequest(input);
   if (value === undefined && !['{', '[', '`'].includes(content[0]))
     return {
-      text: content,
-      target: null,
-      ...(requestedPlacement && { pendingPlace: requestedPlacement }),
+      answer: {
+        text: content,
+        target: null,
+        ...(requestedPlacement && { pendingPlace: requestedPlacement }),
+      },
     };
   if (
     !hasFields(value, ['text'], ['target', 'plan', 'edit', 'placeQueries', 'planUnavailable']) ||
@@ -1027,7 +922,7 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
   )
     return null;
   if (requestedPlacement)
-    return { text: value.text.trim(), target: null, pendingPlace: requestedPlacement };
+    return { answer: { text: value.text.trim(), target: null, pendingPlace: requestedPlacement } };
   const usesEdit = Object.hasOwn(value, 'edit');
   const edit = usesEdit && !Object.hasOwn(value, 'plan') ? value.edit : null;
   const isPlaceRef = (id) => typeof id === 'string' && /^L[1-9]\d?$/.test(id);
@@ -1060,19 +955,44 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
     placeQueries.length === 1
       ? placeQueries[0]
       : null;
-  const planUnavailable =
+  const rejectedProposal =
     pointCount !== undefined &&
     !validPlan &&
     !pendingPlace &&
-    (usesEdit || Object.hasOwn(value, 'plan') || value.planUnavailable === true);
+    (usesEdit || Object.hasOwn(value, 'plan'));
   return {
-    text: value.text.trim(),
-    target: !pendingPlace && targets.includes(value.target) ? value.target : null,
-    ...(plan && { plan }),
-    ...(plan && placeQueries.length && { placeQueries }),
-    ...(pendingPlace && { pendingPlace }),
-    ...(planUnavailable && { planUnavailable: true }),
+    rejectedProposal,
+    answer: {
+      text: value.text.trim(),
+      target: !pendingPlace && targets.includes(value.target) ? value.target : null,
+      ...(plan && { plan }),
+      ...(plan && placeQueries.length && { placeQueries }),
+      ...(pendingPlace && { pendingPlace }),
+      ...((rejectedProposal ||
+        (pointCount !== undefined &&
+          !validPlan &&
+          !pendingPlace &&
+          value.planUnavailable === true)) && {
+        planUnavailable: true,
+      }),
+    },
   };
+}
+
+function readChatChoice(choice, chat, input, preparedPlaces) {
+  const reason = choice?.finish_reason;
+  if (reason === 'length') return { error: 'incomplete-chat' };
+  if (
+    reason === 'content_filter' ||
+    reason === 'tool_calls' ||
+    choice?.message?.tool_calls ||
+    choice?.message?.refusal
+  )
+    return { error: 'invalid-chat' };
+  const text = choice?.message?.content;
+  const result =
+    typeof text === 'string' && text.trim() && readChatAnswer(text, chat, input, preparedPlaces);
+  return result || { correction: 'format' };
 }
 
 export function createAiAssistantHandler({
@@ -1088,8 +1008,6 @@ export function createAiAssistantHandler({
     const started = performance.now();
     let action = 'unknown';
     let streaming = false;
-    let streamedText = false;
-    let chatText;
     const acceptsNdjson = () =>
       header(req, 'accept')
         .split(',')
@@ -1116,11 +1034,6 @@ export function createAiAssistantHandler({
     };
     const progress = (event) => {
       if (!acceptsNdjson()) return;
-      if (streamedText) {
-        writeStreamEvent({ reset: true });
-        streamedText = false;
-      }
-      chatText?.reset();
       writeStreamEvent({ progress: event });
     };
     if (req.method !== 'POST') {
@@ -1213,13 +1126,6 @@ export function createAiAssistantHandler({
         chat && (explicitCoordinateInsertionProposal(input) ?? explicitStopRemovalProposal(input));
       const explicitProposal = explicitDirectEdit ?? (chat && explicitNamedRouteProposal(input));
       const streamChat = Boolean(chat && acceptsNdjson() && !explicitProposal);
-      if (streamChat) {
-        startStreaming();
-        chatText = createChatTextEmitter((delta) => {
-          writeStreamEvent({ delta });
-          streamedText = true;
-        });
-      }
       if (explicitDirectEdit) return finish(200, { answer: explicitDirectEdit });
       const question = check
         ? 'Reply with OK.'
@@ -1271,7 +1177,7 @@ export function createAiAssistantHandler({
         });
       const readChoice = (providerResponse) =>
         streamChat
-          ? readProviderChatStream(providerResponse, signal, (delta) => chatText.add(delta))
+          ? readProviderChatStream(providerResponse, signal)
           : readProviderJson(providerResponse, signal);
       const providerFailure = (response) => {
         void response.body?.cancel().catch(() => {});
@@ -1290,6 +1196,7 @@ export function createAiAssistantHandler({
       let choice = (await readChoice(response))?.choices?.[0];
       if (explicitProposal) return finish(200, { answer: explicitProposal });
       let preparedPlaces = [];
+      let chatDialogue = chat?.messages;
       if (chat && (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)) {
         const calls = readToolCalls(choice.message?.tool_calls, tools);
         if (!calls || choice.finish_reason !== 'tool_calls')
@@ -1311,30 +1218,60 @@ export function createAiAssistantHandler({
             ),
           };
         });
-        const next = await requestProvider(
-          [
-            ...chat.messages,
-            {
-              role: 'assistant',
-              content: null,
-              tool_calls: calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })),
-            },
-            ...results,
-            {
-              role: 'user',
-              content:
-                'Use the tool results to answer the original request. Return only the requested reply format. Do not call more tools.',
-            },
-          ],
-          false,
-        );
+        chatDialogue = [
+          ...chat.messages,
+          {
+            role: 'assistant',
+            content: null,
+            tool_calls: calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })),
+          },
+          ...results,
+          {
+            role: 'user',
+            content:
+              'Use the tool results to answer the original request. Return only the requested reply format. Do not call more tools.',
+          },
+        ];
+        const next = await requestProvider(chatDialogue, false);
         if (!next.ok) return providerFailure(next);
         choice = (await readChoice(next))?.choices?.[0];
-        if (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)
-          return fail(502, 'invalid-chat', 'provider');
       }
-      if (chat && choice?.finish_reason === 'length')
-        return fail(502, 'incomplete-chat', 'provider');
+      if (chat) {
+        let result = readChatChoice(choice, chat, input, preparedPlaces);
+        const rejectedProposal = result.rejectedProposal;
+        if (result.correction || rejectedProposal) {
+          signal.throwIfAborted();
+          const correction = rejectedProposal
+            ? 'The proposed route edit used invalid stop references, positions, or fields. Rebuild it using only the supplied stops and allowed edit format. If an edit is not possible, set "planUnavailable": true. If a detail is missing, ask a focused clarifying question.'
+            : 'The previous reply did not match the expected format.';
+          const next = await requestProvider(
+            [
+              ...chatDialogue,
+              {
+                role: 'user',
+                content: `${correction} Answer the original request. Return one JSON object with a nonempty "text" field and a "target" field, without a code fence. Do not call tools.`,
+              },
+            ],
+            false,
+          );
+          if (!next.ok) return providerFailure(next);
+          result = readChatChoice(
+            (await readChoice(next))?.choices?.[0],
+            chat,
+            input,
+            preparedPlaces,
+          );
+          if (
+            rejectedProposal &&
+            result.answer &&
+            !result.answer.plan &&
+            !result.answer.pendingPlace
+          )
+            result.answer.planUnavailable = true;
+        }
+        if (!result.answer) return fail(502, result.error ?? 'invalid-chat', 'provider');
+        return finish(200, { answer: result.answer });
+      }
       const text = choice?.message?.content;
       if (social) {
         const suggestion =
@@ -1344,23 +1281,14 @@ export function createAiAssistantHandler({
         if (!suggestion) return fail(502, 'invalid-social', 'provider');
         return reply(res, 200, { suggestion });
       }
-      if (typeof text !== 'string' || !text.trim() || (!chat && text.length > MAX_TEXT)) {
-        return fail(
-          502,
-          detailed ? 'invalid-review' : chat ? 'invalid-chat' : 'unavailable',
-          'provider',
-        );
+      if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
+        return fail(502, detailed ? 'invalid-review' : 'unavailable', 'provider');
       }
       if (comparing) {
         if (text.length > 1200) return fail(502, 'unavailable', 'provider');
         const explanation = normalizeComparisonDurations(text.trim(), input.language);
         if (explanation.length > 1200) return fail(502, 'unavailable', 'provider');
         return reply(res, 200, { explanation });
-      }
-      if (chat) {
-        const answer = readChatAnswer(text, chat, input, preparedPlaces);
-        if (!answer) return fail(502, 'invalid-chat', 'provider');
-        return finish(200, { answer });
       }
       if (detailed) {
         const review = readStructuredReview(text);

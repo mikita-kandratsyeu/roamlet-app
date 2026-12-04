@@ -42,7 +42,7 @@ yarn test:regression
 
 ## Live AI chat scenarios
 
-`yarn test:ai:live` is opt-in and is not part of CI, unit tests, or the regression gate. Run it once per provider with a scoped test key. It reports two groups separately: five route proposal/action contract scenarios and two Russian reply-quality checks (quoting the known distance concisely, and acknowledging missing route data without giving a numeric duration). The text checks are focused heuristics for these prompts, not character limits or a general quality score. Explicit coordinate insertion and numbered-stop removal are covered by server unit tests because they do not call a model. The live suite uses synthetic requests, does not call geocoding or mutate routes, and can send up to ten billable completion requests per run. A key is read only from the process environment and is not printed.
+`yarn test:ai:live` is opt-in and is not part of CI, unit tests, or the regression gate. Run it once per provider with a scoped test key. It reports two groups separately: five route proposal/action contract scenarios and two Russian reply-quality checks (quoting the known distance concisely, and acknowledging missing route data without giving a numeric duration). The text checks are focused heuristics for these prompts, not character limits or a general quality score. Explicit coordinate insertion and numbered-stop removal are covered by server unit tests because they do not call a model. The live suite uses synthetic requests, does not call geocoding or mutate routes, and can make up to three billable completion calls per scenario, including a possible tool follow-up and correction. A key is read only from the process environment and is not printed.
 
 From the repository root in Bash:
 

@@ -36,7 +36,6 @@ export function useAiRouteChat(
   const [firstCurrentTurn, setFirstCurrentTurn] = useState(0);
   const [submittedQuestion, setSubmittedQuestion] = useState('');
   const [progress, setProgress] = useState<AiChatProgress[]>([]);
-  const [streamingReply, setStreamingReply] = useState('');
   const [turns, setTurns] = useState<
     {
       question: string;
@@ -77,10 +76,6 @@ export function useAiRouteChat(
     }
   }, [stale, connectionChanged, online, pending, reset, submittedQuestion]);
 
-  useEffect(() => {
-    if (state.status !== 'pending') setStreamingReply('');
-  }, [state.status]);
-
   function send(text = draft) {
     const question = text.trim();
     if (
@@ -103,7 +98,6 @@ export function useAiRouteChat(
     setContext({ route, revision, connection, editablePoints });
     setSubmittedQuestion(question);
     setProgress([]);
-    setStreamingReply('');
     if (draft.trim() === question) setDraft('');
     function recordAnswer(answer: AiChatAnswer) {
       const coordinates = answer.plan ? chatCoordinates(messages) : [];
@@ -167,16 +161,9 @@ export function useAiRouteChat(
               if (!signal.aborted)
                 setProgress((current) => (current.includes(step) ? current : [...current, step]));
             },
-            onText: (text) => {
-              if (!signal.aborted) setStreamingReply((current) => current + text);
-            },
-            onTextReset: () => {
-              if (!signal.aborted) setStreamingReply('');
-            },
           },
         ),
       (answer) => {
-        setStreamingReply('');
         recordAnswer(
           answer.pendingPlace
             ? {
@@ -194,7 +181,6 @@ export function useAiRouteChat(
 
   function stop() {
     reset();
-    setStreamingReply('');
     setDraft((current) => current || submittedQuestion);
   }
 
@@ -208,7 +194,6 @@ export function useAiRouteChat(
 
   function clear() {
     reset();
-    setStreamingReply('');
     setContext(null);
     setTurns([]);
     setFirstCurrentTurn(0);
@@ -221,7 +206,6 @@ export function useAiRouteChat(
     draft,
     setDraft,
     submittedQuestion,
-    streamingReply,
     turns,
     state,
     stale,

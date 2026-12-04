@@ -363,7 +363,7 @@ it('aborts a stale request, ignores its late answer, and requires an explicit co
   expect(fetcher).toHaveBeenCalledOnce();
 });
 
-it('shows streamed answer text before the validated final answer arrives', async () => {
+it('keeps the waiting status visible without showing provisional text before the final answer', async () => {
   await i18n.changeLanguage('en');
   const encoder = new TextEncoder();
   let controller!: ReadableStreamDefaultController<Uint8Array>;
@@ -381,15 +381,16 @@ it('shows streamed answer text before the validated final answer arrives', async
   await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'How should I plan?');
   await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
   await act(async () => controller.enqueue(encoder.encode('{"delta":"Allow a short "}\n')));
-  expect(screen.getByRole('status')).toHaveTextContent('Allow a short');
+  expect(screen.getByRole('status')).toHaveTextContent('AI is replying');
+  expect(screen.queryByText('Allow a short')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Copy answer' })).not.toBeInTheDocument();
   await act(async () => {
     controller.enqueue(
-      encoder.encode('{"answer":{"text":"Allow a short break.","target":null}}\n'),
+      encoder.encode('{"reset":true}\n{"answer":{"text":"Allow a longer break.","target":null}}\n'),
     );
     controller.close();
   });
-  expect(await screen.findByText('Allow a short break.')).toBeVisible();
+  expect(await screen.findByText('Allow a longer break.')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Copy answer' })).toBeVisible();
 });
 
