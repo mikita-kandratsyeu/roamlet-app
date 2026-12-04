@@ -26,7 +26,8 @@
         .route-chat,
         .library-screen-header,
         .comparison-screen-panel,
-        .dialog.roamlet-dialog,
+        /* Keep the scroll-heavy social editor off the backdrop filter layer. */
+        .dialog.roamlet-dialog:where(:not(:has(.export-shell--image))),
         .header-menu-panel,
         .map-tools-panel,
         [data-slot='dropdown-menu-content'],

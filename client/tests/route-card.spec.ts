@@ -418,6 +418,30 @@ test('image export works with a yielded Canvas fallback when workers are unavail
   await expect(dialog).toHaveCount(0);
 });
 
+test('social export scrolls inside an unfiltered dialog with stationary controls', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Route actions' }).click();
+  await page.getByRole('menuitem', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export route' });
+  const format = dialog.getByRole('button', { name: 'Export format' });
+  await format.click();
+  await page.getByRole('menuitemradio', { name: 'For social media' }).click();
+  const body = dialog.locator('.dialog-body');
+  const action = dialog.getByRole('button', { name: 'Create preview' });
+  await expect(dialog).toHaveCSS('opacity', '1');
+  const formatBefore = await format.boundingBox();
+  const actionBefore = await action.boundingBox();
+
+  await body.hover();
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(dialog).toHaveAttribute('data-state', 'open');
+  await expect(dialog).toHaveCSS('backdrop-filter', 'none');
+  expect(await format.boundingBox()).toEqual(formatBefore);
+  expect(await action.boundingBox()).toEqual(actionBefore);
+});
+
 test('social export layout and shared scrollbars work in both languages and themes', async ({
   page,
 }, testInfo) => {
