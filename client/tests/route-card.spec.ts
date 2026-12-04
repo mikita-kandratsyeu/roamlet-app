@@ -418,7 +418,7 @@ test('image export works with a yielded Canvas fallback when workers are unavail
   await expect(dialog).toHaveCount(0);
 });
 
-test('social export scrolls inside an unfiltered dialog with stationary controls', async ({
+test('social export scrolls in both directions without moving or reanimating the dialog', async ({
   page,
 }) => {
   await page.getByRole('button', { name: 'Route actions' }).click();
@@ -429,14 +429,21 @@ test('social export scrolls inside an unfiltered dialog with stationary controls
   await page.getByRole('menuitemradio', { name: 'For social media' }).click();
   const body = dialog.locator('.dialog-body');
   const action = dialog.getByRole('button', { name: 'Create preview' });
-  await expect(dialog).toHaveCSS('opacity', '1');
+  await expect(dialog).toHaveCSS('scale', 'none');
+  const openedDialog = await dialog.elementHandle();
+  const scrollTop = () => body.evaluate((element) => element.scrollTop);
   const formatBefore = await format.boundingBox();
   const actionBefore = await action.boundingBox();
 
   await body.hover();
   await page.mouse.wheel(0, 500);
-  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  await expect(dialog).toHaveAttribute('data-state', 'open');
+  await expect.poll(scrollTop).toBeGreaterThan(0);
+  await page.mouse.wheel(0, -500);
+  await expect.poll(scrollTop).toBe(0);
+  expect(await openedDialog?.evaluate((element) => element.isConnected)).toBe(true);
+  expect(await openedDialog?.getAttribute('data-state')).toBe('open');
+  await expect(dialog).toHaveCSS('opacity', '1');
+  await expect(dialog).toHaveCSS('scale', 'none');
   await expect(dialog).toHaveCSS('backdrop-filter', 'none');
   expect(await format.boundingBox()).toEqual(formatBefore);
   expect(await action.boundingBox()).toEqual(actionBefore);
@@ -475,7 +482,7 @@ test('social export layout and shared scrollbars work in both languages and them
       await expect(dialog.locator('.dialog-footer .export-dialog-footer__actions')).toBeVisible();
       await expect(dialog).toHaveClass(/wide/);
       await expect(dialog).toHaveCSS('opacity', '1');
-      await expect(dialog).toHaveCSS('scale', '1');
+      await expect(dialog).toHaveCSS('scale', 'none');
       await expect(dialog).toHaveCSS(
         'padding-left',
         testInfo.project.name === 'mobile' ? '0px' : '28px',

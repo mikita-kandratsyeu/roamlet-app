@@ -112,6 +112,11 @@
   gap: 16px;
 }
 
+.dialog.roamlet-dialog.wide[data-state='open']:has(.export-format-nav) {
+  /* Release the opening animation's scale before scrolling the editor. */
+  animation-fill-mode: backwards;
+}
+
 .roamlet-dialog.wide:has(.export-format-nav) .dialog-header {
   align-items: center;
 }
