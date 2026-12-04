@@ -114,7 +114,9 @@ it('clears both creation and restore passwords when the provider target changes'
   await user.keyboard('{ArrowRight}');
   await user.type(screen.getByLabelText('Restore password'), 'restore-secret');
   await user.click(screen.getByRole('button', { name: 'Cloud backup' }));
-  await user.click(screen.getByRole('menuitemradio', { name: 'snapshot.roamlet · 1 KiB' }));
+  await user.click(
+    screen.getByRole('menuitemradio', { name: 'Date unknown · snapshot.roamlet · 1 KiB' }),
+  );
   expect(screen.getByRole('button', { name: 'Preview restoration' })).toBeEnabled();
   rerender(
     <StorageBackupDialog
@@ -145,6 +147,31 @@ it('clears both creation and restore passwords when the provider target changes'
   );
   expect(screen.getByLabelText('Backup password', { exact: true })).toHaveValue('');
   expect(screen.getByLabelText('Confirm backup password')).toHaveValue('');
+});
+
+it('labels dated backups in local time and passes the selected snapshot to restore', async () => {
+  const value = props();
+  const dated = {
+    id: 'drive-copy',
+    name: '8b24fa31-1111-4111-8111-111111111111.roamlet',
+    size: 47 * 1024,
+    createdAt: '2026-12-04T10:56:51.000Z',
+  };
+  value.storage.backups = [dated];
+  render(<StorageBackupDialog {...value} />);
+  const user = userEvent.setup();
+  const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'medium' }).format(
+    new Date(dated.createdAt),
+  );
+  const label = `${date} · 8b24fa31 · 47 KiB`;
+  await user.click(screen.getByRole('tab', { name: 'Restore a backup' }));
+  const choice = screen.getByRole('button', { name: 'Cloud backup' });
+  await user.click(choice);
+  await user.click(screen.getByRole('menuitemradio', { name: label }));
+  expect(choice).toHaveTextContent(label);
+  await user.type(screen.getByLabelText('Restore password'), 'restore-secret');
+  await user.click(screen.getByRole('button', { name: 'Preview restoration' }));
+  expect(value.storage.prepareRestore).toHaveBeenCalledWith(dated, 'restore-secret');
 });
 
 it('shows a strength estimate and allows a generated password to be inspected and confirmed', async () => {

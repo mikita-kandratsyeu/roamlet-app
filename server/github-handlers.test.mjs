@@ -572,7 +572,11 @@ test('upload relays only bounded ciphertext, creates unique immutable snapshots 
       body: data(),
     });
     assert.equal(result.status, 200);
-    assert.match(result.data.backup.id, /^roamlet-backups\/[0-9a-f-]{36}\.roamlet$/);
+    const createdAt = new Date(NOW).toISOString();
+    assert.equal(result.data.backup.createdAt, createdAt);
+    assert.ok(
+      result.data.backup.id.startsWith(`roamlet-backups/${createdAt.replaceAll(':', '-')}_`),
+    );
     ids.push(result.data.backup.id);
   }
   assert.notEqual(ids[0], ids[1]);
@@ -587,6 +591,7 @@ test('upload relays only bounded ciphertext, creates unique immutable snapshots 
   const failed = fixture({
     '/repos/alice/backups/contents/roamlet-backups': () => new Response(null, { status: 404 }),
   });
+
   assert.equal(
     (
       await invoke(failed.handler, 'upload', {
@@ -598,6 +603,40 @@ test('upload relays only bounded ciphertext, creates unique immutable snapshots 
     ).status,
     200,
   );
+});
+
+test('lists dated copies newest first and still downloads dated and legacy snapshots', async () => {
+  const date = '2026-12-04T10:00:00.000Z';
+  const dated = (iso) => {
+    const name = `${iso.replaceAll(':', '-')}_${NAME}`;
+    return { ...entry(), name, path: `roamlet-backups/${name}` };
+  };
+  const older = dated('2026-12-03T10:00:00.000Z');
+  const newer = dated(date);
+  const directory = '/repos/alice/backups/contents';
+  const download = (metadata) => (_url, init) =>
+    init.headers.Accept === 'application/vnd.github.raw+json'
+      ? new Response(data())
+      : Response.json(metadata);
+  const { handler } = fixture({
+    [`${directory}/roamlet-backups`]: [older, entry(), newer],
+    [`${directory}/${newer.path}`]: download(newer),
+    [`${directory}/${ID}`]: download(entry()),
+  });
+  const result = await invoke(handler, 'list', { query: selection });
+  assert.deepEqual(
+    result.data.backups.map(({ id, createdAt }) => [id, createdAt]),
+    [
+      [newer.path, date],
+      [older.path, '2026-12-03T10:00:00.000Z'],
+      [ID, undefined],
+    ],
+  );
+  for (const id of [newer.path, ID]) {
+    const result = await invoke(handler, 'download', { query: `${selection}&id=${id}&size=60` });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.raw, data());
+  }
 });
 
 test('upload rejects oversized declared/buffered/streamed bodies and plaintext before provider traffic', async () => {

@@ -82,6 +82,15 @@ it('validates bounded lists and unique provider identities', async () => {
     code: 'invalid-data',
   });
 });
+it('preserves valid Drive creation times for existing UUID backups', async () => {
+  const dated = { ...entry, createdAt: '2026-12-04T10:00:00.123Z' };
+  fetcher.mockResolvedValueOnce(json({ backups: [dated] }));
+  expect(await createStorageConnector(config).listBackups()).toEqual([dated]);
+  fetcher.mockResolvedValueOnce(json({ backups: [{ ...dated, createdAt: 'not a date' }] }));
+  await expect(createStorageConnector(config).listBackups()).rejects.toMatchObject({
+    code: 'invalid-data',
+  });
+});
 it.each([
   { id: 'https://evil.invalid/token' },
   { id: '../escape' },

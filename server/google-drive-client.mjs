@@ -5,14 +5,14 @@ import {
   GithubError as ConnectorError,
   TRANSPORT_LIMIT,
 } from './github-http.mjs';
-import { SNAPSHOT } from './github-client.mjs';
+import { isBackupTimestamp, LEGACY_BACKUP_NAME } from '../shared/backup-metadata.mjs';
 import { validIdentity } from './google-drive-session.mjs';
 export { ConnectorError };
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 export const SCOPES = `openid email ${DRIVE_SCOPE}`;
 const API = 'https://www.googleapis.com/drive/v3/files';
-const FIELDS = 'id,name,size,parents,appProperties,mimeType';
+const FIELDS = 'id,name,size,parents,appProperties,mimeType,createdTime';
 const QUERY = "trashed = false and appProperties has { key='roamlet' and value='backup-v1' }";
 const MIME = 'application/octet-stream';
 export function object(value) {
@@ -36,7 +36,7 @@ export function fileEntry(value, folderId) {
   if (
     !validId(file.id) ||
     typeof file.name !== 'string' ||
-    !SNAPSHOT.test(file.name) ||
+    !LEGACY_BACKUP_NAME.test(file.name) ||
     !validId(folderId) ||
     !Array.isArray(file.parents) ||
     (!file.parents.includes(folderId) && !file.parents.includes('appDataFolder')) ||
@@ -46,7 +46,21 @@ export function fileEntry(value, folderId) {
     file.trashed === true
   )
     throw new ConnectorError('invalid-data');
-  return { id: file.id, name: file.name, size: fileSize(file.size) };
+  const createdAt =
+    typeof file.createdTime === 'string'
+      ? file.createdTime.replace(
+          /:(\d\d)(?:\.(\d{1,3}))?Z$/,
+          (_, seconds, fraction = '') => `:${seconds}.${fraction.padEnd(3, '0')}Z`,
+        )
+      : file.createdTime;
+  if (createdAt !== undefined && !isBackupTimestamp(createdAt))
+    throw new ConnectorError('invalid-data');
+  return {
+    id: file.id,
+    name: file.name,
+    size: fileSize(file.size),
+    ...(createdAt && { createdAt }),
+  };
 }
 function upstreamError(status) {
   if (status === 401) return new ConnectorError('auth', 401);

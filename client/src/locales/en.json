@@ -551,6 +551,7 @@
   "No cloud backups yet.": "No cloud backups yet.",
   "Cloud backup": "Cloud backup",
   "Choose a backup": "Choose a backup",
+  "Date unknown": "Date unknown",
   "Preview restoration": "Preview restoration",
   "Confirming will replace conflicting saved routes with the backup versions.": "Confirming will replace conflicting saved routes with the backup versions.",
   "Cancel operation": "Cancel operation",

@@ -1,3 +1,4 @@
+import { isBackupTimestamp, LEGACY_BACKUP_NAME } from '../../../../shared/backup-metadata.mjs';
 import { connectorJson, connectorRequest, CONNECTOR_TRANSPORT_MAX_BYTES } from './http';
 import {
   ConnectorError,
@@ -5,7 +6,6 @@ import {
   type GoogleDriveStorageConnection,
   type StorageConnector,
 } from './types';
-const NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.roamlet$/;
 function backupEntry(value: unknown): BackupEntry {
   if (
     !value ||
@@ -15,15 +15,18 @@ function backupEntry(value: unknown): BackupEntry {
     !/^[A-Za-z0-9_-]{1,200}$/.test(value.id) ||
     !('name' in value) ||
     typeof value.name !== 'string' ||
-    !NAME.test(value.name) ||
+    !LEGACY_BACKUP_NAME.test(value.name) ||
     !('size' in value) ||
     typeof value.size !== 'number' ||
     !Number.isSafeInteger(value.size) ||
     value.size < 52
   )
     throw new ConnectorError('invalid-data');
+  const createdAt = 'createdAt' in value ? value.createdAt : undefined;
+  if (createdAt !== undefined && !isBackupTimestamp(createdAt))
+    throw new ConnectorError('invalid-data');
   if (value.size > CONNECTOR_TRANSPORT_MAX_BYTES) throw new ConnectorError('too-large');
-  return { id: value.id, name: value.name, size: value.size };
+  return { id: value.id, name: value.name, size: value.size, ...(createdAt && { createdAt }) };
 }
 export class GoogleDriveStorageConnector implements StorageConnector {
   constructor(connection: GoogleDriveStorageConnection) {

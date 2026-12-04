@@ -91,6 +91,9 @@ test('Google Drive encrypted backup and restore reuse planner menus and preserve
   page,
   context,
 }, testInfo) => {
+  await context.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
   await context.addCookies([
     {
       name: cookieName,
@@ -105,6 +108,7 @@ test('Google Drive encrypted backup and restore reuse planner menus and preserve
     id: 'synthetic_file_123',
     name: '11111111-1111-4111-8111-111111111111.roamlet',
     size: 0,
+    createdAt: '2026-12-04T10:56:51.000Z',
   };
   await context.route('**/api/google-drive?**', async (route) => {
     const action = new URL(route.request().url()).searchParams.get('action');
@@ -148,13 +152,24 @@ test('Google Drive encrypted backup and restore reuse planner menus and preserve
   await dialog.getByLabel('Backup password', { exact: true }).fill('synthetic-password');
   await dialog.getByLabel('Confirm backup password').fill('synthetic-password');
   await dialog.getByRole('button', { name: 'Create encrypted backup' }).click();
-  await expect(dialog.getByText('Encrypted backup saved to Google Drive.')).toBeVisible();
+  const successToast = page.locator('[data-sonner-toast][data-type="success"]');
+  await expect(successToast.getByText('Encrypted backup saved to Google Drive.')).toBeVisible();
+  await successToast.getByRole('button', { name: 'Dismiss notification' }).click();
   await dialog.getByRole('tab', { name: 'Restore a backup' }).click();
   await dialog.getByRole('button', { name: 'Refresh cloud backups' }).click();
   await dialog.getByRole('button', { name: 'Cloud backup', exact: true }).click();
   await expect(page.getByRole('menu')).toHaveClass(/planner-choice-menu/);
+  const date = await page.evaluate(
+    (iso) =>
+      new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'medium' }).format(
+        new Date(iso),
+      ),
+    entry.createdAt,
+  );
   await page
-    .getByRole('menuitemradio', { name: new RegExp(entry.name.replaceAll('.', '\\.')) })
+    .getByRole('menuitemradio', {
+      name: `${date} · 11111111 · ${Math.ceil(entry.size / 1024)} KiB`,
+    })
     .click();
   await dialog.getByLabel('Restore password', { exact: true }).fill('synthetic-password');
   await dialog.getByRole('button', { name: 'Preview restoration' }).click();
@@ -164,13 +179,16 @@ test('Google Drive encrypted backup and restore reuse planner menus and preserve
   );
   await dialog.getByRole('button', { name: 'Import routes' }).click();
   await expect(
-    dialog.getByText('Library restored on this device. The current editor route is unchanged.'),
+    successToast.getByText(
+      'Library restored on this device. The current editor route is unchanged.',
+    ),
   ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('google-drive-restored.png'),
     fullPage: true,
     animations: 'disabled',
   });
+  await successToast.getByRole('button', { name: 'Dismiss notification' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Back to map' }).click();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();

@@ -1,10 +1,12 @@
 import { abortable, GithubError, JSON_LIMIT, TRANSPORT_LIMIT } from './github-http.mjs';
 import { validLogin } from './github-session.mjs';
+import { githubBackupTimestamp, LEGACY_BACKUP_NAME } from '../shared/backup-metadata.mjs';
 
 const API = 'https://api.github.com';
 export const FOLDER = 'roamlet-backups';
-export const SNAPSHOT =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.roamlet$/;
+export function isSnapshot(name) {
+  return LEGACY_BACKUP_NAME.test(name) || githubBackupTimestamp(name) !== undefined;
+}
 
 export function object(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -32,14 +34,15 @@ export function fileEntry(value) {
     'target' in file ||
     'submodule_git_url' in file ||
     typeof file.name !== 'string' ||
-    !SNAPSHOT.test(file.name) ||
+    !isSnapshot(file.name) ||
     file.path !== `${FOLDER}/${file.name}` ||
     !Number.isSafeInteger(file.size) ||
     file.size < 52
   )
     throw new GithubError('invalid-data');
   if (file.size > TRANSPORT_LIMIT) throw new GithubError('too-large', 413);
-  return { id: file.path, name: file.name, size: file.size };
+  const createdAt = githubBackupTimestamp(file.name);
+  return { id: file.path, name: file.name, size: file.size, ...(createdAt && { createdAt }) };
 }
 
 function upstreamError(response) {

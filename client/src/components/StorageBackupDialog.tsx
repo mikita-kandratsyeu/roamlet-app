@@ -52,7 +52,7 @@ export function StorageBackupDialog({
   uploadCancelWarning,
   onClose,
 }: StorageBackupDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
   const [tab, setTab] = useState<'create' | 'restore'>('create');
   const [password, setPassword] = useState('');
@@ -70,6 +70,16 @@ export function StorageBackupDialog({
   const keepWorking = useRef<HTMLButtonElement>(null);
   const busy = !!storage.operation || loading;
   const selectedBackup = storage.backups.find((item) => item.id === selected);
+  const backupDate = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+  });
+  const backupOptions = storage.backups.map(({ id, name, size, createdAt }) => {
+    const details = createdAt
+      ? [backupDate.format(new Date(createdAt)), name.slice(name.lastIndexOf('_') + 1).slice(0, 8)]
+      : [t('Date unknown'), name];
+    return { value: id, label: [...details, `${Math.ceil(size / 1024)} ${t('KiB')}`].join(' · ') };
+  });
   const summary = useBackupSummary(enabled && tab === 'create', storage.success);
   const shortPassword = passwordTouched && password.length > 0 && password.length < 12;
   const mismatch = confirmationTouched && confirmation.length > 0 && password !== confirmation;
@@ -311,13 +321,7 @@ export function StorageBackupDialog({
                         value={selected}
                         disabled={busy}
                         selectedLabel={!selected ? 'Choose a backup' : undefined}
-                        options={[
-                          { value: '', label: 'Choose a backup' },
-                          ...storage.backups.map((item) => ({
-                            value: item.id,
-                            label: `${item.name} · ${Math.ceil(item.size / 1024)} ${t('KiB')}`,
-                          })),
-                        ]}
+                        options={[{ value: '', label: 'Choose a backup' }, ...backupOptions]}
                         onChange={(value) => {
                           setSelected(value);
                           storage.dismissPreview();

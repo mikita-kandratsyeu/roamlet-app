@@ -120,6 +120,22 @@ it('validates bounded snapshot lists and duplicate identities', async () => {
     code: 'invalid-data',
   });
 });
+it('accepts dated snapshot paths and rejects impossible creation dates', async () => {
+  const name = `2026-12-04T10-00-00.000Z_${entry.name}`;
+  const dated = { ...entry, name, id: `roamlet-backups/${name}` };
+  fetcher.mockResolvedValueOnce(json({ backups: [dated, entry] }));
+  expect(await createStorageConnector(config).listBackups()).toEqual([
+    { ...dated, createdAt: '2026-12-04T10:00:00.000Z' },
+    entry,
+  ]);
+  const invalidName = name.replace('12-04', '02-30');
+  fetcher.mockResolvedValueOnce(
+    json({ backups: [{ ...dated, name: invalidName, id: `roamlet-backups/${invalidName}` }] }),
+  );
+  await expect(createStorageConnector(config).listBackups()).rejects.toMatchObject({
+    code: 'invalid-data',
+  });
+});
 it('bounds response bytes including dishonest content length', async () => {
   fetcher.mockResolvedValue(new Response(new Uint8Array(GITHUB_TRANSPORT_MAX_BYTES + 1)));
   await expect(githubRequest('download')).rejects.toMatchObject({ code: 'too-large' });

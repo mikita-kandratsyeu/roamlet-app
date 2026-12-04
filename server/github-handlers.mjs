@@ -6,7 +6,7 @@ import {
   fileEntry,
   FOLDER,
   object,
-  SNAPSHOT,
+  isSnapshot,
   validateRepository,
 } from './github-client.mjs';
 import {
@@ -255,7 +255,7 @@ export function createGithubHandler({
         const name = id?.slice(FOLDER.length + 1);
         if (
           !name ||
-          !SNAPSHOT.test(name) ||
+          !isSnapshot(name) ||
           id !== `${FOLDER}/${name}` ||
           !/^[1-9][0-9]{0,7}$/.test(size ?? '')
         )
@@ -294,13 +294,18 @@ export function createGithubHandler({
       const directory = await client.directory(path, session.token, lifetime.signal);
       if (action === 'list') {
         const backups = directory
-          .filter((item) => SNAPSHOT.test(item.name))
+          .filter((item) => isSnapshot(item.name))
           .map(fileEntry)
-          .sort((a, b) => a.name.localeCompare(b.name, 'en'));
+          .sort(
+            (a, b) =>
+              (b.createdAt ?? '').localeCompare(a.createdAt ?? '', 'en') ||
+              a.name.localeCompare(b.name, 'en'),
+          );
         return json(res, 200, { backups });
       }
       if (directory.length >= 999) throw new GithubError('too-large', 413);
-      const name = `${randomUUID()}.roamlet`;
+      const timestamp = new Date(now()).toISOString().replaceAll(':', '-');
+      const name = `${timestamp}_${randomUUID()}.roamlet`;
       const id = `${FOLDER}/${name}`;
       const result = object(
         await client.request(`${path}/contents/${id}`, {

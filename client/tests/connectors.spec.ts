@@ -1236,6 +1236,9 @@ test('remembered AI connection restores without the key in browser JavaScript an
 test('GitHub App modal backs up encrypted routes through same-origin functions and restores explicitly', async ({
   page,
 }, testInfo) => {
+  await page.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
   let stored: Buffer | null = null;
   const entry = {
     id: 'roamlet-backups/11111111-1111-4111-8111-111111111111.roamlet',
@@ -1301,12 +1304,16 @@ test('GitHub App modal backs up encrypted routes through same-origin functions a
   await modal.getByLabel('Backup password', { exact: true }).fill(password);
   await modal.getByLabel('Confirm backup password').fill(password);
   await modal.getByRole('button', { name: 'Create encrypted backup' }).click();
-  await expect(modal.getByText('Encrypted backup saved to GitHub.')).toBeVisible();
+  const successToast = page.locator('[data-sonner-toast][data-type="success"]');
+  await expect(successToast.getByText('Encrypted backup saved to GitHub.')).toBeVisible();
+  await successToast.getByRole('button', { name: 'Dismiss notification' }).click();
   await modal.getByRole('tab', { name: 'Restore a backup' }).click();
   await modal.getByRole('button', { name: 'Refresh cloud backups' }).click();
   await modal.getByRole('button', { name: 'Cloud backup', exact: true }).click();
   await page
-    .getByRole('menuitemradio', { name: new RegExp(entry.name.replaceAll('.', '\\.')) })
+    .getByRole('menuitemradio', {
+      name: `Date unknown · ${entry.name} · ${Math.ceil(entry.size / 1024)} KiB`,
+    })
     .click();
   await modal.getByLabel('Restore password', { exact: true }).fill(password);
   await modal.getByRole('button', { name: 'Preview restoration' }).click();
@@ -1333,8 +1340,11 @@ test('GitHub App modal backs up encrypted routes through same-origin functions a
   });
   await modal.getByRole('button', { name: 'Import routes' }).click();
   await expect(
-    modal.getByText('Library restored on this device. The current editor route is unchanged.'),
+    successToast.getByText(
+      'Library restored on this device. The current editor route is unchanged.',
+    ),
   ).toBeVisible();
+  await successToast.getByRole('button', { name: 'Dismiss notification' }).click();
   await modal.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Back to map' }).click();
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeFocused();

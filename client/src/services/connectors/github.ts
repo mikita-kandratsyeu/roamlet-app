@@ -1,3 +1,4 @@
+import { githubBackupTimestamp, LEGACY_BACKUP_NAME } from '../../../../shared/backup-metadata.mjs';
 import {
   ConnectorError,
   type BackupEntry,
@@ -6,25 +7,25 @@ import {
 } from './types';
 import { githubJson, githubRequest, GITHUB_TRANSPORT_MAX_BYTES } from './githubSession';
 
-const SNAPSHOT =
-  /^roamlet-backups\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.roamlet$/;
 function entry(value: unknown): BackupEntry {
   if (
     !value ||
     typeof value !== 'object' ||
     !('id' in value) ||
     typeof value.id !== 'string' ||
-    !SNAPSHOT.test(value.id) ||
     !('name' in value) ||
-    value.name !== value.id.split('/')[1] ||
+    typeof value.name !== 'string' ||
+    value.id !== `roamlet-backups/${value.name}` ||
     !('size' in value) ||
     typeof value.size !== 'number' ||
     !Number.isSafeInteger(value.size) ||
     value.size <= 0
   )
     throw new ConnectorError('invalid-data');
+  const createdAt = githubBackupTimestamp(value.name);
+  if (!createdAt && !LEGACY_BACKUP_NAME.test(value.name)) throw new ConnectorError('invalid-data');
   if (value.size > GITHUB_TRANSPORT_MAX_BYTES) throw new ConnectorError('too-large');
-  return { id: value.id, name: value.name, size: value.size };
+  return { id: value.id, name: value.name, size: value.size, ...(createdAt && { createdAt }) };
 }
 export class GitHubStorageConnector implements StorageConnector {
   private readonly params: Record<string, string>;

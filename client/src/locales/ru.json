@@ -551,6 +551,7 @@
   "No cloud backups yet.": "Облачных копий пока нет.",
   "Cloud backup": "Облачная копия",
   "Choose a backup": "Выберите копию",
+  "Date unknown": "Дата неизвестна",
   "Preview restoration": "Предпросмотр восстановления",
   "Confirming will replace conflicting saved routes with the backup versions.": "Подтверждение заменит конфликтующие сохранённые маршруты версиями из резервной копии.",
   "Cancel operation": "Отменить операцию",

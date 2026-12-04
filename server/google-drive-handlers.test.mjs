@@ -585,12 +585,15 @@ test('list queries owned snapshots, fixed fields and preserves createdTime-desc 
     list: (url) =>
       new URL(url).searchParams.has('pageToken')
         ? { files: [entry({ id: 'second', name: '00000000-0000-4000-8000-000000000000.roamlet' })] }
-        : { files: [entry()], nextPageToken: 'opaque_page-token=' },
+        : {
+            files: [entry({ createdTime: '2026-12-04T10:00:00Z' })],
+            nextPageToken: 'opaque_page-token=',
+          },
   });
   const response = await invoke(fx.handler, 'list');
   assert.deepEqual(response.data, {
     backups: [
-      { id: ID, name: NAME, size: 60 },
+      { id: ID, name: NAME, size: 60, createdAt: '2026-12-04T10:00:00.000Z' },
       { id: 'second', name: '00000000-0000-4000-8000-000000000000.roamlet', size: 60 },
     ],
   });
@@ -606,7 +609,7 @@ test('list queries owned snapshots, fixed fields and preserves createdTime-desc 
     );
     assert.equal(
       parsed.searchParams.get('fields'),
-      'files(id,name,size,parents,appProperties,mimeType),nextPageToken',
+      'files(id,name,size,parents,appProperties,mimeType,createdTime),nextPageToken',
     );
     assert.equal(parsed.searchParams.get('pageSize'), '100');
     assert.equal(parsed.searchParams.get('orderBy'), 'createdTime desc');
@@ -704,7 +707,10 @@ test('upload preserves raw ciphertext bytes, generates distinct immutable names 
   assert.notEqual(uploads[0].init.headers['Content-Type'], uploads[1].init.headers['Content-Type']);
   const url = new URL(uploads[0].url);
   assert.equal(url.searchParams.get('uploadType'), 'multipart');
-  assert.equal(url.searchParams.get('fields'), 'id,name,size,parents,appProperties,mimeType');
+  assert.equal(
+    url.searchParams.get('fields'),
+    'id,name,size,parents,appProperties,mimeType,createdTime',
+  );
   for (const upload of [
     entry(),
     entry({ size: '61' }),
@@ -775,7 +781,7 @@ test('download validates id/size before transport, then metadata, binary length 
   assert.equal(response.headers['content-length'], 60);
   assert.equal(
     fx.calls[1].url,
-    `https://www.googleapis.com/drive/v3/files/${ID}?fields=id%2Cname%2Csize%2Cparents%2CappProperties%2CmimeType`,
+    `https://www.googleapis.com/drive/v3/files/${ID}?fields=id%2Cname%2Csize%2Cparents%2CappProperties%2CmimeType%2CcreatedTime`,
   );
   assert.equal(
     fx.calls[2].url,

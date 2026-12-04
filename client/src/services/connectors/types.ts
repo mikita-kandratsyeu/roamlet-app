@@ -33,6 +33,8 @@ export interface BackupEntry {
   id: string;
   name: string;
   size: number;
+  /** UTC creation timestamp, absent when the provider cannot supply one. */
+  createdAt?: string;
 }
 
 export interface StorageConnector {
