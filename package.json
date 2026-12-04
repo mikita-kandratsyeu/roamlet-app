@@ -37,9 +37,12 @@
     }
   },
   "resolutions": {
-    "minimatch@npm:^10.2.2": "npm:^11.0.1",
-    "minimatch@npm:^10.2.4": "npm:^11.0.1",
-    "minimatch@npm:^10.2.6": "npm:^11.0.1"
+    "cross-spawn@npm:^7.0.6": "npm:^7.1.2",
+    "minimatch@npm:^10.2.2": "npm:^11.0.8",
+    "minimatch@npm:^10.2.4": "npm:^11.0.8",
+    "minimatch@npm:^10.2.6": "npm:^11.0.8",
+    "tar@npm:^7.5.7": "npm:^8.0.2",
+    "ws@npm:^8.18.0": "npm:^8.23.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
