@@ -101,6 +101,7 @@
   "How do I set a start and finish?": "Как задать старт и финиш?",
   "How do I add a stop by coordinates?": "Как добавить точку по координатам?",
   "Proposed stops": "Предложенные точки",
+  "No route preview was created. Try asking for one specific change.": "Не удалось подготовить предпросмотр. Попробуйте попросить об одном конкретном изменении.",
   "Review changes": "Проверить изменения",
   "Review route changes": "Проверьте изменения маршрута",
   "Stops: {{before}} → {{after}}": "Точки: {{before}} → {{after}}",

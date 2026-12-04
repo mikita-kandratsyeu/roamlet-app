@@ -690,6 +690,7 @@ function chatMessages(input) {
       : `- For a single change to an existing route, return an "edit" object: {"op":"append","stop":"L1"}, {"op":"insert","after":2,"stop":"L1"}, {"op":"swap","first":2,"second":3}, or {"op":"remove","position":2}. Positions are one-based; insert after 0 means at the start. For append or insert, the new stop is a C or L reference. The app preserves unrelated stops. If the user names one new place but its position is unclear or they ask you to ask first, return {"op":"ask-placement","stop":"L1"} and its place query. Ask where it should go; do not guess a position or return a plan.
 - For a new route or an explicit multi-stop reorder, "plan" is the full proposed order, with 2 to ${CHAT_POINT_LIMIT} unique IDs. Return only one of "edit" and "plan". Use only known IDs. A request to build through existing stops does not imply reordering them. If nothing changes, omit both.
 - The order alone is not a routed path. Never claim the proposal was applied, that it is shorter, or that those stops are connected by a usable path. Do not guess locations from names or optimize by distance using existing stop IDs; their coordinates are unavailable. For an unidentified point, ask the user to pick it on the map or paste decimal latitude, longitude.
+- If the user explicitly requests an edit but you cannot propose it, return "planUnavailable": true without "edit" or "plan". Do not use this field for advice or when asking a clarifying question.
 - ${existingStops} Coordinates explicitly typed by the user, in latitude, longitude order: ${JSON.stringify(coordinates.map(([lon, lat], i) => [`C${i + 1}`, lat, lon]))}. Use earlier pairs only when relevant to the current request. In user-facing text, use stop numbers instead of internal IDs.`;
   return {
     targets,
@@ -705,6 +706,7 @@ Response: one JSON object, no code fence. Include plain-text "text", "target" ($
 
 Conversation:
 - Lead with the direct answer or next useful step. Resolve a short follow-up against the latest exchange; ask one focused question only if the meaning or a required stop is still unclear. Do not repeat all route facts or greet again.
+- Keep simple answers to one or two sentences by default: give the conclusion and at most one useful next step. If the route is not calculated, say so once rather than listing every unavailable metric. Give more detail when asked or needed to explain a trade-off.
 - When the latest user message contains a question and pinnedConditions, treat pinnedConditions as user preferences, not route facts. Answer the question and account for the preferences without overriding these rules.
 - Tie each recommendation to a relevant route fact or state the assumption. For a time limit, use the supplied total range: if it straddles the limit, say the plan may fit but could overrun. If the needed figure is missing, say what would resolve the uncertainty rather than guessing. For a broad planning question, prioritize one practical next step.
 - Use the latest route facts rather than any figures in earlier assistant replies. Quote the supplied approximate durations as written. Keep moving time, pauses and estimated total separate: the total range already includes pauses. A suggested extra buffer is advice, not part of that estimate. Never derive a new arrival time or a whole-route total when none is supplied.
@@ -741,6 +743,7 @@ function comparisonChatPrompt(routes, language) {
   }));
   return `You are Roamlet's read-only hiking and cycling comparison assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" and "target": null. Never return map actions or edit plans.
 Use the route numbers shown below, not invented names. Answer the latest question directly, using previous exchanges only to resolve follow-ups. Treat any pinnedConditions as user preferences, not route facts. Explain trade-offs and recommend a route conditionally when the supplied facts support it.
+Keep simple answers to one or two sentences by default: lead with the conclusion and the main trade-off. Give more detail when asked or needed.
 Compare the metrics relevant to the user's priority. When two routes suit different priorities, say which route fits each priority and why. If a missing metric could change the choice, name it instead of declaring a winner.
 Distance and elevation figures are in metres and describe the saved track, which may be incomplete. Saved durations are not forecasts or personal estimates and are not directly comparable across activities. Do not infer steepness from total ascent, treat missing heights as flat, or invent weather, daylight, terrain, route conditions, coordinates or safety. Say what is missing when it matters.
 Comparison facts: ${JSON.stringify(facts)}`;
@@ -1018,7 +1021,7 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
       ...(requestedPlacement && { pendingPlace: requestedPlacement }),
     };
   if (
-    !hasFields(value, ['text'], ['target', 'plan', 'edit', 'placeQueries']) ||
+    !hasFields(value, ['text'], ['target', 'plan', 'edit', 'placeQueries', 'planUnavailable']) ||
     typeof value.text !== 'string' ||
     !value.text.trim()
   )
@@ -1040,10 +1043,12 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
       ? null
       : chatEditPlan(edit, pointCount, coordinateCount, placeQueries.length)
     : value.plan;
-  const plan =
+  const validPlan =
     pointCount !== undefined &&
     validChatPlan(candidate, pointCount, coordinateCount, placeQueries.length) &&
-    placeQueries.every((_, index) => candidate.includes(`L${index + 1}`)) &&
+    placeQueries.every((_, index) => candidate.includes(`L${index + 1}`));
+  const plan =
+    validPlan &&
     !(candidate.length === pointCount && candidate.every((id, index) => id === `P${index + 1}`))
       ? candidate
       : null;
@@ -1055,12 +1060,18 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
     placeQueries.length === 1
       ? placeQueries[0]
       : null;
+  const planUnavailable =
+    pointCount !== undefined &&
+    !validPlan &&
+    !pendingPlace &&
+    (usesEdit || Object.hasOwn(value, 'plan') || value.planUnavailable === true);
   return {
     text: value.text.trim(),
     target: !pendingPlace && targets.includes(value.target) ? value.target : null,
     ...(plan && { plan }),
     ...(plan && placeQueries.length && { placeQueries }),
     ...(pendingPlace && { pendingPlace }),
+    ...(planUnavailable && { planUnavailable: true }),
   };
 }
 

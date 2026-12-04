@@ -184,6 +184,22 @@ it('keeps a proposed stop private and requires a preview before applying changes
   expect(screen.queryByRole('button', { name: 'Apply stops' })).not.toBeInTheDocument();
 });
 
+it('explains a rejected route proposal without showing a preview action', async () => {
+  await i18n.changeLanguage('en');
+  const answer = { text: 'I could not order the stops.', target: null, planUnavailable: true };
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json({ answer })));
+  const planning = { points: [], onPreview: vi.fn(), onDismiss: vi.fn(), onApply: vi.fn() };
+  render(<AiRouteChat {...props} route={null} planning={planning} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'Build a route.{Enter}');
+  expect(
+    await screen.findByText('No route preview was created. Try asking for one specific change.'),
+  ).toBeVisible();
+  expect(screen.getByText(answer.text)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Preview stops on map' })).not.toBeInTheDocument();
+  expect(planning.onPreview).not.toHaveBeenCalled();
+});
+
 it('copies only the answer text and reports clipboard denial', async () => {
   await i18n.changeLanguage('en');
   const user = userEvent.setup();

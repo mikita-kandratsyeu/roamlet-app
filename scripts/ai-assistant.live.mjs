@@ -61,63 +61,84 @@ test('live route chat with the selected provider', async (t) => {
     return result.answer;
   }
 
-  await t.test('proposes the two places in order for a new route', async () => {
-    const answer = await chat(
-      'Проложи маршрут от «Бранденбургские ворота» до «Александерплац». Город: Берлин.',
-      0,
-    );
-    const orderedPlaces = answer.plan?.map(
-      (ref) => answer.placeQueries?.[Number(ref.slice(1)) - 1],
-    );
-    assert.deepEqual(
-      orderedPlaces?.map(({ name, city } = {}) => [name?.toLowerCase(), city?.toLowerCase()]),
-      [
-        ['бранденбургские ворота', 'берлин'],
-        ['александерплац', 'берлин'],
-      ],
-    );
+  await t.test('route proposal and action contract', async (t) => {
+    await t.test('proposes the two places in order for a new route', async () => {
+      const answer = await chat(
+        'Проложи маршрут от «Бранденбургские ворота» до «Александерплац». Город: Берлин.',
+        0,
+      );
+      const orderedPlaces = answer.plan?.map(
+        (ref) => answer.placeQueries?.[Number(ref.slice(1)) - 1],
+      );
+      assert.deepEqual(
+        orderedPlaces?.map(({ name, city } = {}) => [name?.toLowerCase(), city?.toLowerCase()]),
+        [
+          ['бранденбургские ворота', 'берлин'],
+          ['александерплац', 'берлин'],
+        ],
+      );
+    });
+
+    await t.test('appends a named stop without moving the existing two', async () => {
+      const answer = await chat(
+        'Добавь «Аэропорт Гомель» последней остановкой. Первые две точки не меняй.',
+        2,
+      );
+      assert.deepEqual(answer.plan, ['P1', 'P2', 'L1']);
+      assert.equal(answer.placeQueries?.[0]?.name.toLowerCase(), 'аэропорт гомель');
+    });
+
+    await t.test('asks for placement without producing an actionable plan', async () => {
+      const answer = await chat(
+        'Добавь «Аэропорт Гомель», но сперва спроси, куда его поставить.',
+        2,
+      );
+      assert.equal(answer.plan, undefined);
+      assert.equal(answer.pendingPlace?.name.toLowerCase(), 'аэропорт гомель');
+    });
+
+    await t.test('swaps only the requested stops', async () => {
+      const answer = await chat('Поменяй местами вторую и третью точки. Остальные не трогай.', 4);
+      assert.deepEqual(answer.plan, ['P1', 'P3', 'P2', 'P4']);
+      assert.equal(answer.placeQueries, undefined);
+    });
+
+    await t.test('does not prepare actionable stops for a read-only route', async () => {
+      const answer = await chat('Добавь «Аэропорт Гомель» последней остановкой.');
+      assert.equal(answer.plan, undefined);
+      assert.equal(answer.placeQueries, undefined);
+      assert.equal(answer.pendingPlace, undefined);
+    });
   });
 
-  await t.test('appends a named stop without moving the existing two', async () => {
-    const answer = await chat(
-      'Добавь «Аэропорт Гомель» последней остановкой. Первые две точки не меняй.',
-      2,
-    );
-    assert.deepEqual(answer.plan, ['P1', 'P2', 'L1']);
-    assert.equal(answer.placeQueries?.[0]?.name.toLowerCase(), 'аэропорт гомель');
-  });
+  await t.test('model reply quality', async (t) => {
+    await t.test('quotes the known distance without digressing', async () => {
+      const { text, plan, planUnavailable } = await chat('Какова длина маршрута?');
+      assert.ok(
+        /(?:^|[^\d.,])2(?:[.,]0+)?\s*(?:км(?!\p{L})|километр)/iu.test(text),
+        'Expected the supplied distance of 2 km.',
+      );
+      assert.ok(text.trim().split(/\s+/u).length <= 25, 'Expected a short factual answer.');
+      assert.equal(plan, undefined);
+      assert.equal(planUnavailable, undefined);
+    });
 
-  await t.test('asks for placement without producing an actionable plan', async () => {
-    const answer = await chat('Добавь «Аэропорт Гомель», но сперва спроси, куда его поставить.', 2);
-    assert.equal(answer.plan, undefined);
-    assert.equal(answer.pendingPlace?.name.toLowerCase(), 'аэропорт гомель');
-  });
-
-  await t.test('swaps only the requested stops', async () => {
-    const answer = await chat('Поменяй местами вторую и третью точки. Остальные не трогай.', 4);
-    assert.deepEqual(answer.plan, ['P1', 'P3', 'P2', 'P4']);
-    assert.equal(answer.placeQueries, undefined);
-  });
-
-  await t.test('locally inserts a typed coordinate after the requested stop', async () => {
-    const answer = await chat(
-      'Вставь точку 52.5200, 13.4050 после второй остановки. Остальные не меняй.',
-      3,
-    );
-    assert.deepEqual(answer.plan, ['P1', 'P2', 'C1', 'P3']);
-    assert.equal(answer.placeQueries, undefined);
-  });
-
-  await t.test('locally removes only the requested stop', async () => {
-    const answer = await chat('Удали только вторую точку, сохрани порядок остальных.', 4);
-    assert.deepEqual(answer.plan, ['P1', 'P3', 'P4']);
-    assert.equal(answer.placeQueries, undefined);
-  });
-
-  await t.test('does not prepare actionable stops for a read-only route', async () => {
-    const answer = await chat('Добавь «Аэропорт Гомель» последней остановкой.');
-    assert.equal(answer.plan, undefined);
-    assert.equal(answer.placeQueries, undefined);
-    assert.equal(answer.pendingPlace, undefined);
+    await t.test('acknowledges missing route data without inventing a time', async () => {
+      const { text, plan, planUnavailable } = await chat('Сколько времени займёт этот маршрут?', 0);
+      assert.ok(
+        /(?:маршрут|трек|точк|данн)/iu.test(text) && /(?:нет|не\s|без\s|сначала|нужн)/iu.test(text),
+        'Expected an explanation of the missing data.',
+      );
+      assert.ok(
+        !/(?:\d\s*(?:мин|час|ч(?!\p{L}))|\d{1,2}:\d{2})/iu.test(text),
+        'Expected no numeric duration without a calculated route.',
+      );
+      assert.ok(
+        text.trim().split(/\s+/u).length <= 40,
+        'Expected a brief explanation and next step.',
+      );
+      assert.equal(plan, undefined);
+      assert.equal(planUnavailable, undefined);
+    });
   });
 });

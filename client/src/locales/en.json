@@ -101,6 +101,7 @@
   "How do I set a start and finish?": "How do I set a start and finish?",
   "How do I add a stop by coordinates?": "How do I add a stop by coordinates?",
   "Proposed stops": "Proposed stops",
+  "No route preview was created. Try asking for one specific change.": "No route preview was created. Try asking for one specific change.",
   "Review changes": "Review changes",
   "Review route changes": "Review route changes",
   "Stops: {{before}} → {{after}}": "Stops: {{before}} → {{after}}",

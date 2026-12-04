@@ -51,6 +51,7 @@ export type AiChatAnswer = {
   plan?: string[];
   placeQueries?: ChatPlaceQuery[];
   pendingPlace?: ChatPlaceQuery;
+  planUnavailable?: true;
 };
 export type AiOperation =
   | { action: 'check'; remember?: true }
@@ -296,6 +297,13 @@ export async function requestAi(
         ...(plan && { plan }),
         ...(plan && placeQueries.length && { placeQueries }),
         ...(pendingPlace && { pendingPlace }),
+        ...(operation.pointCount !== undefined &&
+          !plan &&
+          !pendingPlace &&
+          ('plan' in answer ||
+            ('planUnavailable' in answer && answer.planUnavailable === true)) && {
+            planUnavailable: true,
+          }),
       };
     }
   }

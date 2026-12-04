@@ -484,7 +484,7 @@ test('route chat only proposes known stops and accepts plain-text model replies 
   assert.doesNotMatch(prompt, /48\.0|\["C2"/);
   content = JSON.stringify({ text: 'A proposal.', target: null, plan: ['P1', 'C2'] });
   assert.deepEqual((await request(handler, chat)).body, {
-    answer: { text: 'A proposal.', target: null },
+    answer: { text: 'A proposal.', target: null, planUnavailable: true },
   });
   content = 'I can help choose an order for your stops.';
   assert.deepEqual((await request(handler, chat)).body, {
@@ -638,6 +638,7 @@ test('chat proposes only place names and cities supplied in user messages', asyn
   assert.deepEqual((await request(handler, body)).body.answer, {
     text: 'Choose these places.',
     target: null,
+    planUnavailable: true,
   });
 });
 
@@ -754,9 +755,11 @@ test('route edits preserve unaffected stops and clarify an unspecified placement
       { edit: { op: 'ask-placement', stop: 'L1' }, placeQueries },
       { pendingPlace: placeQueries[0] },
     ],
-    [{ edit: { op: 'insert', stop: 'L1', after: 4 }, placeQueries }, {}],
-    [{ edit: { op: 'append', stop: 'P1' } }, {}],
-    [{ edit: { op: 'remove', position: 2 }, plan: ['P1', 'P3'] }, {}],
+    [{ edit: { op: 'insert', stop: 'L1', after: 4 }, placeQueries }, { planUnavailable: true }],
+    [{ edit: { op: 'append', stop: 'P1' } }, { planUnavailable: true }],
+    [{ edit: { op: 'remove', position: 2 }, plan: ['P1', 'P3'] }, { planUnavailable: true }],
+    [{ planUnavailable: true }, { planUnavailable: true }],
+    [{ planUnavailable: 'true' }, {}],
   ]) {
     output = modelOutput;
     const result = await request(handler, chat);

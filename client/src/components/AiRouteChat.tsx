@@ -587,6 +587,11 @@ export function AiRouteChat({
                     >
                       <Copy aria-hidden="true" />
                     </Button>
+                    {answer.planUnavailable && (
+                      <small className="route-chat-reply-context">
+                        {t('No route preview was created. Try asking for one specific change.')}
+                      </small>
+                    )}
                     {previousRoute && (
                       <small className="route-chat-reply-context">
                         {t(
