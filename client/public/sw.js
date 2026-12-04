@@ -1,6 +1,6 @@
 const CACHE = 'roamlet-shell-__BUILD_REVISION__';
 const COMPLETION_MARKER = '/__roamlet_offline_complete__';
-const LEGAL_ASSETS = ['/legal/privacy.html', '/legal/terms.html', '/legal/privacy.docx', '/legal/terms.docx'];
+const LEGAL_ASSETS = ['/legal/privacy.html', '/legal/terms.html', '/legal/legal.css', '/legal/privacy.docx', '/legal/terms.docx'];
 const INSTALL_ASSETS = [
   ...LEGAL_ASSETS,
   '/manifest.webmanifest',

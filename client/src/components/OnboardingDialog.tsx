@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ArrowUpRight,
   ArrowLeft,
   ArrowRight,
   Bookmark,
@@ -210,21 +211,41 @@ export function OnboardingDialog({
                 </p>
               </aside>
               <div className="onboarding-legal">
-                <p>{t('Loading the online map shares your IP address and the requested map area with the map provider.')}</p>
+                <p className="onboarding-map-disclosure">
+                  {t(
+                    'Loading the online map shares your IP address and the requested map area with the map provider.',
+                  )}
+                </p>
                 <div className="onboarding-legal-links">
                   {LEGAL_DOCUMENTS.map(({ title, path }) => (
-                    <a key={path} href={legalDocumentHref(path, i18n.language)} target="_blank" rel="noopener">
-                      {t(title)}
+                    <a
+                      key={path}
+                      href={legalDocumentHref(path, i18n.language)}
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      <span>{t(title)}</span>
+                      <ArrowUpRight size={16} aria-hidden="true" />
                     </a>
                   ))}
                 </div>
-                <label>
-                  <input type="checkbox" checked={termsAccepted} disabled={waiting} onChange={(event) => setTermsAccepted(event.target.checked)} />
-                  {t('I have read and accept the Terms of use.')}
+                <label className="onboarding-consent">
+                  <input
+                    type="checkbox"
+                    checked={termsAccepted}
+                    disabled={waiting}
+                    onChange={(event) => setTermsAccepted(event.target.checked)}
+                  />
+                  <span>{t('I have read and accept the Terms of use.')}</span>
                 </label>
-                <label>
-                  <input type="checkbox" checked={privacyRead} disabled={waiting} onChange={(event) => setPrivacyRead(event.target.checked)} />
-                  {t('I have read the Privacy policy.')}
+                <label className="onboarding-consent">
+                  <input
+                    type="checkbox"
+                    checked={privacyRead}
+                    disabled={waiting}
+                    onChange={(event) => setPrivacyRead(event.target.checked)}
+                  />
+                  <span>{t('I have read the Privacy policy.')}</span>
                 </label>
               </div>
             </div>

@@ -53,6 +53,23 @@ for (const language of ['en', 'ru']) {
       await expect(confirm).toBeFocused();
       await expect(confirm).toBeDisabled();
       await expect(dialog.getByRole('button')).toHaveCount(1);
+      for (const checkbox of [acceptTerms, readPrivacy]) {
+        const layout = await checkbox.evaluate((input) => {
+          const label = input.closest('label')!;
+          const box = input.getBoundingClientRect();
+          const row = label.getBoundingClientRect();
+          return {
+            checkboxHeight: box.height,
+            rowHeight: label.offsetHeight,
+            leftAligned: box.left - row.left < 24,
+            verticalOffset: Math.abs(box.top + box.height / 2 - (row.top + row.height / 2)),
+          };
+        });
+        expect(layout.checkboxHeight).toBeLessThanOrEqual(24);
+        expect(layout.rowHeight).toBeGreaterThanOrEqual(44);
+        expect(layout.leftAligned).toBe(true);
+        expect(layout.verticalOffset).toBeLessThanOrEqual(1);
+      }
       await page.keyboard.press('Escape');
       await page.mouse.click(2, 2);
       await expect(dialog).toBeVisible();
@@ -113,9 +130,24 @@ test('legacy safety acknowledgement does not open the map before document accept
   await dialog.getByRole('link', { name: 'Privacy policy' }).click();
   const document = await popup;
   await expect(document.getByRole('heading', { name: 'Roamlet Privacy policy' })).toBeVisible();
-  const download = document.waitForEvent('download');
-  await document.getByRole('link', { name: /Download Word/ }).click();
-  expect((await download).suggestedFilename()).toBe('privacy.docx');
+  expect(await document.evaluate(() => window.scrollY)).toBe(0);
+  await expect(document.locator('a[href$=".docx"]')).toHaveCount(0);
+  await expect(document.locator('main > section[lang="ru"]')).toBeHidden();
+  await document.getByRole('link', { name: 'Русский' }).click();
+  await expect(document.getByRole('heading', { name: 'Политика конфиденциальности Roamlet' })).toBeVisible();
+  expect(await document.evaluate(() => window.scrollY)).toBe(0);
+  await expect(document.locator('main > section[lang="en"]')).toBeHidden();
+  await document.setViewportSize({ width: 320, height: 580 });
+  expect(await document.locator('html').evaluate((html) => html.scrollWidth)).toBe(320);
+  // Activate the language link without Playwright scrolling it into view first.
+  const scrollBeforeSwitch = await document.evaluate(() => {
+    window.scrollTo(0, 180);
+    return window.scrollY;
+  });
+  expect(scrollBeforeSwitch).toBe(180);
+  await document.getByRole('link', { name: 'English' }).evaluate((link: HTMLAnchorElement) => link.click());
+  await expect(document.getByRole('heading', { name: 'Roamlet Privacy policy' })).toBeVisible();
+  expect(await document.evaluate(() => window.scrollY)).toBe(scrollBeforeSwitch);
   await document.close();
   expect(mapRequests).toEqual([]);
   const mapRequest = page.waitForRequest('**/__fixtures__/map-style.json');
