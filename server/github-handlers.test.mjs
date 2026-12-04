@@ -639,6 +639,45 @@ test('lists dated copies newest first and still downloads dated and legacy snaps
   }
 });
 
+test('GitHub saves and downloads opted-in JSON in a distinctly named private snapshot', async () => {
+  const bytes = Buffer.from(
+    JSON.stringify({ version: 1, exportedAt: new Date(NOW).toISOString(), routes: [] }),
+  );
+  const { handler, calls } = fixture();
+  for (const body of [data(), Buffer.from('{"version":1}')]) {
+    const result = await invoke(handler, 'upload', {
+      query: `${selection}&protection=none`,
+      method: 'POST',
+      headers: mutationHeaders,
+      body,
+    });
+    assert.equal(result.status, 400);
+  }
+  assert.equal(calls.length, 0);
+  const result = await invoke(handler, 'upload', {
+    query: `${selection}&protection=none`,
+    method: 'POST',
+    headers: mutationHeaders,
+    body: bytes,
+  });
+  assert.equal(result.status, 200);
+  const { id, name, size } = result.data.backup;
+  assert.match(name, /^plain_/);
+  const put = calls.find(({ init }) => init.method === 'PUT');
+  assert.deepEqual(Buffer.from(JSON.parse(put.init.body).content, 'base64'), bytes);
+  const { handler: download } = fixture({
+    [`/repos/alice/backups/contents/${id}`]: (_url, init) =>
+      init.headers.Accept === 'application/vnd.github.raw+json'
+        ? new Response(bytes)
+        : Response.json({ ...entry(bytes), name, path: id }),
+  });
+  const restored = await invoke(download, 'download', {
+    query: `${selection}&id=${id}&size=${size}`,
+  });
+  assert.equal(restored.status, 200);
+  assert.deepEqual(restored.raw, bytes);
+});
+
 test('upload rejects oversized declared/buffered/streamed bodies and plaintext before provider traffic', async () => {
   const { handler, calls } = fixture();
   for (const [body, headers, status] of [

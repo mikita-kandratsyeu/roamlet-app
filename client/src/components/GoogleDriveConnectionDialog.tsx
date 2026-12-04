@@ -15,7 +15,7 @@ export const googleDriveErrors: Record<ConnectorFailure, string> = {
   network: 'Could not reach Google Drive. Check your connection, then retry.',
   timeout: 'Google Drive did not respond in time. Please retry.',
   'invalid-data': 'Google Drive returned unsupported or invalid backup data.',
-  'too-large': 'Google Drive backups are limited to 3 MiB encrypted data and 1000 listed backups.',
+  'too-large': 'Google Drive backups are limited to 3 MiB each and 1000 listed backups.',
   conflict: 'Google Drive could not save this backup. Refresh the list before retrying.',
   local: 'Could not read or restore the local library. No incomplete backup was uploaded.',
   password:
@@ -39,7 +39,7 @@ export function GoogleDriveConnectionDialog({
     <StorageBackupDialog
       storage={storage}
       title={t('Google Drive connection settings')}
-      description={t('Keep a protected copy of your saved routes in your Google Drive.')}
+      description={t('Keep a copy of your saved routes in your Google Drive.')}
       enabled={!!authorized && storage.connection?.provider === 'google-drive'}
       loading={google.loading}
       error={error}
@@ -79,7 +79,7 @@ export function GoogleDriveConnectionDialog({
           <>
             <p>
               {t(
-                'Connect Google Drive to keep encrypted copies of your route library. Roamlet can access only its own data, not your other files.',
+                'Connect Google Drive to keep copies of your route library. Roamlet can access only its own data, not your other files.',
               )}
             </p>
             <ConnectorSignInButton
@@ -106,7 +106,7 @@ export function GoogleDriveConnectionDialog({
           </p>
           <p>
             {t(
-              'Roamlet server functions process Google access tokens and encrypted backups without a database or decrypting your backups. Your Google email identifies the connected account. Google can see file metadata.',
+              'Roamlet servers relay backups and process Google access tokens without storing them in a database. Backups are encrypted in your browser unless you turn off password protection. Google can see file metadata. Your Google email identifies the connected account.',
             )}
           </p>
           <p>
@@ -116,7 +116,7 @@ export function GoogleDriveConnectionDialog({
           </p>
           <p>
             {t(
-              'Each encrypted backup can be up to 3 MiB. Up to 1000 backups can be listed. Backups are created manually and are not deleted automatically. A cancelled upload may still complete: refresh before retrying.',
+              'Each backup can be up to 3 MiB. Up to 1000 backups can be listed. Backups are created manually and are not deleted automatically. A cancelled upload may still complete: refresh before retrying.',
             )}
           </p>
         </>

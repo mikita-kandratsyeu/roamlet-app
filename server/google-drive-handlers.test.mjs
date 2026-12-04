@@ -101,7 +101,12 @@ function fixture(overrides = {}, options = {}) {
         mimeType: 'application/octet-stream',
         appProperties: { roamlet: 'backup-v1' },
       });
-      assert.match(metadata.name, /^[0-9a-f-]{14}4[0-9a-f-]{21}\.roamlet$/);
+      assert.match(
+        metadata.name,
+        options.unencrypted
+          ? /^plain_[0-9a-f-]{14}4[0-9a-f-]{21}\.roamlet$/
+          : /^[0-9a-f-]{14}4[0-9a-f-]{21}\.roamlet$/,
+      );
       assert.deepEqual(body.subarray(binaryStart, binaryEnd), options.bytes ?? data());
       options.onUpload?.();
       return entry({
@@ -770,6 +775,38 @@ test('upload supports Vercel Buffer and local streams, min/max cipher sizes and 
     'too-large',
     413,
   );
+});
+
+test('Drive lists and restores opted-in JSON without treating it as ciphertext', async () => {
+  const bytes = Buffer.from(
+    JSON.stringify({ version: 1, exportedAt: new Date(NOW).toISOString(), routes: [] }),
+  );
+  const upload = fixture({}, { bytes, unencrypted: true });
+  const refused = await invoke(upload.handler, 'upload', {
+    method: 'POST',
+    headers: mutation,
+    body: bytes,
+  });
+  assertError(refused, 'invalid-data', 400);
+  assert.equal(upload.calls.length, 0);
+  const saved = await invoke(upload.handler, 'upload', {
+    method: 'POST',
+    query: '&protection=none',
+    headers: mutation,
+    body: bytes,
+  });
+  assert.equal(saved.status, 200);
+  const { id, name, size } = saved.data.backup;
+  const metadata = entry({ id, name, size: String(size) });
+  const fetcher = fixture({
+    list: { files: [metadata] },
+    metadata,
+    media: () => new Response(bytes),
+  });
+  assert.deepEqual((await invoke(fetcher.handler, 'list')).data.backups, [{ id, name, size }]);
+  const restored = await invoke(fetcher.handler, 'download', { query: `&id=${id}&size=${size}` });
+  assert.equal(restored.status, 200);
+  assert.deepEqual(restored.raw, bytes);
 });
 
 test('download validates id/size before transport, then metadata, binary length and cipher magic', async () => {

@@ -1,4 +1,8 @@
-import { isBackupTimestamp, LEGACY_BACKUP_NAME } from '../../../../shared/backup-metadata.mjs';
+import {
+  isBackupTimestamp,
+  isDriveBackupName,
+  isUnencryptedBackup,
+} from '../../../../shared/backup-metadata.mjs';
 import { connectorJson, connectorRequest, CONNECTOR_TRANSPORT_MAX_BYTES } from './http';
 import {
   ConnectorError,
@@ -15,7 +19,7 @@ function backupEntry(value: unknown): BackupEntry {
     !/^[A-Za-z0-9_-]{1,200}$/.test(value.id) ||
     !('name' in value) ||
     typeof value.name !== 'string' ||
-    !LEGACY_BACKUP_NAME.test(value.name) ||
+    !isDriveBackupName(value.name) ||
     !('size' in value) ||
     typeof value.size !== 'number' ||
     !Number.isSafeInteger(value.size) ||
@@ -26,7 +30,13 @@ function backupEntry(value: unknown): BackupEntry {
   if (createdAt !== undefined && !isBackupTimestamp(createdAt))
     throw new ConnectorError('invalid-data');
   if (value.size > CONNECTOR_TRANSPORT_MAX_BYTES) throw new ConnectorError('too-large');
-  return { id: value.id, name: value.name, size: value.size, ...(createdAt && { createdAt }) };
+  return {
+    id: value.id,
+    name: value.name,
+    size: value.size,
+    ...(createdAt && { createdAt }),
+    ...(isUnencryptedBackup(value.name) && { unencrypted: true }),
+  };
 }
 export class GoogleDriveStorageConnector implements StorageConnector {
   constructor(connection: GoogleDriveStorageConnection) {
@@ -44,10 +54,15 @@ export class GoogleDriveStorageConnector implements StorageConnector {
       throw new ConnectorError('invalid-data');
     return entries;
   }
-  async uploadBackup(data: Uint8Array, signal?: AbortSignal): Promise<BackupEntry> {
+  async uploadBackup(
+    data: Uint8Array,
+    signal?: AbortSignal,
+    unencrypted = false,
+  ): Promise<BackupEntry> {
     if (!(data instanceof Uint8Array) || data.length < 52) throw new ConnectorError('invalid-data');
     if (data.length > CONNECTOR_TRANSPORT_MAX_BYTES) throw new ConnectorError('too-large');
-    const bytes = await connectorRequest('google-drive', 'upload', {}, signal, data);
+    const params: Record<string, string> = unencrypted ? { protection: 'none' } : {};
+    const bytes = await connectorRequest('google-drive', 'upload', params, signal, data);
     let value: unknown;
     try {
       value = JSON.parse(new TextDecoder().decode(bytes));
@@ -57,7 +72,8 @@ export class GoogleDriveStorageConnector implements StorageConnector {
     if (!value || typeof value !== 'object' || !('backup' in value))
       throw new ConnectorError('invalid-data');
     const entry = backupEntry(value.backup);
-    if (entry.size !== data.length) throw new ConnectorError('invalid-data');
+    if (entry.size !== data.length || !!entry.unencrypted !== unencrypted)
+      throw new ConnectorError('invalid-data');
     return entry;
   }
   async downloadBackup(entry: BackupEntry, signal?: AbortSignal): Promise<Uint8Array> {

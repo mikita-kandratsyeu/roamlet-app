@@ -19,8 +19,7 @@ export const connectorErrors: Record<ConnectorFailure, string> = {
   network: 'Could not reach GitHub. Check your connection, then retry.',
   timeout: 'GitHub did not respond in time. Please retry.',
   'invalid-data': 'GitHub returned unsupported or invalid backup data.',
-  'too-large':
-    'GitHub backups are limited to 3 MiB encrypted data and fewer than 1000 directory entries.',
+  'too-large': 'GitHub backups are limited to 3 MiB each and fewer than 1000 directory entries.',
   conflict: 'GitHub rejected the new backup. Refresh the list before retrying.',
   local: 'Could not read or restore the local library. No incomplete backup was uploaded.',
   password:
@@ -58,7 +57,7 @@ export function GitHubConnectionDialog({
     <StorageBackupDialog
       storage={storage}
       title={t('GitHub connection settings')}
-      description={t('Keep a protected copy of your saved routes in your GitHub repository.')}
+      description={t('Keep a copy of your saved routes in your private GitHub repository.')}
       enabled={!!authorized && !configuring}
       loading={github.loading}
       error={error}
@@ -209,12 +208,12 @@ export function GitHubConnectionDialog({
         <>
           <p>
             {t(
-              'Roamlet processes GitHub access tokens without storing them in a database and transfers your backups without decrypting them. GitHub can see repository and file metadata. Your connection lasts up to 8 hours, then you need to sign in again.',
+              'Roamlet servers relay backups and process GitHub access tokens without storing them in a database. Backups are encrypted in your browser unless you turn off password protection. GitHub can see repository and file metadata. Sign in again after up to 8 hours.',
             )}
           </p>
           <p>
             {t(
-              'Each encrypted backup can be up to 3 MiB. Keep fewer than 1000 files in the backup folder. Backups are created manually and are not deleted automatically. A cancelled upload may still complete: refresh the list before trying again.',
+              'Each backup can be up to 3 MiB. Keep fewer than 1000 files in the backup folder. Backups are created manually and are not deleted automatically. A cancelled upload may still complete: refresh the list before trying again.',
             )}
           </p>
         </>

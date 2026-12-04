@@ -10,7 +10,7 @@ An account-free, local-first cycling and hiking route planner.
 - Route comparison, elevation profiles, climb analysis, cycling surface breakdown and personal time estimates.
 - Departure schedules, waypoint pauses, a latest-departure estimate and optional weather forecasts.
 - Optional Google Calendar events with explicit time zones and manual updates; offline ICS export.
-- Draft recovery, undo/redo, local JSON backups and optional encrypted Google Drive/GitHub backups.
+- Draft recovery, undo/redo, local JSON backups and optional Google Drive/GitHub backups with password protection on by default.
 - PNG route cards and structured summaries for manually sharing with an AI chat.
 - English/Russian, light/dark/system themes and responsive desktop/mobile layouts.
 - Installable PWA with offline local workflows after the production shell is cached.

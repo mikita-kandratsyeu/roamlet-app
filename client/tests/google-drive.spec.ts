@@ -153,8 +153,9 @@ test('Google Drive encrypted backup and restore reuse planner menus and preserve
   await dialog.getByLabel('Confirm backup password').fill('synthetic-password');
   await dialog.getByRole('button', { name: 'Create encrypted backup' }).click();
   const successToast = page.locator('[data-sonner-toast][data-type="success"]');
-  await expect(successToast.getByText('Encrypted backup saved to Google Drive.')).toBeVisible();
-  await successToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  const uploaded = successToast.filter({ hasText: 'Encrypted backup saved to Google Drive.' });
+  await expect(uploaded).toBeVisible();
+  await uploaded.getByRole('button', { name: 'Dismiss notification' }).click();
   await dialog.getByRole('tab', { name: 'Restore a backup' }).click();
   await dialog.getByRole('button', { name: 'Refresh cloud backups' }).click();
   await dialog.getByRole('button', { name: 'Cloud backup', exact: true }).click();
@@ -178,24 +179,86 @@ test('Google Drive encrypted backup and restore reuse planner menus and preserve
     'Import copies',
   );
   await dialog.getByRole('button', { name: 'Import routes' }).click();
-  await expect(
-    successToast.getByText(
-      'Library restored on this device. The current editor route is unchanged.',
-    ),
-  ).toBeVisible();
+  const restored = successToast.filter({
+    hasText: 'Library restored on this device. The current editor route is unchanged.',
+  });
+  await expect(restored).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('google-drive-restored.png'),
     fullPage: true,
     animations: 'disabled',
   });
-  await successToast.getByRole('button', { name: 'Dismiss notification' }).click();
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await restored.getByRole('button', { name: 'Dismiss notification' }).click();
+  await dialog.getByRole('button', { name: 'Close dialog' }).click();
   await page.getByRole('button', { name: 'Back to map' }).click();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('menuitem', { name: 'My routes', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Saved routes' }).getByRole('listitem')).toHaveCount(
     2,
   );
+});
+
+test('saves and restores a Google Drive copy without a password after explicit opt-out', async ({
+  page,
+  context,
+}) => {
+  await context.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  const copy = {
+    id: 'synthetic_plain_copy',
+    name: 'plain_11111111-1111-4111-8111-111111111111.roamlet',
+    size: 0,
+    createdAt: '2026-12-04T10:56:51.000Z',
+  };
+  let bytes: Buffer | null = null;
+  await context.route('**/api/google-drive?**', async (route) => {
+    const { searchParams } = new URL(route.request().url());
+    switch (searchParams.get('action')) {
+      case 'session':
+        return route.fulfill({ json: session });
+      case 'upload':
+        expect(searchParams.get('protection')).toBe('none');
+        bytes = route.request().postDataBuffer();
+        if (!bytes) throw new Error('Expected backup JSON in the upload body');
+        expect(JSON.parse(bytes.toString('utf8'))).toMatchObject({ version: 1, routes: [] });
+        copy.size = bytes.length;
+        return route.fulfill({ json: { backup: copy } });
+      case 'list':
+        return route.fulfill({ json: { backups: [copy] } });
+      case 'download':
+        expect(searchParams.get('id')).toBe(copy.id);
+        if (!bytes) throw new Error('Expected a saved backup before download');
+        return route.fulfill({ contentType: 'application/octet-stream', body: bytes });
+      default:
+        return route.fulfill({ json: {} });
+    }
+  });
+
+  await openCatalog(page);
+  await googleCard(page).getByRole('button', { name: 'Manage connection' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Google Drive connection settings' });
+  const protect = dialog.getByRole('switch', { name: 'Protect backup with a password' });
+  await expect(protect).toBeChecked();
+  await protect.click();
+  await expect(protect).toHaveAccessibleDescription(/Anyone with access to the backup file/);
+  await dialog.getByRole('button', { name: 'Create backup without password' }).click();
+  const uploaded = page.locator('[data-sonner-toast][data-type="success"]').filter({
+    hasText: 'Backup saved without a password.',
+  });
+  await expect(uploaded).toBeVisible();
+  await uploaded.getByRole('button', { name: 'Dismiss notification' }).click();
+  await dialog.getByRole('tab', { name: 'Restore a backup' }).click();
+  await dialog.getByRole('button', { name: 'Refresh cloud backups' }).click();
+  await dialog.getByRole('button', { name: 'Cloud backup', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: /No password/ }).click();
+  await expect(dialog.getByLabel('Restore password', { exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Preview restoration' }).click();
+  await expect(dialog.getByRole('region', { name: 'Library import preview' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Import routes' }).click();
+  await expect(
+    page.getByText('Library restored on this device. The current editor route is unchanged.'),
+  ).toBeVisible();
 });
 
 test('shows the Drive session expiry only while connected', async ({ page, context }) => {

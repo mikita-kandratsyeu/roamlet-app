@@ -19,7 +19,7 @@ import type {
 const operations: Record<ConnectorOperation, string> = {
   connecting: 'Checking connection',
   listing: 'Loading cloud backups…',
-  uploading: 'Encrypting and uploading backup…',
+  uploading: 'Preparing and uploading backup…',
   previewing: 'Downloading and checking backup…',
   restoring: 'Restoring local library…',
 };
@@ -55,6 +55,7 @@ export function StorageBackupDialog({
   const { t, i18n } = useTranslation();
   const id = useId();
   const [tab, setTab] = useState<'create' | 'restore'>('create');
+  const [passwordProtected, setPasswordProtected] = useState(true);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [passwordTouched, setPasswordTouched] = useState(false);
@@ -74,10 +75,11 @@ export function StorageBackupDialog({
     dateStyle: 'medium',
     timeStyle: 'medium',
   });
-  const backupOptions = storage.backups.map(({ id, name, size, createdAt }) => {
+  const backupOptions = storage.backups.map(({ id, name, size, createdAt, unencrypted }) => {
     const details = createdAt
       ? [backupDate.format(new Date(createdAt)), name.slice(name.lastIndexOf('_') + 1).slice(0, 8)]
       : [t('Date unknown'), name];
+    if (unencrypted) details.push(t('No password'));
     return { value: id, label: [...details, `${Math.ceil(size / 1024)} ${t('KiB')}`].join(' · ') };
   });
   const summary = useBackupSummary(enabled && tab === 'create', storage.success);
@@ -90,6 +92,7 @@ export function StorageBackupDialog({
   const connection = storage.connection;
 
   useEffect(() => {
+    setPasswordProtected(true);
     setPassword('');
     setConfirmation('');
     setRestorePassword('');
@@ -137,21 +140,24 @@ export function StorageBackupDialog({
         dismissible={storage.operation !== 'restoring'}
         navigation={navigation}
         footer={
-          enabled && tab === 'create' && (
+          enabled &&
+          tab === 'create' && (
             <div className="button-row dialog-actions connector-modal-footer">
               <Button
                 disabled={
                   busy ||
                   summary.count === null ||
-                  password.length < 12 ||
-                  password !== confirmation
+                  (passwordProtected &&
+                    (password.length < 12 || !password.trim() || password !== confirmation))
                 }
                 onClick={() => {
                   storage.dismissPreview();
-                  void storage.upload(password);
+                  void storage.upload(passwordProtected ? password : null);
                 }}
               >
-                {t('Create encrypted backup')}
+                {t(
+                  passwordProtected ? 'Create encrypted backup' : 'Create backup without password',
+                )}
               </Button>
             </div>
           )
@@ -163,9 +169,7 @@ export function StorageBackupDialog({
             <>
               <Tabs.Content value="create" className="connector-tab-panel">
                 <p className="connector-note">
-                  {t(
-                    'Saved routes only. Drafts, settings and tokens are not included. Keep your backup password separately: it cannot be recovered.',
-                  )}
+                  {t('Saved routes only. Drafts, settings and tokens are not included.')}
                 </p>
                 <p role="status">
                   {summary.count !== null
@@ -179,120 +183,152 @@ export function StorageBackupDialog({
                     {t('Retry')}
                   </Button>
                 )}
-                <fieldset className="connector-fields" disabled={busy}>
-                  <legend>{t('Create a backup')}</legend>
-                  <label htmlFor={`${id}-password`}>{t('Backup password')}</label>
-                  <span className="connector-password-input">
-                    <Input
-                      id={`${id}-password`}
-                      type={visiblePassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={password}
-                      aria-invalid={shortPassword}
-                      aria-describedby={`${id}-password-help${strength ? ` ${id}-strength` : ''}`}
-                      onBlur={() => setPasswordTouched(true)}
-                      onChange={(event) => {
-                        setPassword(event.target.value);
-                        setGenerated(false);
-                      }}
-                    />
-                    <Button
-                      variant="ghost"
-                      className="connector-password-toggle"
-                      aria-label={t(
-                        visiblePassword ? 'Hide backup password' : 'Show backup password',
+                <label className="connector-remember-option">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={passwordProtected}
+                    disabled={busy}
+                    aria-describedby={!passwordProtected ? `${id}-unencrypted-warning` : undefined}
+                    onChange={(event) => {
+                      setPasswordProtected(event.target.checked);
+                      setPassword('');
+                      setConfirmation('');
+                      setPasswordTouched(false);
+                      setConfirmationTouched(false);
+                      setVisiblePassword(false);
+                      setVisibleConfirmation(false);
+                      setGenerated(false);
+                    }}
+                  />
+                  {t('Protect backup with a password')}
+                </label>
+                {passwordProtected ? (
+                  <fieldset className="connector-fields" disabled={busy}>
+                    <legend>{t('Create a backup')}</legend>
+                    <label htmlFor={`${id}-password`}>{t('Backup password')}</label>
+                    <span className="connector-password-input">
+                      <Input
+                        id={`${id}-password`}
+                        type={visiblePassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={password}
+                        aria-invalid={shortPassword}
+                        aria-describedby={`${id}-password-help${strength ? ` ${id}-strength` : ''}`}
+                        onBlur={() => setPasswordTouched(true)}
+                        onChange={(event) => {
+                          setPassword(event.target.value);
+                          setGenerated(false);
+                        }}
+                      />
+                      <Button
+                        variant="ghost"
+                        className="connector-password-toggle"
+                        aria-label={t(
+                          visiblePassword ? 'Hide backup password' : 'Show backup password',
+                        )}
+                        aria-pressed={visiblePassword}
+                        onClick={() => setVisiblePassword(!visiblePassword)}
+                      >
+                        {visiblePassword ? (
+                          <EyeOff aria-hidden="true" />
+                        ) : (
+                          <Eye aria-hidden="true" />
+                        )}
+                      </Button>
+                    </span>
+                    <p className="connector-note" id={`${id}-password-help`}>
+                      {shortPassword
+                        ? t('Use at least 12 characters.')
+                        : t(
+                            'Choose a password of at least 12 characters and keep it somewhere safe.',
+                          )}
+                    </p>
+                    {strength && (
+                      <div className="connector-password-strength" id={`${id}-strength`}>
+                        <span role="status">
+                          {t('Password strength: {{strength}} (estimate)', {
+                            strength: strengthLabel,
+                          })}
+                        </span>
+                        <span className="connector-strength-track" aria-hidden="true">
+                          <span data-strength={strength} />
+                        </span>
+                      </div>
+                    )}
+                    <div className="connector-password-generator">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setPassword(generateBackupPassword());
+                          setConfirmation('');
+                          setConfirmationTouched(false);
+                          setGenerated(true);
+                          setVisiblePassword(true);
+                        }}
+                      >
+                        <RefreshCw aria-hidden="true" />
+                        {t('Generate password')}
+                      </Button>
+                      {generated && (
+                        <p role="status">
+                          {t(
+                            'Password generated. Save it before creating the backup, then confirm it below.',
+                          )}
+                        </p>
                       )}
-                      aria-pressed={visiblePassword}
-                      onClick={() => setVisiblePassword(!visiblePassword)}
-                    >
-                      {visiblePassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                    </Button>
-                  </span>
-                  <p className="connector-note" id={`${id}-password-help`}>
-                    {shortPassword
-                      ? t('Use at least 12 characters.')
-                      : t(
-                          'Choose a password of at least 12 characters and keep it somewhere safe.',
-                        )}
-                  </p>
-                  {strength && (
-                    <div className="connector-password-strength" id={`${id}-strength`}>
-                      <span role="status">
-                        {t('Password strength: {{strength}} (estimate)', {
-                          strength: strengthLabel,
-                        })}
-                      </span>
-                      <span className="connector-strength-track" aria-hidden="true">
-                        <span data-strength={strength} />
-                      </span>
                     </div>
-                  )}
-                  <div className="connector-password-generator">
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setPassword(generateBackupPassword());
-                        setConfirmation('');
-                        setConfirmationTouched(false);
-                        setGenerated(true);
-                        setVisiblePassword(true);
-                      }}
-                    >
-                      <RefreshCw aria-hidden="true" />
-                      {t('Generate password')}
-                    </Button>
-                    {generated && (
-                      <p role="status">
-                        {t(
-                          'Password generated. Save it before creating the backup, then confirm it below.',
+                    <label htmlFor={`${id}-confirm`}>{t('Confirm backup password')}</label>
+                    <span className="connector-password-input">
+                      <Input
+                        id={`${id}-confirm`}
+                        type={visibleConfirmation ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={confirmation}
+                        aria-invalid={mismatch}
+                        aria-describedby={mismatch ? `${id}-password-match` : undefined}
+                        onBlur={() => setConfirmationTouched(true)}
+                        onChange={(event) => {
+                          setConfirmation(event.target.value);
+                          setConfirmationTouched(true);
+                        }}
+                      />
+                      <Button
+                        variant="ghost"
+                        className="connector-password-toggle"
+                        aria-label={t(
+                          visibleConfirmation
+                            ? 'Hide confirmation password'
+                            : 'Show confirmation password',
                         )}
+                        aria-pressed={visibleConfirmation}
+                        onClick={() => setVisibleConfirmation(!visibleConfirmation)}
+                      >
+                        {visibleConfirmation ? (
+                          <EyeOff aria-hidden="true" />
+                        ) : (
+                          <Eye aria-hidden="true" />
+                        )}
+                      </Button>
+                    </span>
+                    {confirmation && !mismatch && password === confirmation && (
+                      <p className="connector-password-match" role="status">
+                        {t('Passwords match.')}
                       </p>
                     )}
-                  </div>
-                  <label htmlFor={`${id}-confirm`}>{t('Confirm backup password')}</label>
-                  <span className="connector-password-input">
-                    <Input
-                      id={`${id}-confirm`}
-                      type={visibleConfirmation ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={confirmation}
-                      aria-invalid={mismatch}
-                      aria-describedby={mismatch ? `${id}-password-match` : undefined}
-                      onBlur={() => setConfirmationTouched(true)}
-                      onChange={(event) => {
-                        setConfirmation(event.target.value);
-                        setConfirmationTouched(true);
-                      }}
-                    />
-                    <Button
-                      variant="ghost"
-                      className="connector-password-toggle"
-                      aria-label={t(
-                        visibleConfirmation
-                          ? 'Hide confirmation password'
-                          : 'Show confirmation password',
-                      )}
-                      aria-pressed={visibleConfirmation}
-                      onClick={() => setVisibleConfirmation(!visibleConfirmation)}
-                    >
-                      {visibleConfirmation ? (
-                        <EyeOff aria-hidden="true" />
-                      ) : (
-                        <Eye aria-hidden="true" />
-                      )}
-                    </Button>
-                  </span>
-                  {confirmation && !mismatch && password === confirmation && (
-                    <p className="connector-password-match" role="status">
-                      {t('Passwords match.')}
-                    </p>
-                  )}
-                  {mismatch && (
-                    <p id={`${id}-password-match`} className="connector-field-hint">
-                      {t('Passwords do not match.')}
-                    </p>
-                  )}
-                </fieldset>
+                    {mismatch && (
+                      <p id={`${id}-password-match`} className="connector-field-hint">
+                        {t('Passwords do not match.')}
+                      </p>
+                    )}
+                  </fieldset>
+                ) : (
+                  <p className="connector-field-hint" id={`${id}-unencrypted-warning`}>
+                    {t(
+                      'Without a password, Roamlet servers and your storage provider can read the routes during transfer. Anyone with access to the backup file can read them.',
+                    )}
+                  </p>
+                )}
               </Tabs.Content>
               <Tabs.Content value="restore" className="connector-tab-panel">
                 <Button variant="outline" disabled={busy} onClick={() => void storage.refresh()}>
@@ -324,44 +360,56 @@ export function StorageBackupDialog({
                         options={[{ value: '', label: 'Choose a backup' }, ...backupOptions]}
                         onChange={(value) => {
                           setSelected(value);
+                          if (
+                            storage.backups.some((item) => item.id === value && item.unencrypted)
+                          ) {
+                            setRestorePassword('');
+                            setVisibleRestore(false);
+                          }
                           storage.dismissPreview();
                         }}
                       />
                     </div>
-                    <label htmlFor={`${id}-restore-password`}>{t('Restore password')}</label>
-                    <span className="connector-password-input">
-                      <Input
-                        id={`${id}-restore-password`}
-                        type={visibleRestore ? 'text' : 'password'}
-                        autoComplete="off"
-                        value={restorePassword}
-                        onChange={(event) => {
-                          setRestorePassword(event.target.value);
-                          storage.dismissPreview();
-                        }}
-                      />
-                      <Button
-                        variant="ghost"
-                        className="connector-password-toggle"
-                        aria-label={t(
-                          visibleRestore ? 'Hide restore password' : 'Show restore password',
-                        )}
-                        aria-pressed={visibleRestore}
-                        onClick={() => setVisibleRestore(!visibleRestore)}
-                      >
-                        {visibleRestore ? (
-                          <EyeOff aria-hidden="true" />
-                        ) : (
-                          <Eye aria-hidden="true" />
-                        )}
-                      </Button>
-                    </span>
-                    <p className="connector-note">
-                      {t('Enter the password used when this backup was created.')}
-                    </p>
+                    {!selectedBackup?.unencrypted && (
+                      <>
+                        <label htmlFor={`${id}-restore-password`}>{t('Restore password')}</label>
+                        <span className="connector-password-input">
+                          <Input
+                            id={`${id}-restore-password`}
+                            type={visibleRestore ? 'text' : 'password'}
+                            autoComplete="off"
+                            value={restorePassword}
+                            onChange={(event) => {
+                              setRestorePassword(event.target.value);
+                              storage.dismissPreview();
+                            }}
+                          />
+                          <Button
+                            variant="ghost"
+                            className="connector-password-toggle"
+                            aria-label={t(
+                              visibleRestore ? 'Hide restore password' : 'Show restore password',
+                            )}
+                            aria-pressed={visibleRestore}
+                            onClick={() => setVisibleRestore(!visibleRestore)}
+                          >
+                            {visibleRestore ? (
+                              <EyeOff aria-hidden="true" />
+                            ) : (
+                              <Eye aria-hidden="true" />
+                            )}
+                          </Button>
+                        </span>
+                        <p className="connector-note">
+                          {t('Enter the password used when this backup was created.')}
+                        </p>
+                      </>
+                    )}
                     <Button
                       variant="outline"
-                      disabled={!selectedBackup || !restorePassword}
+                      disabled={
+                        !selectedBackup || (!selectedBackup.unencrypted && !restorePassword)
+                      }
                       onClick={() => {
                         setMode('copy');
                         if (selectedBackup)
@@ -447,7 +495,9 @@ export function StorageBackupDialog({
               message={
                 storage.success === 'uploaded'
                   ? uploadSuccess
-                  : t('Library restored on this device. The current editor route is unchanged.')
+                  : storage.success === 'uploaded-unencrypted'
+                    ? t('Backup saved without a password.')
+                    : t('Library restored on this device. The current editor route is unchanged.')
               }
             />
           )}

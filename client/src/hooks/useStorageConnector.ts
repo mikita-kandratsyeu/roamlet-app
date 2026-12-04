@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { exportBackup, importBackup, type ConflictMode, type RouteBackup } from '../domain/backup';
+import {
+  exportBackup,
+  importBackup,
+  parseBackup,
+  type ConflictMode,
+  type RouteBackup,
+} from '../domain/backup';
 import { BACKUP_REMINDER_TOAST, markBackupSaved } from '../domain/backupReminder';
 import { decryptBackup, encryptBackup } from '../domain/encryptedBackup';
 import { listRoutes } from '../domain/storage';
@@ -32,7 +38,9 @@ export function useStorageConnector() {
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [listed, setListed] = useState(false);
   const [preview, setPreview] = useState<BackupPreview | null>(null);
-  const [success, setSuccess] = useState<'uploaded' | 'restored' | null>(null);
+  const [success, setSuccess] = useState<'uploaded' | 'uploaded-unencrypted' | 'restored' | null>(
+    null,
+  );
 
   const cancel = useCallback(() => {
     // The local import is an atomic transaction, not an interruptible network request.
@@ -146,13 +154,13 @@ export function useStorageConnector() {
     );
   }
 
-  async function upload(password: string) {
+  async function upload(password: string | null) {
     const storage = connector.current;
     if (!storage) return;
     await run(
       'uploading',
       async (signal, current) => {
-        if (password.length < 12) {
+        if (password !== null && (password.length < 12 || !password.trim())) {
           setError('password');
           return;
         }
@@ -162,15 +170,19 @@ export function useStorageConnector() {
         });
         if (!current()) return;
         if (invalid) throw new Error('Invalid local routes');
-        const payload = await encryptBackup(exportBackup(routes), password);
+        const backup = exportBackup(routes);
+        const payload =
+          password === null
+            ? new TextEncoder().encode(backup)
+            : await encryptBackup(backup, password);
         if (!current()) return;
-        const entry = await storage.uploadBackup(payload, signal);
+        const entry = await storage.uploadBackup(payload, signal, password === null);
         if (current()) {
           markBackupSaved();
           toast.dismiss(BACKUP_REMINDER_TOAST);
           setConnectionIssue(null);
           setBackups((entries) => [entry, ...entries.filter((item) => item.id !== entry.id)]);
-          setSuccess('uploaded');
+          setSuccess(password === null ? 'uploaded-unencrypted' : 'uploaded');
         }
       },
       'local',
@@ -189,9 +201,11 @@ export function useStorageConnector() {
         setConnectionIssue(null);
         let backup: RouteBackup;
         try {
-          backup = await decryptBackup(payload, password);
+          backup = entry.unencrypted
+            ? parseBackup(new TextDecoder('utf-8', { fatal: true }).decode(payload))
+            : await decryptBackup(payload, password);
         } catch {
-          if (current()) setError('password');
+          if (current()) setError(entry.unencrypted ? 'invalid-data' : 'password');
           return;
         }
         if (!current()) return;

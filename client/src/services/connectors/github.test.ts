@@ -136,6 +136,22 @@ it('accepts dated snapshot paths and rejects impossible creation dates', async (
     code: 'invalid-data',
   });
 });
+it('opts into unencrypted uploads explicitly and keeps their protection mode in the picker', async () => {
+  const name = `plain_2026-12-04T10-00-00.000Z_${entry.name}`;
+  const saved = { ...entry, name, id: `roamlet-backups/${name}` };
+  const storage = createStorageConnector(config);
+  fetcher.mockResolvedValueOnce(json({ backup: saved }));
+  const uploaded = await storage.uploadBackup(new Uint8Array(3), undefined, true);
+  expect(uploaded).toMatchObject({ id: saved.id, unencrypted: true });
+  expect(fetcher.mock.calls[0][0]).toContain('protection=none');
+  fetcher.mockResolvedValueOnce(json({ backups: [saved, entry] }));
+  expect(await storage.listBackups()).toEqual([uploaded, entry]);
+  fetcher.mockResolvedValueOnce(json({ backup: entry }));
+  await expect(storage.uploadBackup(new Uint8Array(3), undefined, true)).rejects.toMatchObject({
+    code: 'invalid-data',
+  });
+});
+
 it('bounds response bytes including dishonest content length', async () => {
   fetcher.mockResolvedValue(new Response(new Uint8Array(GITHUB_TRANSPORT_MAX_BYTES + 1)));
   await expect(githubRequest('download')).rejects.toMatchObject({ code: 'too-large' });

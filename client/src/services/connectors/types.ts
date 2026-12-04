@@ -35,12 +35,13 @@ export interface BackupEntry {
   size: number;
   /** UTC creation timestamp, absent when the provider cannot supply one. */
   createdAt?: string;
+  unencrypted?: boolean;
 }
 
 export interface StorageConnector {
   checkConnection(signal?: AbortSignal): Promise<void>;
   listBackups(signal?: AbortSignal): Promise<BackupEntry[]>;
   /** Cancellation/network failure can leave a committed snapshot; no automatic retries. */
-  uploadBackup(data: Uint8Array, signal?: AbortSignal): Promise<BackupEntry>;
+  uploadBackup(data: Uint8Array, signal?: AbortSignal, unencrypted?: boolean): Promise<BackupEntry>;
   downloadBackup(entry: BackupEntry, signal?: AbortSignal): Promise<Uint8Array>;
 }

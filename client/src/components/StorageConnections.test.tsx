@@ -141,7 +141,7 @@ it('groups services by purpose without search or filters and opens setup with re
   const privacy = within(modal).getByText('Privacy and limits').closest('details');
   expect(privacy?.open).toBe(false);
   expect(privacy).toHaveTextContent(
-    'Roamlet processes GitHub access tokens without storing them in a database',
+    'process GitHub access tokens without storing them in a database',
   );
   expect(screen.getByRole('link', { name: 'Manage repository access' })).toHaveAttribute(
     'href',

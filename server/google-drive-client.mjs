@@ -1,11 +1,16 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   abortable,
-  checkCiphertext,
+  checkBackupBytes,
   GithubError as ConnectorError,
   TRANSPORT_LIMIT,
 } from './github-http.mjs';
-import { isBackupTimestamp, LEGACY_BACKUP_NAME } from '../shared/backup-metadata.mjs';
+import {
+  isBackupTimestamp,
+  isDriveBackupName,
+  isUnencryptedBackup,
+  UNENCRYPTED_BACKUP_PREFIX,
+} from '../shared/backup-metadata.mjs';
 import { validIdentity } from './google-drive-session.mjs';
 export { ConnectorError };
 
@@ -36,7 +41,7 @@ export function fileEntry(value, folderId) {
   if (
     !validId(file.id) ||
     typeof file.name !== 'string' ||
-    !LEGACY_BACKUP_NAME.test(file.name) ||
+    !isDriveBackupName(file.name) ||
     !validId(folderId) ||
     !Array.isArray(file.parents) ||
     (!file.parents.includes(folderId) && !file.parents.includes('appDataFolder')) ||
@@ -239,11 +244,11 @@ export function createGoogleDriveClient(fetcher = globalThis.fetch) {
     }
     throw new ConnectorError('too-large', 413);
   }
-  async function upload(bytes, token, signal) {
+  async function upload(bytes, token, signal, unencrypted) {
     const context = {};
     if ((await list(token, signal, context)).length >= 1000)
       throw new ConnectorError('too-large', 413);
-    const name = `${randomUUID()}.roamlet`;
+    const name = `${unencrypted ? UNENCRYPTED_BACKUP_PREFIX : ''}${randomUUID()}.roamlet`;
     const boundary = `roamlet_${randomBytes(24).toString('hex')}`;
     const metadata = {
       name,
@@ -293,11 +298,7 @@ export function createGoogleDriveClient(fetcher = globalThis.fetch) {
       limit: size,
     });
     if (bytes.length !== size) throw new ConnectorError('invalid-data');
-    try {
-      checkCiphertext(bytes);
-    } catch (error) {
-      throw new ConnectorError(error.code, error.code === 'too-large' ? 413 : 502);
-    }
+    checkBackupBytes(bytes, isUnencryptedBackup(metadata.name), 502);
     return bytes;
   }
   return {

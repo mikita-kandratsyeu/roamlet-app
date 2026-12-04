@@ -98,8 +98,34 @@ it('keeps GitHub privacy as one collapsed disclosure with provider paragraphs', 
   expect(privacy?.querySelector('details')).toBeNull();
   expect(privacy?.querySelectorAll('summary')).toHaveLength(1);
   expect(privacy?.querySelectorAll('p')).toHaveLength(2);
-  expect(privacy).toHaveTextContent('Roamlet processes GitHub access tokens');
-  expect(privacy).toHaveTextContent('Each encrypted backup can be up to 3 MiB.');
+  expect(privacy).toHaveTextContent('process GitHub access tokens');
+  expect(privacy).toHaveTextContent('Each backup can be up to 3 MiB.');
+});
+
+it('requires explicit opt-out for upload and restores an unprotected copy without a password', async () => {
+  const value = props();
+  const plain = { id: 'plain', name: 'plain_copy.roamlet', size: 100, unencrypted: true };
+  value.storage.backups = [plain];
+  render(<StorageBackupDialog {...value} />);
+  const user = userEvent.setup();
+  const protection = screen.getByRole('switch', { name: 'Protect backup with a password' });
+  expect(protection).toBeChecked();
+  await screen.findByText('0 saved routes will be included');
+  expect(screen.getByRole('button', { name: 'Create encrypted backup' })).toBeDisabled();
+  await user.click(protection);
+  expect(protection).not.toBeChecked();
+  expect(protection).toHaveAccessibleDescription(/Roamlet servers and your storage provider/);
+  expect(screen.queryByLabelText('Backup password', { exact: true })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Create backup without password' }));
+  expect(value.storage.upload).toHaveBeenCalledWith(null);
+  await user.click(screen.getByRole('tab', { name: 'Restore a backup' }));
+  await user.click(screen.getByRole('button', { name: 'Cloud backup' }));
+  await user.click(
+    screen.getByRole('menuitemradio', { name: /plain_copy\.roamlet · No password/ }),
+  );
+  expect(screen.queryByLabelText('Restore password', { exact: true })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Preview restoration' }));
+  expect(value.storage.prepareRestore).toHaveBeenCalledWith(plain, '');
 });
 
 it('clears both creation and restore passwords when the provider target changes', async () => {

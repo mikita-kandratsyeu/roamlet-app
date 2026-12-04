@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import { isUnencryptedBackup, UNENCRYPTED_BACKUP_PREFIX } from '../shared/backup-metadata.mjs';
 import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
 import {
   createGithubClient,
@@ -10,11 +11,12 @@ import {
   validateRepository,
 } from './github-client.mjs';
 import {
-  checkCiphertext,
+  checkBackupBytes,
   failure,
   GithubError,
   headers,
   json,
+  readUnencryptedUpload,
   readUpload,
   redirect,
   requestLifetime,
@@ -39,7 +41,7 @@ const ACTIONS = {
   repositories: ['GET', []],
   check: ['GET', ['owner', 'repository']],
   list: ['GET', ['owner', 'repository']],
-  upload: ['POST', ['owner', 'repository']],
+  upload: ['POST', ['owner', 'repository', 'protection']],
   download: ['GET', ['owner', 'repository', 'id', 'size']],
   logout: ['POST', []],
 };
@@ -243,10 +245,12 @@ export function createGithubHandler({
       const repository = params.get('repository');
       validateRepository(owner, repository);
       let bytes;
+      let unencrypted = false;
       if (action === 'upload') {
         if (!/^application\/octet-stream\s*(?:;.*)?$/i.test(req.headers?.['content-type'] ?? ''))
           throw new GithubError('invalid-data', 415);
-        bytes = await readUpload(req, lifetime.signal);
+        unencrypted = readUnencryptedUpload(params);
+        bytes = await readUpload(req, lifetime.signal, unencrypted);
       }
       let expected;
       if (action === 'download') {
@@ -285,7 +289,7 @@ export function createGithubHandler({
         const sha = createHash('sha1').update(`blob ${raw.length}\0`).update(raw).digest('hex');
         if (raw.length !== entry.size || raw.length > TRANSPORT_LIMIT || sha !== metadata.sha)
           throw new GithubError('invalid-data');
-        checkCiphertext(raw);
+        checkBackupBytes(raw, isUnencryptedBackup(entry.name));
         res.statusCode = 200;
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('Content-Length', raw.length);
@@ -305,14 +309,19 @@ export function createGithubHandler({
       }
       if (directory.length >= 999) throw new GithubError('too-large', 413);
       const timestamp = new Date(now()).toISOString().replaceAll(':', '-');
-      const name = `${timestamp}_${randomUUID()}.roamlet`;
+      const name = `${unencrypted ? UNENCRYPTED_BACKUP_PREFIX : ''}${timestamp}_${randomUUID()}.roamlet`;
       const id = `${FOLDER}/${name}`;
       const result = object(
         await client.request(`${path}/contents/${id}`, {
           token: session.token,
           signal: lifetime.signal,
           method: 'PUT',
-          body: { message: 'Create encrypted Roamlet backup', content: bytes.toString('base64') },
+          body: {
+            message: unencrypted
+              ? 'Create unencrypted Roamlet backup'
+              : 'Create encrypted Roamlet backup',
+            content: bytes.toString('base64'),
+          },
         }),
       );
       const entry = fileEntry(result.content);

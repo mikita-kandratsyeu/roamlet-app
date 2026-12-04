@@ -59,10 +59,12 @@
             of up to five route points directly to Open-Meteo.
           </li>
           <li>
-            <strong>Cloud backups.</strong> Google Drive and GitHub receive an encrypted backup file
-            when you upload one. They also process file or repository metadata. Roamlet handles
-            access tokens and encrypted files to relay the requests but does not receive your backup
-            password.
+            <strong>Cloud backups.</strong> Roamlet encrypts backups in your browser by default. If
+            you turn off password protection, the file contains readable saved routes, including
+            their locations. Roamlet servers can read that content while relaying the file, and the
+            selected provider (Google Drive or GitHub) and anyone with access to the file can read
+            it. Providers also process file or repository metadata. Roamlet handles access tokens to
+            relay requests but never receives your backup password.
           </li>
           <li>
             <strong>Google Calendar.</strong> When you publish an event, Google receives its title,
@@ -156,10 +158,12 @@
             пяти точек маршрута напрямую в Open-Meteo.
           </li>
           <li>
-            <strong>Облачные копии.</strong> При загрузке резервной копии Google Drive или GitHub
-            получает зашифрованный файл. Поставщик также обрабатывает сведения о файлах или
-            репозитории. Roamlet обрабатывает токены доступа и зашифрованные файлы при передаче, но
-            не получает пароль от копии.
+            <strong>Облачные копии.</strong> По умолчанию Roamlet шифрует копии в браузере. Если
+            отключить защиту паролем, в файле будут доступны сохранённые маршруты, включая их
+            координаты. Содержимое смогут прочитать серверы Roamlet при передаче, выбранный сервис
+            (Google Drive или GitHub) и любой, у кого есть доступ к файлу. Сервисы также
+            обрабатывают сведения о файлах или репозитории. Roamlet обрабатывает токены доступа для
+            передачи запросов, но не получает пароль от копии.
           </li>
           <li>
             <strong>Google Calendar.</strong> При публикации события Google получает его название,

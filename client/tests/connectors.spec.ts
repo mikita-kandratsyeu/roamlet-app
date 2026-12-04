@@ -1305,8 +1305,9 @@ test('GitHub App modal backs up encrypted routes through same-origin functions a
   await modal.getByLabel('Confirm backup password').fill(password);
   await modal.getByRole('button', { name: 'Create encrypted backup' }).click();
   const successToast = page.locator('[data-sonner-toast][data-type="success"]');
-  await expect(successToast.getByText('Encrypted backup saved to GitHub.')).toBeVisible();
-  await successToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  const uploaded = successToast.filter({ hasText: 'Encrypted backup saved to GitHub.' });
+  await expect(uploaded).toBeVisible();
+  await uploaded.getByRole('button', { name: 'Dismiss notification' }).click();
   await modal.getByRole('tab', { name: 'Restore a backup' }).click();
   await modal.getByRole('button', { name: 'Refresh cloud backups' }).click();
   await modal.getByRole('button', { name: 'Cloud backup', exact: true }).click();
@@ -1339,13 +1340,12 @@ test('GitHub App modal backs up encrypted routes through same-origin functions a
     animations: 'disabled',
   });
   await modal.getByRole('button', { name: 'Import routes' }).click();
-  await expect(
-    successToast.getByText(
-      'Library restored on this device. The current editor route is unchanged.',
-    ),
-  ).toBeVisible();
-  await successToast.getByRole('button', { name: 'Dismiss notification' }).click();
-  await modal.getByRole('button', { name: 'Done' }).click();
+  const restored = successToast.filter({
+    hasText: 'Library restored on this device. The current editor route is unchanged.',
+  });
+  await expect(restored).toBeVisible();
+  await restored.getByRole('button', { name: 'Dismiss notification' }).click();
+  await modal.getByRole('button', { name: 'Close dialog' }).click();
   await page.getByRole('button', { name: 'Back to map' }).click();
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();

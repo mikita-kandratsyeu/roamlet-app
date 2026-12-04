@@ -8,7 +8,7 @@ import {
   type BackupEntry,
 } from '../services/connectors/types';
 import { encryptBackup } from '../domain/encryptedBackup';
-import { exportBackup } from '../domain/backup';
+import { exportBackup, parseBackup } from '../domain/backup';
 import { routeDb } from '../domain/storage';
 import type { PlannedRoute } from '../domain/types';
 
@@ -208,6 +208,35 @@ it('does not preview or import a cancelled download, and reports wrong passwords
   });
   expect(result.current.error).toBe('password');
   expect(await routeDb.routes.count()).toBe(0);
+});
+
+it('round-trips an unencrypted copy using the normal preview and atomic import', async () => {
+  const plain = { ...entry, unencrypted: true };
+  const savedRoute = { ...route, surface: 'unknown' as const };
+  vi.mocked(storage.uploadBackup).mockResolvedValueOnce(plain);
+  await routeDb.routes.put(savedRoute);
+  const { result } = renderHook(useStorageConnector);
+  await act(async () => {
+    await result.current.connect(config);
+    await result.current.upload(null);
+  });
+  expect(result.current.success).toBe('uploaded-unencrypted');
+  const [payload, , unencrypted] = vi.mocked(storage.uploadBackup).mock.calls[0];
+  expect(unencrypted).toBe(true);
+  expect(parseBackup(new TextDecoder().decode(payload)).routes).toEqual([savedRoute]);
+
+  await routeDb.routes.clear();
+  vi.mocked(storage.downloadBackup).mockResolvedValueOnce(new TextEncoder().encode('{}'));
+  await act(() => result.current.prepareRestore(plain, ''));
+  expect(result.current.error).toBe('invalid-data');
+  expect(result.current.preview).toBeNull();
+
+  vi.mocked(storage.downloadBackup).mockResolvedValueOnce(payload);
+  await act(() => result.current.prepareRestore(plain, ''));
+  expect(result.current.preview?.backup.routes).toEqual([savedRoute]);
+  expect(await routeDb.routes.count()).toBe(0);
+  await act(() => result.current.restore('copy'));
+  expect(await routeDb.routes.count()).toBe(1);
 });
 
 it('ignores a late upload response after disconnect', async () => {

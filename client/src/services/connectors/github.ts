@@ -1,4 +1,8 @@
-import { githubBackupTimestamp, LEGACY_BACKUP_NAME } from '../../../../shared/backup-metadata.mjs';
+import {
+  githubBackupTimestamp,
+  isUnencryptedBackup,
+  LEGACY_BACKUP_NAME,
+} from '../../../../shared/backup-metadata.mjs';
 import {
   ConnectorError,
   type BackupEntry,
@@ -25,7 +29,13 @@ function entry(value: unknown): BackupEntry {
   const createdAt = githubBackupTimestamp(value.name);
   if (!createdAt && !LEGACY_BACKUP_NAME.test(value.name)) throw new ConnectorError('invalid-data');
   if (value.size > GITHUB_TRANSPORT_MAX_BYTES) throw new ConnectorError('too-large');
-  return { id: value.id, name: value.name, size: value.size, ...(createdAt && { createdAt }) };
+  return {
+    id: value.id,
+    name: value.name,
+    size: value.size,
+    ...(createdAt && { createdAt }),
+    ...(isUnencryptedBackup(value.name) && { unencrypted: true }),
+  };
 }
 export class GitHubStorageConnector implements StorageConnector {
   private readonly params: Record<string, string>;
@@ -52,10 +62,15 @@ export class GitHubStorageConnector implements StorageConnector {
       throw new ConnectorError('invalid-data');
     return entries;
   }
-  async uploadBackup(data: Uint8Array, signal?: AbortSignal): Promise<BackupEntry> {
+  async uploadBackup(
+    data: Uint8Array,
+    signal?: AbortSignal,
+    unencrypted = false,
+  ): Promise<BackupEntry> {
     if (data.length <= 0) throw new ConnectorError('invalid-data');
     if (data.length > GITHUB_TRANSPORT_MAX_BYTES) throw new ConnectorError('too-large');
-    const bytes = await githubRequest('upload', this.params, signal, data);
+    const params = unencrypted ? { ...this.params, protection: 'none' } : this.params;
+    const bytes = await githubRequest('upload', params, signal, data);
     let value: unknown;
     try {
       value = JSON.parse(new TextDecoder().decode(bytes));
@@ -65,7 +80,8 @@ export class GitHubStorageConnector implements StorageConnector {
     if (!value || typeof value !== 'object' || !('backup' in value))
       throw new ConnectorError('invalid-data');
     const result = entry(value.backup);
-    if (result.size !== data.length) throw new ConnectorError('invalid-data');
+    if (result.size !== data.length || !!result.unencrypted !== unencrypted)
+      throw new ConnectorError('invalid-data');
     return result;
   }
   async downloadBackup(backup: BackupEntry, signal?: AbortSignal): Promise<Uint8Array> {

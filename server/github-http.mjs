@@ -1,3 +1,5 @@
+import { isBackupTimestamp } from '../shared/backup-metadata.mjs';
+
 export const TRANSPORT_LIMIT = 3 * 1024 * 1024;
 export const JSON_LIMIT = 4 * 1024 * 1024;
 export const REQUEST_TIMEOUT_MS = 20_000;
@@ -44,13 +46,36 @@ export function sameOrigin(req, config, mutation = false) {
   return !mutation || (origin === config.origin && req.headers?.['x-roamlet-request'] === '1');
 }
 
-export function checkCiphertext(bytes) {
+export function checkBackupBytes(bytes, unencrypted, status = 400) {
   if (bytes.length > TRANSPORT_LIMIT) throw new GithubError('too-large', 413);
-  if (bytes.length < 52 || !bytes.subarray(0, 8).equals(MAGIC))
-    throw new GithubError('invalid-data', 400);
+  if (!unencrypted) {
+    if (bytes.length < 52 || !bytes.subarray(0, 8).equals(MAGIC))
+      throw new GithubError('invalid-data', status);
+    return;
+  }
+  let backup;
+  try {
+    backup = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    throw new GithubError('invalid-data', status);
+  }
+  if (
+    backup?.version !== 1 ||
+    !isBackupTimestamp(backup.exportedAt) ||
+    !Array.isArray(backup.routes) ||
+    backup.routes.length > 1000 ||
+    Object.keys(backup).length !== 3
+  )
+    throw new GithubError('invalid-data', status);
 }
 
-export async function readUpload(req, signal) {
+export function readUnencryptedUpload(params) {
+  const protection = params.get('protection');
+  if (protection !== null && protection !== 'none') throw new GithubError('invalid-data', 400);
+  return protection === 'none';
+}
+
+export async function readUpload(req, signal, unencrypted) {
   const length = req.headers?.['content-length'];
   if (
     length !== undefined &&
@@ -109,7 +134,7 @@ export async function readUpload(req, signal) {
   }
   if (length !== undefined && Number(length) !== bytes.length)
     throw new GithubError('invalid-data', 400);
-  checkCiphertext(bytes);
+  checkBackupBytes(bytes, unencrypted);
   return bytes;
 }
 

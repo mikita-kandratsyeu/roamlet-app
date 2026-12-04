@@ -5,6 +5,7 @@ import {
   headers,
   json,
   readUpload,
+  readUnencryptedUpload,
   redirect,
   requestLifetime,
   sameOrigin,
@@ -48,7 +49,7 @@ const ACTIONS = {
   ],
   check: ['GET', []],
   list: ['GET', []],
-  upload: ['POST', []],
+  upload: ['POST', ['protection']],
   download: ['GET', ['id', 'size']],
   logout: ['POST', []],
 };
@@ -240,12 +241,14 @@ export function createGoogleDriveHandler({
         throw new ConnectorError('auth', 401);
       }
       let bytes;
+      let unencrypted = false;
       let id;
       let size;
       if (action === 'upload') {
         if ((req.headers?.['content-type'] ?? '').toLowerCase() !== 'application/octet-stream')
           throw new ConnectorError('invalid-data', 415);
-        bytes = await readUpload(req, lifetime.signal);
+        unencrypted = readUnencryptedUpload(params);
+        bytes = await readUpload(req, lifetime.signal, unencrypted);
       }
       if (action === 'download') {
         id = params.get('id');
@@ -262,7 +265,7 @@ export function createGoogleDriveHandler({
         return json(res, 200, { backups: await client.list(session.token, lifetime.signal) });
       if (action === 'upload')
         return json(res, 200, {
-          backup: await client.upload(bytes, session.token, lifetime.signal),
+          backup: await client.upload(bytes, session.token, lifetime.signal, unencrypted),
         });
       const raw = await client.download(id, size, session.token, lifetime.signal);
       res.statusCode = 200;
