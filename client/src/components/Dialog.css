@@ -117,6 +117,22 @@
   margin-top: 16px;
 }
 
+.roamlet-dialog.route-details-dialog .dialog-body > form {
+  margin-top: 0;
+}
+
+.roamlet-dialog.route-details-dialog .dialog-body textarea {
+  field-sizing: fixed;
+}
+
+@media (forced-colors: none) {
+  .roamlet-dialog.route-details-dialog .dialog-body :is(input, textarea):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+}
+
 .roamlet-dialog .dialog-body label {
   display: flex;
   flex-direction: column;

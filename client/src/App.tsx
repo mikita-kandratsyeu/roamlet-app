@@ -5,7 +5,6 @@ import { Toaster } from './components/ui/sonner';
 import { Notification } from './components/Notification';
 import { toast } from 'sonner';
 import { Input } from './components/ui/input';
-import { Textarea } from './components/ui/textarea';
 import { Label } from './components/ui/label';
 import { Slider } from './components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from './components/ui/toggle-group';
@@ -31,6 +30,7 @@ import { AiConnection } from './components/AiConnection';
 import { useRouteChatResize } from './hooks/useRouteChatResize';
 import { CHAT_POINT_LIMIT } from '../../shared/ai-chat.mjs';
 import { TimeScenarioDialog } from './components/TimeScenarioDialog';
+import { RouteDetailsDialog } from './components/RouteDetailsDialog';
 import { useAiConnection } from './hooks/useAiConnection';
 import { PlannerPanel } from './components/PlannerPanel';
 import { PlannerDetails } from './components/PlannerDetails';
@@ -2579,62 +2579,22 @@ export default function App() {
         />
       )}
       {saveOpen && !secondaryScreenOpen && (
-        <Dialog
-          title={t('Save your adventure')}
-          initialFocusRef={routeNameInput}
-          onClose={() => {
-            if (!saving) setSaveOpen(false);
+        <RouteDetailsDialog
+          name={name}
+          description={description}
+          nameInputRef={routeNameInput}
+          busy={saving}
+          onNameChange={(value) => {
+            setName(value);
+            setDirty(true);
           }}
-        >
-          <p className="muted">{t('Keep it on this device. Give it a name you’ll remember.')}</p>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void doSave();
-            }}
-          >
-            <Label>
-              {t('Route name')}
-              <Input
-                ref={routeNameInput}
-                required
-                maxLength={120}
-                value={name}
-                placeholder={t('Sunday’s scenic escape')}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  setDirty(true);
-                }}
-              />
-            </Label>
-            <Label>
-              {t('Description')} <span className="muted">{t('(optional)')}</span>
-              <Textarea
-                maxLength={2000}
-                value={description}
-                placeholder={t('A note for your future self…')}
-                onChange={(event) => {
-                  setDescription(event.target.value);
-                  setDirty(true);
-                }}
-              />
-            </Label>
-            <div className="button-row">
-              <Button
-                variant="outline"
-                className="secondary"
-                type="button"
-                disabled={saving}
-                onClick={() => setSaveOpen(false)}
-              >
-                {t('Cancel')}
-              </Button>
-              <Button type="submit" className="primary" disabled={saving || !name.trim()}>
-                {saving ? t('Saving…') : t('Save to library')}
-              </Button>
-            </div>
-          </form>
-        </Dialog>
+          onDescriptionChange={(value) => {
+            setDescription(value);
+            setDirty(true);
+          }}
+          onClose={() => setSaveOpen(false)}
+          onSave={() => void doSave()}
+        />
       )}
       {confirmation && !secondaryScreenOpen && (
         <Dialog

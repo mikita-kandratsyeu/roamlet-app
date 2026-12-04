@@ -413,7 +413,17 @@ test('saved descriptions use two-line previews and open in the planner without m
     ),
   });
   await page.getByRole('button', { name: 'Save route', exact: true }).click();
-  await page.getByRole('textbox', { name: /^Description/ }).fill(description);
+  const save = page.getByRole('dialog', { name: 'Save route', exact: true });
+  const formLayout = (dialog: Locator) =>
+    dialog.getByRole('form').evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { display: style.display, gap: style.rowGap, top: style.marginTop };
+    });
+  const saveLayout = await formLayout(save);
+  await expect(save.getByRole('textbox', { name: 'Route name' })).toBeFocused();
+  await expect(save.getByRole('textbox', { name: 'Tags' })).toHaveCount(0);
+  await expect(save.getByText('(optional)', { exact: true })).toBeVisible();
+  await save.getByRole('textbox', { name: 'Description', exact: true }).fill(description);
   await page.getByRole('button', { name: 'Save to library', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Save to library', exact: true })).toHaveCount(0);
   if (testInfo.project.name === 'mobile') {
@@ -422,10 +432,23 @@ test('saved descriptions use two-line previews and open in the planner without m
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('menuitem', { name: 'My routes', exact: true }).click();
   await expect(page.getByTestId('panel-loader')).toHaveCount(0);
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: 'Routes in this library are only in this browser.' })
+    .getByRole('button', { name: 'Dismiss notification' })
+    .click();
   const tags = ['Scenic', 'Weekend', 'Forest', 'Water', 'LongTag'.repeat(20)];
   await page.getByRole('button', { name: 'More actions for Forest notes', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Edit Forest notes', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Tags', exact: true }).fill(tags.join(', '));
+  const edit = page.getByRole('dialog', { name: 'Edit route details' });
+  expect(await formLayout(edit)).toEqual(saveLayout);
+  await expect(edit.getByRole('textbox', { name: 'Route name' })).toBeFocused();
+  await expect(edit.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
+    description,
+  );
+  await expect(edit.getByText('(optional)', { exact: true })).toBeVisible();
+  await expect(edit.getByRole('button', { name: 'Favorite' })).toHaveAttribute('aria-pressed', 'false');
+  await edit.getByRole('textbox', { name: 'Tags', exact: true }).fill(tags.join(', '));
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const libraryTag = page.locator('.library-route .library-route-tag').first();

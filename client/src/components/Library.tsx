@@ -3,7 +3,6 @@ import { Button } from './ui/button';
 import { Notification } from './Notification';
 import { Badge } from './ui/badge';
 import { Input } from './ui/input';
-import { Textarea } from './ui/textarea';
 import { Label } from './ui/label';
 import './Library.css';
 import { LibrarySkeleton } from './LibrarySkeleton';
@@ -57,6 +56,7 @@ import {
 } from '../domain/backupReminder';
 import { thumbnailPaths } from './routeThumbnail';
 import { Dialog } from './Dialog';
+import { RouteDetailsDialog } from './RouteDetailsDialog';
 import { ROUTE_COMPARISON_COLORS } from './RouteComparison';
 import { locale, translateMessage } from '../i18n';
 
@@ -269,7 +269,6 @@ export function Library({
     maxKm
   );
   const advancedFilterCount = [activity !== 'all', !!tag, !!minKm, !!maxKm].filter(Boolean).length;
-  const editTitleId = useId();
   const deleteTitleId = useId();
   const screenDescriptionId = useId();
   const routeActionId = useId();
@@ -1130,105 +1129,42 @@ export function Library({
             ))
           )}
           {editing && (
-            <Dialog
-              title={t('Edit route details')}
-              description={editing.name}
-              onClose={() => {
-                if (!busy) closeDetails();
+            <RouteDetailsDialog
+              name={name}
+              description={description}
+              nameInputRef={editInput}
+              busy={busy}
+              onNameChange={setName}
+              onDescriptionChange={setDescription}
+              onClose={closeDetails}
+              onSave={() => {
+                void mutate(
+                  () =>
+                    saveRoute({
+                      ...editing,
+                      name: name.trim(),
+                      description: description.trim(),
+                      favorite,
+                      tags: [
+                        ...new Set(
+                          tags
+                            .split(',')
+                            .map((tag) => tag.trim())
+                            .filter(Boolean),
+                        ),
+                      ],
+                      updatedAt: new Date().toISOString(),
+                    }),
+                  'save',
+                );
               }}
-              initialFocusRef={editInput}
-            >
-              <div className="route-library library-dialog-content">
-                <form
-                  className="library-edit"
-                  aria-labelledby={editTitleId}
-                  aria-busy={busy}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (name.trim())
-                      void mutate(
-                        () =>
-                          saveRoute({
-                            ...editing,
-                            name: name.trim(),
-                            description: description.trim(),
-                            favorite,
-                            tags: [
-                              ...new Set(
-                                tags
-                                  .split(',')
-                                  .map((tag) => tag.trim())
-                                  .filter(Boolean),
-                              ),
-                            ],
-                            updatedAt: new Date().toISOString(),
-                          }),
-                        'save',
-                      );
-                  }}
-                >
-                  <div className="library-detail-heading">
-                    <Pencil size={18} aria-hidden="true" />
-                    <h3 id={editTitleId}>{t('Edit route details')}</h3>
-                  </div>
-                  <Label>
-                    {t('Route name')}
-                    <Input
-                      ref={editInput}
-                      disabled={busy}
-                      required
-                      maxLength={120}
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                    />
-                  </Label>
-                  <Label>
-                    {t('Description')}
-                    <Textarea
-                      disabled={busy}
-                      maxLength={2000}
-                      value={description}
-                      onChange={(event) => setDescription(event.target.value)}
-                    />
-                  </Label>
-                  <Label>
-                    {t('Tags')}
-                    <Input
-                      disabled={busy}
-                      value={tags}
-                      onChange={(event) => setTags(event.target.value)}
-                      placeholder={t('Comma-separated tags')}
-                      maxLength={2000}
-                    />
-                  </Label>
-                  <Button
-                    variant="outline"
-                    type="button"
-                    className="library-favorite-filter library-edit-favorite"
-                    disabled={busy}
-                    aria-pressed={favorite}
-                    onClick={() => setFavorite(!favorite)}
-                  >
-                    <Star size={16} aria-hidden="true" />
-                    {t('Favorite')}
-                  </Button>
-                  <div className="button-row dialog-actions">
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={closeDetails}
-                    >
-                      {t('Cancel')}
-                    </Button>
-                    <Button type="submit" className="primary" disabled={busy || !name.trim()}>
-                      {t('Save changes')}
-                    </Button>
-                  </div>
-                </form>
-              </div>
-            </Dialog>
+              libraryDetails={{
+                tags,
+                favorite,
+                onTagsChange: setTags,
+                onFavoriteChange: setFavorite,
+              }}
+            />
           )}
           {deleting && (
             <Dialog

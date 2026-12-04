@@ -359,7 +359,6 @@
   margin-bottom: 20px;
 }
 
-.roamlet-dialog .route-library .library-edit,
 .route-library .delete-confirm {
   margin-top: 20px;
   padding: 24px;
@@ -539,7 +538,6 @@
     color: var(--foreground);
   }
 
-  .roamlet-dialog .route-library .library-edit,
   .route-library .delete-confirm {
     padding: 16px;
   }
@@ -722,9 +720,6 @@
 .route-library .library-favorite-filter[aria-pressed='true'] svg,
 .route-library .library-favorite-action[aria-pressed='true'] svg {
   fill: currentColor;
-}
-.route-library .library-edit-favorite {
-  justify-self: start;
 }
 .route-library .library-import-preview {
   display: grid;
@@ -1005,7 +1000,6 @@
 .library-dialog-content {
   min-width: 0;
 }
-.roamlet-dialog .library-dialog-content .library-edit,
 .library-dialog-content .delete-confirm,
 .library-dialog-content .library-import-preview {
   display: grid;
@@ -1018,19 +1012,6 @@
 }
 .library-dialog-content .library-detail-heading {
   display: none;
-}
-.library-dialog-content .library-edit label {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.library-dialog-content .library-edit input,
-.library-dialog-content .library-edit textarea {
-  width: 100%;
-  min-width: 0;
-}
-.library-dialog-content .library-edit-favorite {
-  grid-column: auto;
 }
 @media (min-width: 1160px) {
   .library-screen .library-list {

@@ -16,6 +16,8 @@
 
 Browser storage is not a permanent backup: eviction, private browsing and clearing site data can remove local work. Export important routes and library backups regularly.
 
+**Save route** and **Edit route details** use the same form for the required name and optional description. Editing a route in **My routes** also exposes its tags and favorite status.
+
 ## Library backup and organization
 
 The menu badge next to **My routes** counts valid saved routes on this device, excluding the current draft. Empty libraries do not show a badge. The count updates while the menu is open and requires no internet connection.
