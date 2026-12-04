@@ -35,6 +35,10 @@ The connector identifies Google Drive using the unmodified [official 2026 Google
 
 The connector uses the unmodified [official 2026 Google Calendar product icon](https://storage.googleapis.com/gweb-workspace-assets/uploads/7uffzv9dk4sn-5uz5aNoFbGRSZAKesuq7ux-a3ed8ba53797f125e822bdf4e5c945ab-calendar_2026-192px.svg), referenced by the [official Calendar product page](https://workspace.google.com/intl/en/products/calendar/) when checked on 4 November 2026. It is bundled as `client/public/google-calendar-2026.svg` and served from the application origin, without runtime Google CDN requests. Google Calendar and its icon are Google trademarks, not Roamlet artwork or Lucide icons. Follow [Google's brand guidance](https://about.google/brand-resource-center/). This integration is not endorsed by Google.
 
+## AI provider brand assets
+
+The provider selector uses the original marks to identify integrations, not to imply endorsement. The black and white Blossom are from the [official OpenAI logo kit](https://cdn.openai.com/brand/openai-logos.zip) and follow [OpenAI's brand guidelines](https://openai.com/brand/). The Ink and Cloud glyphs are from [OpenRouter's brand kit](https://openrouter.ai/brand). The DeepSeek mark is the [DeepSeek Harness favicon](https://github.com/deepseek-ai/deepseek-harness/blob/a9840f055f0091a3b729191a82fed28025ded3e1/apps/web/public/favicon.svg), displayed in inverse colors in the dark theme; its [MIT notice](./client/src/assets/deepseek-mark.LICENSE.txt) is retained. The marks remain the property of their respective owners and are bundled locally without runtime requests to the providers.
+
 ## Development libraries
 
 - TypeScript 5.9.3: [Apache-2.0](https://github.com/microsoft/TypeScript/blob/main/LICENSE.txt).

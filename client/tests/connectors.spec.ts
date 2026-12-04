@@ -797,6 +797,65 @@ test('DeepSeek route chat resolves named places before automatically routing app
   expect(routeBadge.x + routeBadge.width).toBeCloseTo(connectionBadge.x + connectionBadge.width, 0);
 });
 
+test('AI provider marks fit evenly in the selector', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile';
+  if (mobile) await page.setViewportSize({ width: 320, height: 740 });
+  await page.route(/\/api\/(google-calendar|google-drive|github)\?/, (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await chooseSetting(page, mobile ? 'Dark' : 'Light');
+  await page.route('**/api/ai-assistant', (route) =>
+    route.fulfill({ json: { rememberAvailable: false } }),
+  );
+  await openConnections(page);
+  await page
+    .getByRole('list', { name: 'Planning assistant', exact: true })
+    .getByRole('button', { name: 'Set up connection' })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  for (const provider of ['OpenAI', 'OpenRouter', 'DeepSeek']) {
+    const radio = setup.getByRole('radio', { name: provider, exact: true });
+    const mark = radio.locator('+ span .connector-provider-mark');
+    const icon = mark.locator('img:visible');
+    await expect(mark).toHaveCSS('width', '20px');
+    await expect(mark).toHaveCSS('height', '20px');
+    await expect(icon).toBeVisible();
+    await expect
+      .poll(() => icon.evaluate((element: HTMLImageElement) => element.naturalWidth))
+      .toBeGreaterThan(0);
+    const snapshot = await mark.screenshot({ animations: 'disabled', scale: 'css' });
+    const visibleWidth = await page.evaluate(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const { naturalWidth: width, naturalHeight: height } = image;
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Canvas unavailable');
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, width, height);
+      const lightness = (offset: number) =>
+        0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
+      const background = lightness(0);
+      const columns = new Set<number>();
+      for (let offset = 0; offset < data.length; offset += 4) {
+        if (Math.abs(lightness(offset) - background) >= 100) {
+          columns.add((offset / 4) % width);
+        }
+      }
+      return columns.size;
+    }, snapshot.toString('base64'));
+    expect(
+      visibleWidth,
+      `${provider} mark should cover at least 17 contrasting columns`,
+    ).toBeGreaterThanOrEqual(17);
+  }
+  await expect(setup.getByRole('group', { name: 'AI provider' })).toBeInViewport();
+  await setup.screenshot({ path: testInfo.outputPath('ai-provider-marks.png') });
+});
+
 test('AI review is opt-in and sends only the previewed route summary', async ({
   page,
   context,

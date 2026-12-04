@@ -206,6 +206,22 @@
 .storage-connections .connector-note {
   color: var(--muted-foreground);
 }
+.connector-provider-mark {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  overflow: clip;
+}
+.connector-provider-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.connector-provider-mark--blossom img {
+  /* The official SVG leaves about half of the viewBox for clear space. */
+  scale: 1.9;
+}
 .storage-connections details {
   border: 1px solid var(--border);
   border-radius: 8px;

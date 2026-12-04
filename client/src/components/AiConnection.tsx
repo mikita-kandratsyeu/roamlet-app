@@ -1,6 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { BotMessageSquare, Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import deepseekMark from '../assets/deepseek-mark.svg';
+import openAiMarkBlack from '../assets/openai-mark-black.svg';
+import openAiMarkWhite from '../assets/openai-mark-white.svg';
+import openRouterMarkCloud from '../assets/openrouter-mark-cloud.svg';
+import openRouterMarkInk from '../assets/openrouter-mark-ink.svg';
 import { useAiRequest } from '../hooks/useAiRequest';
 import {
   AI_PROVIDERS,
@@ -20,11 +25,15 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 
-const providerOptions = [
-  { value: 'openai', label: AI_PROVIDERS.openai.label },
-  { value: 'openrouter', label: AI_PROVIDERS.openrouter.label },
-  { value: 'deepseek', label: AI_PROVIDERS.deepseek.label },
-] satisfies ReadonlyArray<{ value: AiProvider; label: string }>;
+const providerOptions: ReadonlyArray<{
+  value: AiProvider;
+  icon: string;
+  darkIcon?: string;
+}> = [
+  { value: 'openai', icon: openAiMarkBlack, darkIcon: openAiMarkWhite },
+  { value: 'openrouter', icon: openRouterMarkInk, darkIcon: openRouterMarkCloud },
+  { value: 'deepseek', icon: deepseekMark },
+];
 
 export function AiConnection({
   connection,
@@ -261,7 +270,7 @@ function AiSettingsDialog({
             <fieldset className="min-w-0" disabled={busy}>
               <legend className="mb-1.5 text-sm font-semibold">{t('AI provider')}</legend>
               <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-muted/40 p-1">
-                {providerOptions.map(({ value, label }) => (
+                {providerOptions.map(({ value, icon, darkIcon }) => (
                   <label key={value}>
                     <input
                       className="peer sr-only"
@@ -275,8 +284,28 @@ function AiSettingsDialog({
                         setKeyVisible(false);
                       }}
                     />
-                    <span className="grid min-h-11 cursor-pointer place-items-center rounded-md border border-transparent px-2 text-muted-foreground hover:text-foreground peer-checked:border-primary/50 peer-checked:bg-primary/10 peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-default">
-                      {label}
+                    <span className="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-transparent px-1 py-1.5 text-center text-muted-foreground hover:text-foreground peer-checked:border-primary/50 peer-checked:bg-primary/10 peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-default min-[561px]:flex-row min-[561px]:gap-2">
+                      <span
+                        className={`connector-provider-mark${value === 'openai' ? ' connector-provider-mark--blossom' : ''}`}
+                      >
+                        <img
+                          src={icon}
+                          alt=""
+                          width={20}
+                          height={20}
+                          className={darkIcon ? 'dark:hidden' : 'dark:invert'}
+                        />
+                        {darkIcon && (
+                          <img
+                            src={darkIcon}
+                            alt=""
+                            width={20}
+                            height={20}
+                            className="hidden dark:block"
+                          />
+                        )}
+                      </span>
+                      {AI_PROVIDERS[value].label}
                     </span>
                   </label>
                 ))}
