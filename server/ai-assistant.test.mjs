@@ -13,21 +13,8 @@ const review = {
 };
 const key = 'synthetic-test-key';
 
-function providerStream(chunks) {
-  const body = [...chunks, '[DONE]']
-    .map((chunk) => `data: ${typeof chunk === 'string' ? chunk : JSON.stringify(chunk)}\n\n`)
-    .join('');
-  const bytes = new TextEncoder().encode(body);
-  return new Response(
-    new ReadableStream({
-      start(controller) {
-        for (let offset = 0; offset < bytes.length; offset += 7)
-          controller.enqueue(bytes.slice(offset, offset + 7));
-        controller.close();
-      },
-    }),
-    { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
-  );
+function providerReply(message, finishReason = 'stop') {
+  return Response.json({ choices: [{ message, finish_reason: finishReason }] });
 }
 
 async function request(handler, body, overrides = {}) {
@@ -120,7 +107,7 @@ test('all AI providers can run bounded local chat tools before replying', async 
         fetcher: async (url, { body }) => {
           assert.equal(url, endpoint);
           const payload = JSON.parse(body);
-          assert.equal(payload.stream, true);
+          assert.ok(!payload.stream);
           requests.push(payload);
           if (provider === 'deepseek') {
             assert.deepEqual(payload.thinking, { type: 'disabled' });
@@ -128,56 +115,36 @@ test('all AI providers can run bounded local chat tools before replying', async 
             assert.equal(payload.max_completion_tokens, undefined);
           }
           if (requests.length === 1)
-            return providerStream([
-              { choices: [{ delta: { content: '{"text":"Checking the facts…"}' } }] },
+            return providerReply(
               {
-                choices: [
+                content: '{"text":"Checking the facts…"}',
+                tool_calls: [
                   {
-                    delta: {
-                      tool_calls: [
-                        {
-                          index: 0,
-                          id: 'budget',
-                          type: 'function',
-                          function: { name: 'compare_time_budget', arguments: '{"minutes":35}' },
-                        },
-                        {
-                          index: 1,
-                          id: 'places',
-                          type: 'function',
-                          function: {
-                            name: 'prepare_place_search',
-                            arguments: '{"places":[{"name":"North Park"}]}',
-                          },
-                        },
-                      ],
+                    id: 'budget',
+                    type: 'function',
+                    function: { name: 'compare_time_budget', arguments: '{"minutes":35}' },
+                  },
+                  {
+                    id: 'places',
+                    type: 'function',
+                    function: {
+                      name: 'prepare_place_search',
+                      arguments: '{"places":[{"name":"North Park"}]}',
                     },
-                    finish_reason: 'tool_calls',
                   },
                 ],
               },
-            ]);
+              'tool_calls',
+            );
           if (provider === 'openrouter' && requests.length === 2)
-            return providerStream([
-              { choices: [{ delta: { content: '{"text":"Unverified.","plan":["P1","P9"]}' } }] },
-              { choices: [{ delta: {}, finish_reason: 'stop' }] },
-            ]);
-          return providerStream([
-            { choices: [{ delta: { content: '{"target":null,"text":"You may ' } }] },
-            {
-              choices: [
-                {
-                  delta: {
-                    content:
-                      provider === 'openrouter'
-                        ? 'overrun.","plan":["P1","L1","P2"]}'
-                        : 'overrun."}',
-                  },
-                },
-              ],
-            },
-            { choices: [{ delta: {}, finish_reason: 'stop' }] },
-          ]);
+            return providerReply({ content: '{"text":"Unverified.","plan":["P1","P9"]}' });
+          return providerReply({
+            content: JSON.stringify({
+              target: null,
+              text: 'You may overrun.',
+              ...(provider === 'openrouter' && { plan: ['P1', 'L1', 'P2'] }),
+            }),
+          });
         },
       });
       const result = await request(
@@ -529,7 +496,7 @@ test('route chat only proposes known stops and accepts plain-text model replies 
   });
 });
 
-test('route chat validates multi-paragraph replies from the provider stream without publishing drafts', async () => {
+test('browser chat accepts a long OpenRouter reply without depending on provider SSE', async () => {
   const answer = [
     'Первый абзац. '.repeat(40).trim(),
     'Второй абзац. '.repeat(40).trim(),
@@ -539,24 +506,32 @@ test('route chat validates multi-paragraph replies from the provider stream with
   const handler = createAiAssistantHandler({
     enabled: () => true,
     logger: () => {},
-    fetcher: async () =>
-      providerStream([
-        { choices: [{ delta: { content: JSON.stringify({ text: answer, target: null }) } }] },
-        { choices: [{ delta: {}, finish_reason: 'stop' }] },
-      ]),
+    fetcher: async (_url, { body }) => {
+      const content = JSON.stringify({ text: answer, target: null });
+      if (JSON.parse(body).stream)
+        return new Response(
+          `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] })}\n\ndata: {"choices":[],"usage":{"completion_tokens":400}}\n\ndata: [DONE]\n\n`,
+          { headers: { 'content-type': 'text/event-stream' } },
+        );
+      return providerReply({ content });
+    },
   });
   const result = await request(
     handler,
     {
-      ...base,
+      provider: 'openrouter',
+      model: 'openai/gpt-6-luna',
       action: 'chat',
       language: 'ru',
-      summary: null,
-      pointCount: 0,
-      messages: [{ role: 'user', content: 'Напиши три абзаца.' }],
+      summary: review.summary,
+      pointCount: 2,
+      messages: [
+        { role: 'user', content: 'Разбери маршрут в трёх абзацах: темп, паузы и запас времени.' },
+      ],
     },
     { accept: 'application/x-ndjson' },
   );
+  assert.equal(result.status, 200);
   assert.deepEqual(result.body, { answer: { text: answer, target: null } });
   assert.deepEqual(result.events, []);
 });
@@ -569,14 +544,7 @@ test('chat repairs malformed model replies once without exposing the draft', asy
       logger: () => {},
       fetcher: async (_url, { body, signal }) => {
         calls.push({ payload: JSON.parse(body), signal });
-        return providerStream([
-          {
-            choices: [
-              { delta: { content: calls.length === 1 ? '{"text":"Unverified"' : corrected } },
-            ],
-          },
-          { choices: [{ delta: {}, finish_reason: 'stop' }] },
-        ]);
+        return providerReply({ content: calls.length === 1 ? '{"text":"Unverified"' : corrected });
       },
     });
     const result = await request(
@@ -639,26 +607,13 @@ test('chat does not attempt a correction on quota, refusal, or an explicit plann
   const cases = [
     [() => new Response(null, { status: 429 }), 429, 'quota'],
     [
-      () =>
-        providerStream([
-          { choices: [{ delta: { refusal: 'I cannot help with that.' } }] },
-          { choices: [{ delta: {}, finish_reason: 'stop' }] },
-        ]),
+      () => providerReply({ content: null, refusal: 'I cannot help with that.' }),
       502,
       'invalid-chat',
     ],
     [
       () =>
-        providerStream([
-          {
-            choices: [
-              {
-                delta: { content: '{"text":"I cannot propose that edit.","planUnavailable":true}' },
-              },
-            ],
-          },
-          { choices: [{ delta: {}, finish_reason: 'stop' }] },
-        ]),
+        providerReply({ content: '{"text":"I cannot propose that edit.","planUnavailable":true}' }),
       200,
     ],
   ];

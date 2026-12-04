@@ -47,7 +47,6 @@ const ENDPOINTS = {
   deepseek: 'https://api.deepseek.com/chat/completions',
 };
 const MAX_TEXT = 3000;
-const MAX_STREAM_RESPONSE = 32 * 1024;
 const AI_REQUEST_LIMIT = 32 * 1024;
 const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
 const MAX_REVIEW_SECTION = 600;
@@ -72,144 +71,6 @@ const errors = {
   timeout: 'The AI provider timed out.',
   unavailable: 'The AI provider could not complete the request.',
 };
-
-async function readProviderChatStream(response, signal) {
-  if (
-    !response.body ||
-    response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !==
-      'text/event-stream' ||
-    Number(response.headers.get('content-length')) > MAX_STREAM_RESPONSE
-  ) {
-    void response.body?.cancel().catch(() => {});
-    throw new Error('Invalid provider stream.');
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const calls = new Map();
-  let pending = '';
-  let eventData = [];
-  let totalBytes = 0;
-  let done = false;
-  let finishReason = null;
-  let content = '';
-  let refused = false;
-  const cancel = () => void reader.cancel().catch(() => {});
-  signal.addEventListener('abort', cancel, { once: true });
-  const processEvent = () => {
-    if (!eventData.length) return;
-    const data = eventData.join('\n');
-    eventData = [];
-    if (data === '[DONE]') {
-      done = true;
-      return;
-    }
-    if (done) throw new Error('Invalid provider stream.');
-    const chunk = JSON.parse(data);
-    const choice = chunk?.choices?.find((entry) => entry?.index === undefined || entry.index === 0);
-    if (!choice || !choice.delta || typeof choice.delta !== 'object')
-      throw new Error('Invalid provider stream.');
-    if (choice.finish_reason !== null && choice.finish_reason !== undefined) {
-      if (typeof choice.finish_reason !== 'string') throw new Error('Invalid provider stream.');
-      finishReason = choice.finish_reason;
-    }
-    const text = choice.delta.content;
-    if (typeof choice.delta.refusal === 'string' && choice.delta.refusal) refused = true;
-    if (text !== undefined && text !== null) {
-      if (typeof text !== 'string') throw new Error('Invalid provider stream.');
-      content += text;
-    }
-    if (choice.delta.tool_calls !== undefined) {
-      if (!Array.isArray(choice.delta.tool_calls)) throw new Error('Invalid provider stream.');
-      for (const update of choice.delta.tool_calls) {
-        if (!Number.isSafeInteger(update?.index) || update.index < 0 || update.index > 4)
-          throw new Error('Invalid provider stream.');
-        let call = calls.get(update.index);
-        if (!call) {
-          call = { id: '', type: '', function: { name: '', arguments: '' } };
-          calls.set(update.index, call);
-        }
-        if (update.id !== undefined) {
-          if (typeof update.id !== 'string' || (call.id && !update.id.startsWith(call.id)))
-            throw new Error('Invalid provider stream.');
-          call.id = update.id;
-        }
-        if (update.type !== undefined) {
-          if (typeof update.type !== 'string') throw new Error('Invalid provider stream.');
-          call.type = update.type;
-        }
-        if (update.function !== undefined) {
-          if (typeof update.function !== 'object' || update.function === null)
-            throw new Error('Invalid provider stream.');
-          if (update.function.name !== undefined) {
-            if (typeof update.function.name !== 'string')
-              throw new Error('Invalid provider stream.');
-            call.function.name += update.function.name;
-          }
-          if (update.function.arguments !== undefined) {
-            if (typeof update.function.arguments !== 'string')
-              throw new Error('Invalid provider stream.');
-            call.function.arguments += update.function.arguments;
-          }
-        }
-        if (
-          call.id.length > 128 ||
-          call.function.name.length > 100 ||
-          call.function.arguments.length > 2000
-        )
-          throw new Error('Invalid provider stream.');
-      }
-    }
-  };
-  const processLine = (line) => {
-    if (line.endsWith('\r')) line = line.slice(0, -1);
-    if (!line) return processEvent();
-    if (line.startsWith(':')) return;
-    const separator = line.indexOf(':');
-    const field = separator < 0 ? line : line.slice(0, separator);
-    if (field === 'data') {
-      const value = separator < 0 ? '' : line.slice(separator + 1).replace(/^ /, '');
-      eventData.push(value);
-    }
-  };
-  try {
-    signal.throwIfAborted();
-    while (true) {
-      const { done: ended, value } = await reader.read();
-      signal.throwIfAborted();
-      if (ended) break;
-      totalBytes += value.byteLength;
-      if (totalBytes > MAX_STREAM_RESPONSE) throw new Error('Invalid provider stream.');
-      pending += decoder.decode(value, { stream: true });
-      let end;
-      while ((end = pending.indexOf('\n')) >= 0) {
-        processLine(pending.slice(0, end));
-        pending = pending.slice(end + 1);
-      }
-    }
-    pending += decoder.decode();
-    if (pending) processLine(pending);
-    processEvent();
-    signal.throwIfAborted();
-    if (!done || !finishReason || content.length > MAX_STREAM_RESPONSE)
-      throw new Error('Invalid provider stream.');
-    return {
-      choices: [
-        {
-          finish_reason: finishReason,
-          message: {
-            content: content || null,
-            ...(refused && { refusal: true }),
-            ...(calls.size > 0 && { tool_calls: [...calls.values()] }),
-          },
-        },
-      ],
-    };
-  } finally {
-    signal.removeEventListener('abort', cancel);
-    cancel();
-    reader.releaseLock();
-  }
-}
 
 function hasFields(value, required, optional = []) {
   return (
@@ -1125,7 +986,6 @@ export function createAiAssistantHandler({
       const explicitDirectEdit =
         chat && (explicitCoordinateInsertionProposal(input) ?? explicitStopRemovalProposal(input));
       const explicitProposal = explicitDirectEdit ?? (chat && explicitNamedRouteProposal(input));
-      const streamChat = Boolean(chat && acceptsNdjson() && !explicitProposal);
       if (explicitDirectEdit) return finish(200, { answer: explicitDirectEdit });
       const question = check
         ? 'Reply with OK.'
@@ -1152,7 +1012,6 @@ export function createAiAssistantHandler({
                     reasoning_effort: 'none',
                   }),
             ...(withTools && { tools: [...tools.values()].map(({ definition }) => definition) }),
-            ...(streamChat && { stream: true }),
             messages:
               messages ??
               (chat
@@ -1176,9 +1035,7 @@ export function createAiAssistantHandler({
           signal,
         });
       const readChoice = (providerResponse) =>
-        streamChat
-          ? readProviderChatStream(providerResponse, signal)
-          : readProviderJson(providerResponse, signal);
+        readProviderJson(providerResponse, signal).then((data) => data?.choices?.[0]);
       const providerFailure = (response) => {
         void response.body?.cancel().catch(() => {});
         if (response.status === 401 || response.status === 403)
@@ -1193,7 +1050,7 @@ export function createAiAssistantHandler({
         tools.size > 0,
       );
       if (!response.ok) return providerFailure(response);
-      let choice = (await readChoice(response))?.choices?.[0];
+      let choice = await readChoice(response);
       if (explicitProposal) return finish(200, { answer: explicitProposal });
       let preparedPlaces = [];
       let chatDialogue = chat?.messages;
@@ -1234,7 +1091,7 @@ export function createAiAssistantHandler({
         ];
         const next = await requestProvider(chatDialogue, false);
         if (!next.ok) return providerFailure(next);
-        choice = (await readChoice(next))?.choices?.[0];
+        choice = await readChoice(next);
       }
       if (chat) {
         let result = readChatChoice(choice, chat, input, preparedPlaces);
@@ -1255,12 +1112,7 @@ export function createAiAssistantHandler({
             false,
           );
           if (!next.ok) return providerFailure(next);
-          result = readChatChoice(
-            (await readChoice(next))?.choices?.[0],
-            chat,
-            input,
-            preparedPlaces,
-          );
+          result = readChatChoice(await readChoice(next), chat, input, preparedPlaces);
           if (
             rejectedProposal &&
             result.answer &&
