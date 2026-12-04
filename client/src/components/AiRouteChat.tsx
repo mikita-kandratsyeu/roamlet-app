@@ -931,6 +931,14 @@ export function AiRouteChat({
           </div>
         )}
         <div className="route-chat-meta">
+          {!chat.stale && (
+            <p className="route-chat-sharing-note">
+              {t(
+                'Sending can share your message and route context with {{provider}}. Do not include personal information.',
+                { provider },
+              )}
+            </p>
+          )}
           <details className="route-chat-privacy">
             <summary>
               <Shield size={14} aria-hidden="true" />

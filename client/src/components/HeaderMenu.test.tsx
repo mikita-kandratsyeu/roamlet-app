@@ -182,7 +182,11 @@ it('groups the direct route action and menu trigger, and focuses the first menu 
     'Settings',
     'App on this device',
     'Help and data sources',
+    'Terms of use',
+    'Privacy policy',
   ]);
+  expect(screen.getByRole('menuitem', { name: 'Terms of use' })).toHaveAttribute('href', '/legal/terms.html#en');
+  expect(screen.getByRole('menuitem', { name: 'Privacy policy' })).toHaveAttribute('href', '/legal/privacy.html#en');
   expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
 });
 
@@ -236,7 +240,7 @@ it('supports arrows, wrapping, Home/End, type-ahead and Escape with focus restor
   trigger.focus();
   await user.keyboard('{ArrowUp}');
   const first = screen.getByRole('menuitem', { name: 'My routes' });
-  const last = screen.getByRole('menuitem', { name: 'Help and data sources' });
+  const last = screen.getByRole('menuitem', { name: 'Privacy policy' });
   await waitFor(() => expect(last).toHaveFocus());
   expect(screen.getByRole('menu')).toHaveAttribute('data-keyboard-navigation', 'true');
   await user.keyboard('{ArrowDown}');

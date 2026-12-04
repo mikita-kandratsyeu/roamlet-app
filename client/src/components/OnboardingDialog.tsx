@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Dialog } from './Dialog';
+import { LEGAL_DOCUMENTS, legalDocumentHref } from '../domain/disclaimer';
 import type { OnboardingStage } from '../hooks/useOnboarding';
 import { Button } from './ui/button';
 import './OnboardingDialog.css';
@@ -33,8 +34,10 @@ export function OnboardingDialog({
   onAcknowledge: () => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [index, setIndex] = useState(0);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyRead, setPrivacyRead] = useState(false);
   const next = useRef<HTMLButtonElement>(null);
   const steps = [
     {
@@ -68,6 +71,7 @@ export function OnboardingDialog({
   ];
   const safety = stage !== 'tour';
   const waiting = stage === 'waiting';
+  const canContinue = !waiting && (!safety || (termsAccepted && privacyRead));
   const { icon, title, description } = steps[index];
   const Icon = safety ? ShieldCheck : icon;
   const last = index === steps.length - 1;
@@ -106,9 +110,9 @@ export function OnboardingDialog({
             <Button
               ref={next}
               className="onboarding-primary"
-              aria-disabled={waiting || undefined}
+              aria-disabled={!canContinue || undefined}
               onClick={() => {
-                if (waiting) return;
+                if (!canContinue) return;
                 if (safety) onAcknowledge();
                 else if (last) onClose();
                 else setIndex(index + 1);
@@ -118,7 +122,7 @@ export function OnboardingDialog({
                 {waiting
                   ? t('Checking for a saved draft…')
                   : safety
-                    ? t('Understood')
+                    ? t('Continue to Roamlet')
                     : last
                       ? t('Start planning')
                       : t('Next step')}
@@ -205,6 +209,24 @@ export function OnboardingDialog({
                   )}
                 </p>
               </aside>
+              <div className="onboarding-legal">
+                <p>{t('Loading the online map shares your IP address and the requested map area with the map provider.')}</p>
+                <div className="onboarding-legal-links">
+                  {LEGAL_DOCUMENTS.map(({ title, path }) => (
+                    <a key={path} href={legalDocumentHref(path, i18n.language)} target="_blank" rel="noopener">
+                      {t(title)}
+                    </a>
+                  ))}
+                </div>
+                <label>
+                  <input type="checkbox" checked={termsAccepted} disabled={waiting} onChange={(event) => setTermsAccepted(event.target.checked)} />
+                  {t('I have read and accept the Terms of use.')}
+                </label>
+                <label>
+                  <input type="checkbox" checked={privacyRead} disabled={waiting} onChange={(event) => setPrivacyRead(event.target.checked)} />
+                  {t('I have read the Privacy policy.')}
+                </label>
+              </div>
             </div>
           ) : (
             <div className="onboarding-slide" key={index}>

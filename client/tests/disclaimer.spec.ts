@@ -1,12 +1,17 @@
 import { chooseSetting } from './headerSettings';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 
-const key = 'roamlet:disclaimer:v1';
+const key = 'roamlet:disclaimer:v2';
 const tourKey = 'roamlet:onboarding:v1';
 const warning =
   'Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+async function acceptDocuments(dialog: Locator) {
+  for (const checkbox of await dialog.getByRole('checkbox').all()) await checkbox.check();
+  await dialog.getByRole('button', { name: /^(Continue to Roamlet|Продолжить)$/ }).click();
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/__fixtures__/map-style.json', (route) =>
@@ -37,18 +42,24 @@ for (const language of ['en', 'ru']) {
       );
       await page.goto('/');
       const title = language === 'en' ? 'Before you plan' : 'Перед планированием';
-      const label = language === 'en' ? 'Understood' : 'Понятно';
+      const label = language === 'en' ? 'Continue to Roamlet' : 'Продолжить';
       const dialog = page.getByRole('dialog', { name: title });
       const confirm = dialog.getByRole('button', { name: label });
+      const terms = dialog.locator('a[href^="/legal/terms.html"]');
+      const privacy = dialog.locator('a[href^="/legal/privacy.html"]');
+      const [acceptTerms, readPrivacy] = await dialog.getByRole('checkbox').all();
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole('note')).toBeVisible();
       await expect(confirm).toBeFocused();
+      await expect(confirm).toBeDisabled();
       await expect(dialog.getByRole('button')).toHaveCount(1);
       await page.keyboard.press('Escape');
       await page.mouse.click(2, 2);
       await expect(dialog).toBeVisible();
       await page.keyboard.press('Tab');
-      await expect(confirm).toBeFocused();
+      await expect(terms).toBeFocused();
+      await expect(terms).toHaveAttribute('href', `/legal/terms.html#${language}`);
+      await expect(privacy).toHaveAttribute('href', `/legal/privacy.html#${language}`);
       await page.keyboard.press('Shift+Tab');
       await expect(confirm).toBeFocused();
       const bounds = await dialog.boundingBox();
@@ -66,6 +77,10 @@ for (const language of ['en', 'ru']) {
         theme,
       );
       await page.screenshot({ path: testInfo.outputPath(`disclaimer-${language}-${theme}.png`) });
+      await acceptTerms.check();
+      await expect(confirm).toBeDisabled();
+      await readPrivacy.check();
+      await expect(confirm).toBeEnabled();
       await confirm.click();
       await expect(dialog).toHaveCount(0);
       await page
@@ -84,6 +99,30 @@ for (const language of ['en', 'ru']) {
   }
 }
 
+test('legacy safety acknowledgement does not open the map before document acceptance', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('roamlet:disclaimer:v1', 'acknowledged'));
+  const mapRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/__fixtures__/map-style.json')) mapRequests.push(request.url());
+  });
+  await page.goto('/');
+  const dialog = page.getByRole('dialog', { name: 'Before you plan' });
+  const popup = page.waitForEvent('popup');
+  await dialog.getByRole('link', { name: 'Privacy policy' }).click();
+  const document = await popup;
+  await expect(document.getByRole('heading', { name: 'Roamlet Privacy policy' })).toBeVisible();
+  const download = document.waitForEvent('download');
+  await document.getByRole('link', { name: /Download Word/ }).click();
+  expect((await download).suggestedFilename()).toBe('privacy.docx');
+  await document.close();
+  expect(mapRequests).toEqual([]);
+  const mapRequest = page.waitForRequest('**/__fixtures__/map-style.json');
+  await acceptDocuments(dialog);
+  await mapRequest;
+});
+
 test('failed storage does not trap the current opening', async ({ page }) => {
   await page.addInitScript(() => {
     Storage.prototype.getItem = () => {
@@ -94,7 +133,7 @@ test('failed storage does not trap the current opening', async ({ page }) => {
     };
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Understood' }).click();
+  await acceptDocuments(page.getByRole('dialog', { name: 'Before you plan' }));
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await expect(
     page.getByText('The tour could not be saved as seen. It may appear again next time.'),
@@ -111,7 +150,7 @@ test('the disclaimer precedes draft recovery and language switching still works'
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Understood' }).click();
+  await acceptDocuments(page.getByRole('dialog', { name: 'Before you plan' }));
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await page.getByLabel('Import GPX file').setInputFiles({
     name: 'draft.gpx',
@@ -164,7 +203,7 @@ test('the disclaimer precedes draft recovery and language switching still works'
   await page.reload();
   await expect(page.getByRole('dialog', { name: 'Before you plan' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Restore your draft?' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Understood' }).click();
+  await acceptDocuments(page.getByRole('dialog', { name: 'Before you plan' }));
   const restore = page.getByRole('button', { name: 'Restore draft' });
   await expect(restore).toBeFocused();
   const tour = page.getByRole('dialog', { name: 'Welcome to Roamlet' });
@@ -189,7 +228,7 @@ test('first-run tour teaches the steps, remembers completion and can be replayed
   const modal = page.getByRole('dialog', { name: 'Before you plan' });
   await expect(modal).toBeVisible();
   const original = await modal.elementHandle();
-  await page.getByRole('button', { name: 'Understood' }).click();
+  await acceptDocuments(modal);
   await expect(tour).toBeVisible();
   expect(await tour.evaluate((element, original) => element === original, original)).toBe(true);
   const next = tour.getByRole('button', { name: 'Next step' });
@@ -253,9 +292,9 @@ test('Russian dark tour fits a narrow, short viewport and respects reduced motio
   await page.setViewportSize({ width: 320, height: 450 });
   await expect(notice).toBeInViewport({ ratio: 1 });
   await expect(notice).toHaveCSS('font-size', '16px');
-  const confirm = disclaimer.getByRole('button', { name: 'Понятно' });
+  const confirm = disclaimer.getByRole('button', { name: 'Продолжить' });
   await expect(confirm).toBeInViewport({ ratio: 1 });
-  await confirm.click();
+  await acceptDocuments(disclaimer);
   const tour = page.getByRole('dialog', { name: 'Добро пожаловать в Roamlet' });
   const next = tour.getByRole('button', { name: 'Далее' });
   await expect(tour.locator('.onboarding-route')).toHaveCSS('animation-name', 'none');

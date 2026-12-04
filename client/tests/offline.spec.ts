@@ -213,6 +213,23 @@ test('installation metadata and branded icons stay available in the production o
   }
 });
 
+test('legal pages and Word downloads stay available offline', async ({ page, context }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await context.setOffline(true);
+
+  await page.goto('/legal/privacy.html#ru');
+  await expect(page.getByRole('heading', { name: 'Политика конфиденциальности Roamlet' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: /Download Word/ }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('privacy.docx');
+  expect(await file.failure()).toBeNull();
+
+  await page.goto('/legal/terms.html#en');
+  await expect(page.getByRole('heading', { name: 'Roamlet Terms of use' })).toBeVisible();
+});
+
 test('connector list and official provider icons are available on the first offline visit without provider requests', async ({
   page,
   context,

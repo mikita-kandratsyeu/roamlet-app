@@ -37,6 +37,9 @@ export default defineConfig({
             readFileSync(path: URL, encoding: string): string;
           };
           const worker = readFileSync(new URL('./public/sw.js', import.meta.url), 'utf8');
+          const legal = ['privacy.html', 'terms.html', 'privacy.docx', 'terms.docx']
+            .map((name) => readFileSync(new URL(`./public/legal/${name}`, import.meta.url), 'base64'))
+            .join('|');
           const assets = Object.entries(bundle)
             .sort(([a], [b]) => a.localeCompare(b))
             .map(
@@ -47,7 +50,7 @@ export default defineConfig({
             .join('|');
           const digest = await crypto.subtle.digest(
             'SHA-256',
-            new TextEncoder().encode(worker + assets),
+            new TextEncoder().encode(worker + assets + legal),
           );
           const revision = Array.from(new Uint8Array(digest))
             .map((byte) => byte.toString(16).padStart(2, '0'))

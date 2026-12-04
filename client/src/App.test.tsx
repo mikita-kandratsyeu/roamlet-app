@@ -165,12 +165,18 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+function acceptLegalDocuments() {
+  const dialog = screen.getByRole('dialog');
+  for (const checkbox of within(dialog).getAllByRole('checkbox')) fireEvent.click(checkbox);
+  fireEvent.click(within(dialog).getByRole('button', { name: /^(Continue to Roamlet|Продолжить)$/ }));
+}
+
 describe('first-visit disclaimer', () => {
   it('blocks the first visit until confirmation, persists it and skips subsequent openings', async () => {
     localStorage.removeItem(DISCLAIMER_KEY);
     const view = render(<App />);
     const dialog = screen.getByRole('dialog', { name: 'Before you plan' });
-    const confirm = within(dialog).getByRole('button', { name: 'Understood' });
+    const confirm = within(dialog).getByRole('button', { name: 'Continue to Roamlet' });
     expect(within(dialog).getByRole('note')).toHaveTextContent(
       'Routes do not guarantee safety or access.',
     );
@@ -180,6 +186,11 @@ describe('first-visit disclaimer', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' });
     fireEvent.pointerDown(document.body);
     expect(dialog).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /accept the Terms/ }));
+    fireEvent.click(confirm);
+    expect(dialog).toBeInTheDocument();
+    expect(localStorage.getItem(DISCLAIMER_KEY)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /read the Privacy/ }));
     fireEvent.click(confirm);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(localStorage.getItem(DISCLAIMER_KEY)).toBe('acknowledged');
@@ -204,7 +215,7 @@ describe('first-visit disclaimer', () => {
     }
     vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Unavailable'); });
     const view = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Understood' }));
+    acceptLegalDocuments();
     expect(await screen.findByText('Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Before you plan' })).not.toBeInTheDocument();
     await plan();
@@ -224,7 +235,7 @@ describe('first-visit disclaimer', () => {
     expect(screen.getByTestId('map')).toHaveAttribute('data-loading-overlay', 'false');
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(screen.queryByRole('dialog', { name: 'Restore your draft?' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Understood' }));
+    acceptLegalDocuments();
     const restore = await screen.findByRole('button', { name: 'Restore draft' });
     await waitFor(() => expect(restore).toHaveFocus());
     expect(screen.getByTestId('map')).toHaveAttribute('data-loading-overlay', 'false');
@@ -238,8 +249,8 @@ describe('first-visit disclaimer', () => {
     render(<App />);
     await act(() => i18n.changeLanguage('ru'));
     expect(screen.getByRole('dialog', { name: 'Перед планированием' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Понятно' })).toHaveFocus();
-    fireEvent.click(screen.getByRole('button', { name: 'Понятно' }));
+    expect(screen.getByRole('button', { name: 'Продолжить' })).toHaveFocus();
+    acceptLegalDocuments();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

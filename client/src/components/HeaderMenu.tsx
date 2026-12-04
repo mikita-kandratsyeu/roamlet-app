@@ -35,6 +35,7 @@ import { ViceMark } from './ViceMark';
 import { Dialog } from './Dialog';
 import { Notification } from './Notification';
 import { loadPreferences, resetPreferences, PREFERENCES_ERROR_EVENT } from '../domain/preferences';
+import { LEGAL_DOCUMENTS, legalDocumentHref } from '../domain/disclaimer';
 
 interface Props {
   onNewRoute: () => void;
@@ -340,6 +341,13 @@ export function HeaderMenu({
             <CircleHelp size={18} aria-hidden="true" />
             <span>{t('Help and data sources')}</span>
           </DropdownMenuItem>
+          {LEGAL_DOCUMENTS.map(({ title, path }) => (
+            <DropdownMenuItem asChild key={path} className="header-menu-item">
+              <a href={legalDocumentHref(path, i18n.language)} target="_blank" rel="noopener">
+                <span>{t(title)}</span>
+              </a>
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuContent>
       </DropdownMenu>
       {preferencesError && (

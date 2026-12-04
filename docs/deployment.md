@@ -14,6 +14,10 @@ yarn preview
 
 `yarn build` produces static assets in `client/dist`. Both `yarn start` and `yarn preview` run Vite preview at `http://127.0.0.1:4173`; they require an existing build and are local preview commands, not production hosting. Deploy the repository on Vercel at the origin root using `vercel.json`: Root Directory is the repository root, Node.js is 26.x (matching the package engines), and Output Directory is `client/dist`. Vercel deploys the root `api/*.mjs` functions alongside the static frontend; uploading only `client/dist` elsewhere does not include routing. No application database is needed. HTTPS is required outside localhost for the offline app shell.
 
+## Public legal documents
+
+Publish the bilingual [privacy policy](../client/public/legal/privacy.html) and [terms of use](../client/public/legal/terms.html) with their corresponding Word files. Use the deployed `/legal/privacy.html` URL for Google OAuth branding. The HTML is the source for each Word copy; update both when releasing a revision. For a revision requiring confirmation, bump the acknowledgement key in the client and update the browser-test fixtures. Review the operator details, actual hosting and provider settings, and applicable requirements before making the documents effective.
+
 ## Server key and public API protection
 
 1. Create an ORS key in the [HeiGIT account dashboard](https://account.heigit.org/).

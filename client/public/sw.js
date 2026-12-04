@@ -1,6 +1,8 @@
 const CACHE = 'roamlet-shell-__BUILD_REVISION__';
 const COMPLETION_MARKER = '/__roamlet_offline_complete__';
+const LEGAL_ASSETS = ['/legal/privacy.html', '/legal/terms.html', '/legal/privacy.docx', '/legal/terms.docx'];
 const INSTALL_ASSETS = [
+  ...LEGAL_ASSETS,
   '/manifest.webmanifest',
   '/icon.svg',
   '/github-mark.png',
@@ -227,7 +229,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       serialize(async () => {
         const cache = await currentShellCache();
-        return (await cache.match('/')) || fetch(event.request);
+        const path = LEGAL_ASSETS.includes(url.pathname) ? url.pathname : '/';
+        return (await cache.match(path)) || fetch(event.request);
       }),
     );
   } else if (url.pathname.startsWith('/assets/') || INSTALL_ASSETS.includes(url.pathname)) {

@@ -640,6 +640,11 @@
   line-height: 1.4;
 }
 
+.route-chat-sharing-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .route-chat-privacy {
   min-width: 0;
 }

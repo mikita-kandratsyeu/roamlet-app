@@ -1549,6 +1549,13 @@ export default function App() {
                       </ToggleGroupItem>
                     </ToggleGroup>
                   )}
+                  {planningMode !== 'manual' && online && (
+                    <p className="fine-print">
+                      {t(
+                        'Automatic routing sends route points to OpenRouteService, including when edits trigger a recalculation.',
+                      )}
+                    </p>
+                  )}
                   {planningMode !== 'manual' && online && !waypoints.length && (
                     <div className="manual-planning-discovery">
                       <Button
@@ -2258,7 +2265,7 @@ export default function App() {
               onboarding.acknowledged && draftChecked && !draft && !onboarding.stage
             }
             key={mapRetryToken}
-            online={online}
+            online={online && onboarding.acknowledged}
             onLibrary={drawingDetour ? undefined : openLibrary}
             onCheckConnection={checkConnection}
             plannerHidden={panelHidden}

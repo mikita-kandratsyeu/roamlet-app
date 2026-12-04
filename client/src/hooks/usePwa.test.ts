@@ -622,11 +622,11 @@ describe('service worker completion protocol', () => {
       await operation;
       return postMessage;
     }
-    async function navigate() {
+    async function navigate(path = '/') {
       let response: Promise<unknown> | undefined;
       listeners.get('fetch')?.({
         ports: [],
-        request: { url: 'https://example.test/', method: 'GET', mode: 'navigate' },
+        request: { url: `https://example.test${path}`, method: 'GET', mode: 'navigate' },
         waitUntil: () => {},
         respondWith: (promise) => {
           response = promise;
@@ -636,6 +636,15 @@ describe('service worker completion protocol', () => {
     }
     return { cachesByName, addAll, match, put, fetch, dispatch, navigate, skipWaiting, Response };
   }
+
+  it('serves a cached legal page instead of the planner shell on navigation', async () => {
+    const { dispatch, navigate, cachesByName, Response } = shell();
+    await dispatch('install');
+    cachesByName.get('roamlet-shell-__BUILD_REVISION__')?.set('/legal/privacy.html', new Response('privacy'));
+    const response = await navigate('/legal/privacy.html#ru');
+    expect(response).toBeInstanceOf(Response);
+    if (response instanceof Response) expect(await response.text()).toBe('privacy');
+  });
   it('only reports readiness after all shell caching succeeds, including fonts', async () => {
     const { addAll, dispatch } = shell();
     const blocked = pending<void>();
