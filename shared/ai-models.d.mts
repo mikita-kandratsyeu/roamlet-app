@@ -1,5 +1,6 @@
 export const AI_MODELS: {
-  readonly openai: 'gpt-6-luna';
-  readonly openrouter: 'openai/gpt-6-luna';
-  readonly deepseek: 'deepseek-flash';
+  readonly openai: readonly ['gpt-6-luna', 'gpt-6-sol'];
+  readonly openrouter: readonly ['openai/gpt-6-luna', 'openai/gpt-6-sol'];
+  readonly deepseek: readonly ['deepseek-flash', 'deepseek-v4-pro'];
 };
+export function isAllowedAiModel(provider: unknown, model: unknown): model is string;

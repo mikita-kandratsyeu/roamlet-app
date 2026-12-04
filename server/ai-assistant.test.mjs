@@ -252,6 +252,34 @@ test('AI check sends no route and reviews forward only the approved summary', as
   assert.equal(upstream.length, 2);
 });
 
+test('AI verifies curated alternatives only for their provider', async () => {
+  const upstream = [];
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (_url, options) => {
+      const { model, reasoning_effort, reasoning, thinking } = JSON.parse(options.body);
+      upstream.push([model, reasoning_effort ?? reasoning ?? thinking]);
+      return Response.json({ choices: [{ message: { content: 'OK' } }] });
+    },
+  });
+  for (const [provider, model] of [
+    ['openai', 'gpt-6-sol'],
+    ['openrouter', 'openai/gpt-6-sol'],
+    ['deepseek', 'deepseek-v4-pro'],
+  ]) {
+    assert.equal((await request(handler, { ...check, provider, model })).status, 200);
+  }
+  const crossProvider = await request(handler, { ...check, model: 'deepseek-v4-pro' });
+  assert.equal(crossProvider.status, 400);
+  assert.equal(crossProvider.body.error.code, 'invalid-data');
+  assert.deepEqual(upstream, [
+    ['gpt-6-sol', 'none'],
+    ['openai/gpt-6-sol', { effort: 'none' }],
+    ['deepseek-v4-pro', { type: 'disabled' }],
+  ]);
+});
+
 test('route chat forwards only bounded dialogue and maps only targets present in route facts', async () => {
   let content = JSON.stringify({ text: 'The last stage is longer.', target: 'longest-stage' });
   const upstream = [];

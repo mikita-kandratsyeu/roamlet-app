@@ -30,7 +30,7 @@ const route: PlannedRoute = {
 const blob = new Blob(['png'], { type: 'image/png' });
 const connection = {
   provider: 'openai',
-  model: AI_PROVIDERS.openai.model,
+  model: AI_PROVIDERS.openai.models[0],
   key: 'synthetic',
 } as const;
 const revoke = vi.fn();

@@ -16,9 +16,19 @@ Open **Menu → Connections** for services grouped by purpose: **Backups** conta
 
 The assistant uses Lucide's [Bot Message Square](https://lucide.dev/icons/bot-message-square) icon in Connections, route chat, and AI actions.
 
-OpenAI, OpenRouter, and DeepSeek are visible in the provider selector. Paste the selected provider's API key into the masked field and use **Show API key** only if needed. The model is fixed by the provider and shown as read-only information. Changing providers clears the key field.
+OpenAI, OpenRouter, and DeepSeek are visible in the provider selector. Paste the selected provider's API key into the masked field and use **Show API key** only if needed. Use the **Model ID** dropdown to choose a model compatible with route chat. Changing providers clears the key field and selects the first model in the new provider's list.
 
-Open **Menu → Connections → AI assistant** and choose your provider. Roamlet uses `gpt-6-luna` on OpenAI, `openai/gpt-6-luna` on OpenRouter, and `deepseek-flash` on DeepSeek. **Verify and enable** sends a small, potentially billable test request through Roamlet to the chosen provider, with no route data. Custom model IDs and endpoints are not accepted. Connections created with an earlier custom model must be reconnected. By default the key is held in this tab's memory and reload clears it. Opt in to **Remember for 7 days** to use a server-encrypted HttpOnly cookie. The seven days start at successful verification; restoring or using the connection does not extend it. Compatible remembered connections retain their original expiry. The browser can restore the connection after reload without another provider call; no key is stored in readable browser storage, backups, or app logs. Disconnecting clears both cookies in this browser when online; it does not revoke the provider key. Copied session cookies cannot be centrally revoked before expiry without rotating the AI session secret. Changing providers requires entering a key again. Billing and data handling follow the selected provider's terms and settings.
+Open **Menu → Connections → AI assistant** and choose a provider and model:
+
+| Provider   | Default             | Alternative        |
+| ---------- | ------------------- | ------------------ |
+| OpenAI     | `gpt-6-luna`        | `gpt-6-sol`        |
+| OpenRouter | `openai/gpt-6-luna` | `openai/gpt-6-sol` |
+| DeepSeek   | `deepseek-flash`    | `deepseek-v4-pro`  |
+
+The list includes models that can call route-chat tools through Chat Completions without spending the reply budget on reasoning. It does not include newer models that require the Responses API for tools or reject disabled reasoning.
+
+**Verify and enable** sends a small, potentially billable test request through Roamlet to the chosen model, with no route data. Custom model IDs and endpoints are not accepted. Connections with models outside this list must be reconnected. By default the key is held in this tab's memory and reload clears it. Opt in to **Remember for 7 days** to use a server-encrypted HttpOnly cookie. The seven days start at successful verification; restoring or using the connection does not extend it. Compatible remembered connections retain their selected model and original expiry. The browser can restore the connection after reload without another provider call; no key is stored in readable browser storage, backups, or app logs. Disconnecting clears both cookies in this browser when online; it does not revoke the provider key. Copied session cookies cannot be centrally revoked before expiry without rotating the AI session secret. Changing providers requires entering a key again. Billing and data handling follow the selected provider's terms and settings.
 
 Once connected, **Review route plan** appears in the planner's **Route actions** menu, alongside **Export**. Before sending, the dialog previews the anonymous summary: activity, distance, moving estimate, planned pauses, track continuity and, when available, total ascent, a total time range, the longest reliably matched stage and the largest recorded sustained climb. Explicit waypoint pauses replace the aggregate pause estimate; they are not added to it. The preview includes their count and maximum duration, not waypoint names or locations. Climb markers are distances from the start of the recorded track. A track with gaps has no whole-route time range or stage comparison.
 
@@ -108,8 +118,8 @@ Enable **Google Calendar API** in Google Cloud and register a Web application OA
   "summary": "Walk",
   "description": "Explicitly selected event description",
   "location": "Meeting point",
-  "start": {"dateTime": "2026-11-04T10:00:00+03:00", "timeZone": "Europe/Minsk"},
-  "end": {"dateTime": "2026-11-04T12:00:00+03:00", "timeZone": "Europe/Minsk"},
+  "start": { "dateTime": "2026-11-04T10:00:00+03:00", "timeZone": "Europe/Minsk" },
+  "end": { "dateTime": "2026-11-04T12:00:00+03:00", "timeZone": "Europe/Minsk" },
   "reminderMinutes": 30
 }
 ```

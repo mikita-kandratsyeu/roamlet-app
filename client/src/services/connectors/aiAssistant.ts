@@ -5,7 +5,7 @@ import type { LocatedStop } from '../../domain/aiRoutePlan';
 import { isLocatedStop } from '../placeSearch';
 import { normalizeComparisonDurations } from '../../../../shared/ai-time.mjs';
 import { AI_SESSION_SECONDS } from '../../../../shared/ai-session.mjs';
-import { AI_MODELS } from '../../../../shared/ai-models.mjs';
+import { AI_MODELS, isAllowedAiModel } from '../../../../shared/ai-models.mjs';
 import {
   readSocialSuggestion,
   type SocialFacts,
@@ -22,9 +22,9 @@ import {
 } from '../../../../shared/ai-chat.mjs';
 
 export const AI_PROVIDERS = {
-  openai: { label: 'OpenAI', model: AI_MODELS.openai },
-  openrouter: { label: 'OpenRouter', model: AI_MODELS.openrouter },
-  deepseek: { label: 'DeepSeek', model: AI_MODELS.deepseek },
+  openai: { label: 'OpenAI', models: AI_MODELS.openai },
+  openrouter: { label: 'OpenRouter', models: AI_MODELS.openrouter },
+  deepseek: { label: 'DeepSeek', models: AI_MODELS.deepseek },
 } as const;
 
 export type AiProvider = keyof typeof AI_PROVIDERS;
@@ -385,9 +385,9 @@ export async function restoreAiConnection(
       data.provider === 'openrouter' ||
       data.provider === 'deepseek') &&
     'model' in data &&
-    data.model === AI_MODELS[data.provider]
+    isAllowedAiModel(data.provider, data.model)
   ) {
-    return { provider: data.provider, model: AI_MODELS[data.provider], ...lease };
+    return { provider: data.provider, model: data.model, ...lease };
   }
   throw new Error('unavailable');
 }

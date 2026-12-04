@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import { AI_SESSION_SECONDS } from '../shared/ai-session.mjs';
-import { AI_MODELS } from '../shared/ai-models.mjs';
+import { isAllowedAiModel } from '../shared/ai-models.mjs';
 import { normalizeComparisonDurations, readableTime } from '../shared/ai-time.mjs';
 import {
   CHAT_ANSWER_LIMIT,
@@ -250,11 +250,7 @@ function socialMessages(language, facts) {
 }
 
 function validModel({ provider, model }) {
-  return (
-    typeof provider === 'string' &&
-    Object.hasOwn(AI_MODELS, provider) &&
-    model === AI_MODELS[provider]
-  );
+  return isAllowedAiModel(provider, model);
 }
 
 function validRequest(input) {
@@ -867,12 +863,12 @@ export function createAiAssistantHandler({
               : input.provider === 'openrouter'
                 ? {
                     max_tokens: tokenLimit,
-                    ...(input.model === 'openai/gpt-6-luna' && { reasoning: { effort: 'none' } }),
+                    reasoning: { effort: 'none' },
                   }
                 : {
                     store: false,
                     max_completion_tokens: tokenLimit,
-                    ...(input.model === 'gpt-6-luna' && { reasoning_effort: 'none' }),
+                    reasoning_effort: 'none',
                   }),
             ...(withTools && { tools: [...tools.values()].map(({ definition }) => definition) }),
             messages:

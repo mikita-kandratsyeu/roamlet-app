@@ -34,7 +34,7 @@ test('live route chat with the selected provider', async (t) => {
       body: {
         action: 'chat',
         provider,
-        model: AI_MODELS[provider],
+        model: AI_MODELS[provider][0],
         language: 'ru',
         ...(pointCount === undefined
           ? {

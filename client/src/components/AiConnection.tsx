@@ -15,6 +15,7 @@ import {
 import { ConnectorCard } from './ConnectorCard';
 import { Dialog } from './Dialog';
 import { Notification } from './Notification';
+import { PlannerChoice } from './PlannerChoice';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -159,6 +160,8 @@ function AiSettingsDialog({
   const formId = useId();
   const [editing, setEditing] = useState(!connection);
   const [provider, setProvider] = useState<AiProvider>(connection?.provider ?? 'openai');
+  const models = AI_PROVIDERS[provider].models;
+  const [model, setModel] = useState(connection?.model ?? models[0]);
   const [keyVisible, setKeyVisible] = useState(false);
   const [rememberOptIn, setRememberOptIn] = useState(!!connection && 'expiresAt' in connection);
   const [availability, setAvailability] = useState<boolean | null>(null);
@@ -240,7 +243,7 @@ function AiSettingsDialog({
               const form = new FormData(event.currentTarget);
               const credentials: AiCredentials = {
                 provider,
-                model: AI_PROVIDERS[provider].model,
+                model,
                 key: String(form.get('key') ?? '').trim(),
               };
               setKeyVisible(false);
@@ -268,6 +271,7 @@ function AiSettingsDialog({
                       onChange={() => {
                         reset();
                         setProvider(value);
+                        setModel(AI_PROVIDERS[value].models[0]);
                         setKeyVisible(false);
                       }}
                     />
@@ -303,9 +307,19 @@ function AiSettingsDialog({
                 </Button>
               </span>
             </div>
-            <p className="connector-note">
-              {t('Model ID')}: <span>{AI_PROVIDERS[provider].model}</span>
-            </p>
+            <div className="connector-choice-field">
+              <span>{t('Model ID')}</span>
+              <PlannerChoice
+                label={t('Model ID')}
+                value={model}
+                disabled={busy}
+                options={models.map((id) => ({ value: id, label: id }))}
+                onChange={(next) => {
+                  reset();
+                  setModel(next);
+                }}
+              />
+            </div>
             <Label className="connector-remember-option">
               <input
                 type="checkbox"

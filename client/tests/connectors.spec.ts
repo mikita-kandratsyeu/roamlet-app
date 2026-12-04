@@ -868,8 +868,21 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   const openRouter = setup.getByRole('radio', { name: 'OpenRouter', exact: true });
   await expect(openAi).toBeChecked();
   await expect(openRouter).not.toBeChecked();
-  await expect(setup.getByText('gpt-6-luna', { exact: true })).toBeVisible();
-  await expect(setup.getByRole('textbox', { name: 'Model ID' })).toHaveCount(0);
+  const model = setup.getByRole('button', { name: 'Model ID' });
+  const modelOptions = page.getByRole('menuitemradio');
+  await expect(model).toHaveText('gpt-6-luna');
+  await setup.getByRole('button', { name: 'Show API key' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(model).toBeFocused();
+  await expect(model).toHaveCSS('outline-style', 'solid');
+  await expect(model).toHaveCSS('outline-offset', '-4px');
+  const field = (await model.boundingBox())!;
+  const arrow = (await model.locator('svg').boundingBox())!;
+  expect(field.x + field.width - arrow.x - arrow.width).toBeGreaterThanOrEqual(12);
+  await page.keyboard.press('Enter');
+  await expect(modelOptions).toHaveText(['gpt-6-luna', 'gpt-6-sol']);
+  await page.keyboard.press('Escape');
+  await expect(model).toBeFocused();
   await expect(
     setup.getByText(
       'Saving the AI connection is unavailable here. You can still connect until the tab reloads.',
@@ -895,6 +908,8 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await openConnections(page);
   await card.getByRole('button', { name: 'Set up connection' }).click();
   const key = setup.getByLabel('API key', { exact: true });
+  await model.click();
+  await page.getByRole('menuitemradio', { name: 'gpt-6-sol', exact: true }).click();
   await key.fill('discard-this-draft-key');
   await expect(key).toHaveAttribute('type', 'password');
   await setup.getByRole('button', { name: 'Show API key' }).click();
@@ -907,7 +922,10 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(openRouter).toBeChecked();
   await expect(key).toBeEmpty();
   await expect(key).toHaveAttribute('type', 'password');
-  await expect(setup.getByText('openai/gpt-6-luna', { exact: true })).toBeVisible();
+  await expect(model).toHaveText('openai/gpt-6-luna');
+  await model.click();
+  await expect(modelOptions).toHaveText(['openai/gpt-6-luna', 'openai/gpt-6-sol']);
+  await page.getByRole('menuitemradio', { name: 'openai/gpt-6-sol', exact: true }).click();
   await setup.getByText('Privacy and limits', { exact: true }).click();
   await expect(setup.getByText(/OpenRouter may forward the route summary/)).toBeVisible();
   await key.fill('synthetic-openrouter-key');
@@ -916,13 +934,14 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(card.getByRole('status')).toHaveText('Connected');
   expect(requests).toEqual([
     { provider: 'openai', model: 'gpt-6-luna', action: 'check' },
-    { provider: 'openrouter', model: 'openai/gpt-6-luna', action: 'check' },
+    { provider: 'openrouter', model: 'openai/gpt-6-sol', action: 'check' },
   ]);
   await card.getByRole('button', { name: 'Manage connection' }).click();
   const overview = setup.getByRole('region', { name: 'Connection overview' });
   await expect(overview).toContainText('OpenRouter');
-  await expect(overview).toContainText('openai/gpt-6-luna');
+  await expect(overview).toContainText('openai/gpt-6-sol');
   await setup.getByRole('button', { name: 'Change AI settings' }).click();
+  await expect(model).toHaveText('openai/gpt-6-sol');
   await expect(key).toBeEmpty();
   await setup.getByRole('button', { name: 'Close dialog' }).click();
 
@@ -976,7 +995,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   expect(requests[3]).toEqual(requests[2]);
   expect(requests[2]).toEqual({
     provider: 'openrouter',
-    model: 'openai/gpt-6-luna',
+    model: 'openai/gpt-6-sol',
     action: 'review',
     language: 'en',
     summary: {
@@ -1043,6 +1062,7 @@ test('remembered AI connection restores without the key in browser JavaScript an
     calls.push(data.action);
     if (data.action === 'check') {
       expect(data.remember).toBe(true);
+      expect(data.model).toBe('gpt-6-sol');
       expect(authorization).toBe('Bearer synthetic-remember-key');
       const url = new URL(request.url()).origin;
       await context.addCookies([
@@ -1058,10 +1078,11 @@ test('remembered AI connection restores without the key in browser JavaScript an
     );
     if (data.action === 'session')
       await route.fulfill({
-        json: { connected: true, provider: 'openai', model: 'gpt-6-luna', expiresAt, sessionId },
+        json: { connected: true, provider: 'openai', model: 'gpt-6-sol', expiresAt, sessionId },
       });
     else if (data.action === 'review') {
       expect(data.sessionId).toBe(sessionId);
+      expect(data.model).toBe('gpt-6-sol');
       await route.fulfill({ json: { review: aiReview } });
     } else {
       expect(data.action).toBe('disconnect');
@@ -1095,6 +1116,8 @@ test('remembered AI connection restores without the key in browser JavaScript an
   await expect(remember).toBeChecked();
   await expect(rememberRow).not.toHaveCSS('border-color', uncheckedBorder);
   await settings.getByLabel('API key', { exact: true }).fill('synthetic-remember-key');
+  await settings.getByRole('button', { name: 'Model ID' }).click();
+  await page.getByRole('menuitemradio', { name: 'gpt-6-sol', exact: true }).click();
   await settings.getByRole('button', { name: 'Verify and enable' }).click();
   await expect(card.getByRole('status')).toHaveText('Connected');
   expect(calls).toEqual(['check']);
