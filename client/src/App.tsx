@@ -1261,7 +1261,11 @@ export default function App() {
         aria-hidden={secondaryScreenOpen || undefined}
         inert={secondaryScreenOpen || undefined}
       >
-        <header className="app-header" inert={drawingDetour}>
+        <header
+          className="app-header"
+          data-standalone={pwa.standalone || undefined}
+          inert={drawingDetour}
+        >
           <a
             className="brand"
             href="#"

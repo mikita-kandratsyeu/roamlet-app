@@ -13,6 +13,7 @@ function setup(overrides: Partial<ReturnType<typeof usePwa>> = {}, online = true
   const pwa: ReturnType<typeof usePwa> = {
     offlineStatus: 'ready',
     updateAvailable: false,
+    standalone: false,
     installed: false,
     installAvailable: false,
     installPending: false,

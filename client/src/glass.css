@@ -21,7 +21,7 @@
     :root
       body
       :is(
-        .app-header,
+        .app-header:where(:not([data-standalone])),
         .planner,
         .route-chat,
         .library-screen-header,

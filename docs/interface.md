@@ -4,7 +4,7 @@
 
 ## Planner layout and accessibility
 
-The interface uses layered glass surfaces for navigation, the planner and route chat, menus, dialogs, and map controls. Library, comparison, and connection cards share the same highlights without running a blur on every card. Text fields, active controls, and map attribution keep solid contrast. Browsers without backdrop blur use solid surfaces; reduced transparency and forced colors disable the effect.
+The interface uses layered glass surfaces for navigation, the planner and route chat, menus, dialogs, and map controls. The main header uses a solid background when Roamlet is launched as a standalone app; other surfaces retain their existing glass behavior. Library, comparison, and connection cards share the same highlights without running a blur on every card. Text fields, active controls, and map attribution keep solid contrast. Browsers without backdrop blur use solid surfaces; reduced transparency and forced colors disable the effect.
 
 The first-run dialog shows a mandatory safety notice and links to both legal documents. To continue, check both boxes: one to accept the **Terms of use** and one to confirm that you have read the **Privacy policy**. The second checkbox does not grant consent to optional integrations. See [the first-visit disclaimer](planning.md#first-visit-disclaimer) for how confirmation is stored and when the online map loads.
 

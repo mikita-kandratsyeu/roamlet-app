@@ -251,11 +251,17 @@ it('handles appinstalled and standalone changes', async () => {
   installEvent();
   act(() => window.dispatchEvent(new Event('appinstalled')));
   expect(result.current.installed).toBe(true);
+  expect(result.current.standalone).toBe(false);
   expect(result.current.installAvailable).toBe(false);
   const other = await ready();
   media.matches = true;
   act(() => media.dispatchEvent(new Event('change')));
   expect(other.result.current.installed).toBe(true);
+  expect(other.result.current.standalone).toBe(true);
+  media.matches = false;
+  act(() => media.dispatchEvent(new Event('change')));
+  expect(other.result.current.installed).toBe(true);
+  expect(other.result.current.standalone).toBe(false);
 });
 it('detects iOS standalone and existing persistent storage', async () => {
   Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
@@ -263,6 +269,7 @@ it('detects iOS standalone and existing persistent storage', async () => {
   installEvent();
   const { result } = await ready();
   expect(result.current.installed).toBe(true);
+  expect(result.current.standalone).toBe(true);
   expect(result.current.installAvailable).toBe(false);
   expect(result.current.storageStatus).toBe('persistent');
 });

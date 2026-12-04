@@ -147,6 +147,25 @@ test('glass surfaces follow the theme and become solid with reduced transparency
   await expect(page.getByRole('menu')).toHaveCSS('backdrop-filter', 'none');
 });
 
+test('the standalone app keeps only the header solid', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true });
+  });
+  await page.reload();
+  const header = page.getByRole('banner');
+  const planner = page.getByRole('complementary', { name: 'Route planner' });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
+    await expect(header).toHaveCSS('backdrop-filter', 'none');
+    await expect(header).toHaveCSS('background-image', 'none');
+    await expect(header).toHaveCSS('background-color', /^rgb\(/);
+    await expect(planner).toHaveCSS('backdrop-filter', /blur/);
+    await expect(header.getByRole('button', { name: 'Menu', exact: true })).toBeInViewport();
+  }
+});
+
 test('labeled theme choices fit narrow and desktop settings dialogs', async ({
   page,
 }, testInfo) => {

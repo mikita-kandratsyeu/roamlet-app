@@ -30,7 +30,7 @@ export function capturePwaInstallPrompt() {
   });
 }
 
-function isInstalled() {
+function isStandalone() {
   return (
     window.matchMedia?.('(display-mode: standalone)').matches === true ||
     ('standalone' in navigator && navigator.standalone === true)
@@ -40,10 +40,9 @@ function isInstalled() {
 export function usePwa() {
   const [offlineStatus, setOfflineStatus] = useState<OfflineStatus>('checking');
   const [updateAvailable, setUpdateAvailable] = useState(false);
-  const [installed, setInstalled] = useState(isInstalled);
-  const [installAvailable, setInstallAvailable] = useState(
-    () => !!deferredInstall && !isInstalled(),
-  );
+  const [standalone, setStandalone] = useState(isStandalone);
+  const [installed, setInstalled] = useState(standalone);
+  const [installAvailable, setInstallAvailable] = useState(() => !!deferredInstall && !standalone);
   const [installPending, setInstallPending] = useState(false);
   const [installError, setInstallError] = useState(false);
   const [storageStatus, setStorageStatus] = useState<StorageStatus>('checking');
@@ -61,7 +60,8 @@ export function usePwa() {
     let mounted = true;
     const media = window.matchMedia?.('(display-mode: standalone)');
     const refreshInstall = () => {
-      const standalone = isInstalled();
+      const standalone = isStandalone();
+      setStandalone(standalone);
       installedRef.current ||= standalone;
       setInstalled(installedRef.current);
       setInstallAvailable(!!deferredInstall && !installedRef.current);
@@ -303,6 +303,7 @@ export function usePwa() {
   return {
     offlineStatus,
     updateAvailable,
+    standalone,
     installed,
     installAvailable,
     installPending,
