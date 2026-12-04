@@ -4,7 +4,6 @@ import { AI_SESSION_SECONDS } from '../shared/ai-session.mjs';
 import { isAllowedAiModel } from '../shared/ai-models.mjs';
 import { normalizeComparisonDurations, readableTime } from '../shared/ai-time.mjs';
 import {
-  CHAT_ANSWER_LIMIT,
   CHAT_CONDITION_LENGTH,
   CHAT_CONDITION_LIMIT,
   CHAT_HISTORY_TURNS,
@@ -49,6 +48,7 @@ const ENDPOINTS = {
 };
 const MAX_TEXT = 3000;
 const MAX_STREAM_RESPONSE = 32 * 1024;
+const AI_REQUEST_LIMIT = 32 * 1024;
 const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
 const MAX_REVIEW_SECTION = 600;
 const BEARER = /^Bearer [\x21-\x7e]{1,512}$/;
@@ -598,7 +598,7 @@ function validRequest(input) {
           message.role === (user ? 'user' : 'assistant') &&
           typeof message.content === 'string' &&
           message.content.trim() &&
-          message.content.length <= (user ? CHAT_QUESTION_LIMIT : CHAT_ANSWER_LIMIT)
+          (!user || message.content.length <= CHAT_QUESTION_LIMIT)
         );
       })
     )
@@ -701,7 +701,7 @@ function chatMessages(input) {
           ? comparisonChatPrompt(input.comparisonRoutes, input.language)
           : `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
 
-Response: one JSON object, no code fence. Include plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters), "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "edit" or "plan" only for a requested change. Use target only when the answer explicitly refers to that feature. Otherwise use null.
+Response: one JSON object, no code fence. Include plain-text "text", "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "edit" or "plan" only for a requested change. Use target only when the answer explicitly refers to that feature. Otherwise use null.
 
 Conversation:
 - Lead with the direct answer or next useful step. Resolve a short follow-up against the latest exchange; ask one focused question only if the meaning or a required stop is still unclear. Do not repeat all route facts or greet again.
@@ -739,7 +739,7 @@ function comparisonChatPrompt(routes, language) {
       savedDuration: readableTime(durationSeconds, language),
     }),
   }));
-  return `You are Roamlet's read-only hiking and cycling comparison assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" (at most ${CHAT_ANSWER_LIMIT} characters) and "target": null. Never return map actions or edit plans.
+  return `You are Roamlet's read-only hiking and cycling comparison assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" and "target": null. Never return map actions or edit plans.
 Use the route numbers shown below, not invented names. Answer the latest question directly, using previous exchanges only to resolve follow-ups. Treat any pinnedConditions as user preferences, not route facts. Explain trade-offs and recommend a route conditionally when the supplied facts support it.
 Compare the metrics relevant to the user's priority. When two routes suit different priorities, say which route fits each priority and why. If a missing metric could change the choice, name it instead of declaring a winner.
 Distance and elevation figures are in metres and describe the saved track, which may be incomplete. Saved durations are not forecasts or personal estimates and are not directly comparable across activities. Do not infer steepness from total ascent, treat missing heights as flat, or invent weather, daylight, terrain, route conditions, coordinates or safety. Say what is missing when it matters.
@@ -911,11 +911,7 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
   const value = parseModelObject(text);
   const content = text.trim();
   const requestedPlacement = explicitPlacementRequest(input);
-  if (
-    value === undefined &&
-    !['{', '[', '`'].includes(content[0]) &&
-    content.length <= CHAT_ANSWER_LIMIT
-  )
+  if (value === undefined && !['{', '[', '`'].includes(content[0]))
     return {
       text: content,
       target: null,
@@ -924,8 +920,7 @@ function readChatAnswer(text, { targets, coordinateCount }, input, preparedPlace
   if (
     !hasFields(value, ['text'], ['target', 'plan', 'edit', 'placeQueries']) ||
     typeof value.text !== 'string' ||
-    !value.text.trim() ||
-    value.text.length > CHAT_ANSWER_LIMIT
+    !value.text.trim()
   )
     return null;
   if (requestedPlacement)
@@ -1029,7 +1024,7 @@ export function createAiAssistantHandler({
     }
     let input;
     try {
-      input = await readBody(req);
+      input = await readBody(req, AI_REQUEST_LIMIT);
     } catch (error) {
       if (!(error instanceof RequestError)) throw error;
       return fail(error.status, error.status === 413 ? 'too-large' : 'invalid-data');
@@ -1235,7 +1230,7 @@ export function createAiAssistantHandler({
         if (!suggestion) return fail(502, 'invalid-social', 'provider');
         return reply(res, 200, { suggestion });
       }
-      if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
+      if (typeof text !== 'string' || !text.trim() || (!chat && text.length > MAX_TEXT)) {
         return fail(
           502,
           detailed ? 'invalid-review' : chat ? 'invalid-chat' : 'unavailable',

@@ -85,6 +85,32 @@ it('resets streamed text when the server starts a tool phase', async () => {
   expect(onTextReset).toHaveBeenCalledOnce();
 });
 
+it('accepts streamed answers longer than 1000 characters within the transport limit', async () => {
+  const text = 'Подробный ответ. '.repeat(100);
+  expect(text.length).toBeGreaterThan(1000);
+  const frames = [{ delta: text }, { answer: { text, target: null } }].map((frame) =>
+    JSON.stringify(frame),
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      new Response(`${frames.join('\n')}\n`, {
+        headers: { 'Content-Type': 'application/x-ndjson' },
+      }),
+    ),
+  );
+  const onText = vi.fn();
+  await expect(
+    requestAi(
+      connection,
+      { ...operation, messages: [...operation.messages] },
+      new AbortController().signal,
+      { onText },
+    ),
+  ).resolves.toEqual({ text, target: null });
+  expect(onText).toHaveBeenCalledExactlyOnceWith(text);
+});
+
 it('does not keep a placement question for a place the user did not name', async () => {
   const response = Response.json({
     answer: { text: 'Where should it go?', target: null, pendingPlace: { name: 'South Park' } },

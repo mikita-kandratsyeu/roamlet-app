@@ -12,7 +12,6 @@ import {
   type SocialSuggestion,
 } from '../../../../shared/ai-social.mjs';
 import {
-  CHAT_ANSWER_LIMIT,
   CHAT_MAP_TARGETS,
   CHAT_POINT_LIMIT,
   chatCoordinates,
@@ -20,6 +19,8 @@ import {
   validChatPlan,
   type ChatPlaceQuery,
 } from '../../../../shared/ai-chat.mjs';
+
+const MAX_CHAT_STREAM_BYTES = 128 * 1024;
 
 export const AI_PROVIDERS = {
   openai: { label: 'OpenAI', models: AI_MODELS.openai },
@@ -114,7 +115,6 @@ async function readChatProgress(
   const decoder = new TextDecoder();
   let pending = '';
   let size = 0;
-  let textSize = 0;
   let result: unknown;
   try {
     while (true) {
@@ -122,7 +122,7 @@ async function readChatProgress(
       signal.throwIfAborted();
       if (done) break;
       size += value.byteLength;
-      if (size > 16_384) throw new Error('invalid-chat');
+      if (size > MAX_CHAT_STREAM_BYTES) throw new Error('invalid-chat');
       pending += decoder.decode(value, { stream: true });
       let end: number;
       while ((end = pending.indexOf('\n')) >= 0) {
@@ -136,12 +136,9 @@ async function readChatProgress(
           handlers.onProgress?.(frame.progress);
         } else if ('delta' in frame) {
           if (typeof frame.delta !== 'string') throw new Error('invalid-chat');
-          textSize += frame.delta.length;
-          if (textSize > CHAT_ANSWER_LIMIT) throw new Error('invalid-chat');
           if (frame.delta) handlers.onText?.(frame.delta);
         } else if ('reset' in frame) {
           if (frame.reset !== true) throw new Error('invalid-chat');
-          textSize = 0;
           handlers.onTextReset?.();
         } else if ('answer' in frame || 'error' in frame) {
           result = frame;
@@ -264,7 +261,6 @@ export async function requestAi(
       'text' in answer &&
       typeof answer.text === 'string' &&
       answer.text.trim() &&
-      answer.text.length <= CHAT_ANSWER_LIMIT &&
       'target' in answer &&
       (answer.target === null || CHAT_MAP_TARGETS.some((target) => target === answer.target))
     ) {

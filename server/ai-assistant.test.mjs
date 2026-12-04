@@ -503,6 +503,67 @@ test('route chat only proposes known stops and accepts plain-text model replies 
   });
 });
 
+test('route chat streams multi-paragraph replies beyond the former character cap', async () => {
+  const answer = [
+    'Первый абзац. '.repeat(40).trim(),
+    'Второй абзац. '.repeat(40).trim(),
+    'Третий абзац. '.repeat(40).trim(),
+  ].join('\n\n');
+  assert.ok(answer.length > 1000);
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async () =>
+      providerStream([
+        { choices: [{ delta: { content: JSON.stringify({ text: answer, target: null }) } }] },
+        { choices: [{ delta: {}, finish_reason: 'stop' }] },
+      ]),
+  });
+  const result = await request(
+    handler,
+    {
+      ...base,
+      action: 'chat',
+      language: 'ru',
+      summary: null,
+      pointCount: 0,
+      messages: [{ role: 'user', content: 'Напиши три абзаца.' }],
+    },
+    { accept: 'application/x-ndjson' },
+  );
+  assert.deepEqual(result.body, { answer: { text: answer, target: null } });
+  assert.deepEqual(result.events, [{ delta: answer }]);
+});
+
+test('route chat accepts long prior replies within its bounded request body', async () => {
+  const previousAnswer = 'a'.repeat(20_000);
+  let forwarded;
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (_url, { body }) => {
+      forwarded = JSON.parse(body).messages;
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify({ text: 'Understood.', target: null }) } }],
+      });
+    },
+  });
+  const result = await request(handler, {
+    ...base,
+    action: 'chat',
+    language: 'en',
+    summary: null,
+    pointCount: 0,
+    messages: [
+      { role: 'user', content: 'Earlier question.' },
+      { role: 'assistant', content: previousAnswer },
+      { role: 'user', content: 'Continue.' },
+    ],
+  });
+  assert.equal(result.status, 200);
+  assert.equal(forwarded[2].content, previousAnswer);
+});
+
 test('route chat reports truncated provider output without publishing text or proposed stops', async () => {
   const logs = [];
   const handler = createAiAssistantHandler({
@@ -986,7 +1047,7 @@ test('AI proxy rejects cross-origin requests and extra route or endpoint data be
     (await request(handler, { ...review, summary: { ...review.summary, geometry: [] } })).status,
     400,
   );
-  assert.equal((await request(handler, 'x'.repeat(16_385))).status, 413);
+  assert.equal((await request(handler, 'x'.repeat(32_769))).status, 413);
   assert.equal(upstream, 0);
 });
 

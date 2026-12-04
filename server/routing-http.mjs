@@ -69,9 +69,9 @@ export function sameOrigin(req) {
   }
 }
 
-export async function readBody(req) {
+export async function readBody(req, limit = REQUEST_LIMIT) {
   const length = header(req, 'content-length');
-  if (length && (!/^\d+$/.test(length) || Number(length) > REQUEST_LIMIT)) {
+  if (length && (!/^\d+$/.test(length) || Number(length) > limit)) {
     req.resume?.();
     throw new RequestError(413);
   }
@@ -94,7 +94,7 @@ export async function readBody(req) {
       const data = (chunk) => {
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         size += buffer.length;
-        if (size > REQUEST_LIMIT) {
+        if (size > limit) {
           cleanup();
           req.resume();
           reject(new RequestError(413));
@@ -114,7 +114,7 @@ export async function readBody(req) {
   try {
     if (Buffer.isBuffer(raw)) raw = raw.toString('utf8');
     const serialized = typeof raw === 'string' ? raw : JSON.stringify(raw);
-    if (Buffer.byteLength(serialized, 'utf8') > REQUEST_LIMIT) throw new RequestError(413);
+    if (Buffer.byteLength(serialized, 'utf8') > limit) throw new RequestError(413);
     return typeof raw === 'string' ? JSON.parse(raw) : raw;
   } catch (error) {
     if (error instanceof RequestError) throw error;
