@@ -105,6 +105,7 @@
 .settings-theme-options button {
   flex-direction: column;
   gap: 4px;
+  padding: 10px 8px;
 }
 .settings-options button[aria-checked='true'],
 .settings-looks .settings-look[aria-pressed='true'] {

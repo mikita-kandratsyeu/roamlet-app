@@ -166,7 +166,12 @@ test('labeled theme choices fit narrow and desktop settings dialogs', async ({
       await expect(options).toHaveText(
         language === 'ru' ? ['Светлая', 'Тёмная', 'Как в системе'] : ['Light', 'Dark', 'Follow system'],
       );
-      const boxes = await Promise.all((await options.all()).map((option) => option.boundingBox()));
+      const boxes = await Promise.all(
+        (await options.all()).map(async (option) => {
+          await expect(option).toHaveCSS('padding', '10px 8px');
+          return option.boundingBox();
+        }),
+      );
       for (const box of boxes) {
         expect(box).not.toBeNull();
         expect(box!.width).toBeGreaterThanOrEqual(44);
