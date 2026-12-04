@@ -21,6 +21,14 @@ Keep this file in sync with [.github/copilot-instructions.md](.github/copilot-in
 - Choose the prefix by intent: `feat` for new or improved functionality, `fix` for a bug, `style` for visual-only changes, `refactor` for restructuring without behavior changes, `docs` for documentation, `test` for test-only changes, and `chore` for maintenance. Omit scopes by default; `chore(deps)` is an established exception for dependency updates.
 - Keep each commit focused on one logical change. Include its related tests and documentation, but leave unrelated changes out. Add a body after a blank line only if the reason or trade-off is not clear from the subject.
 
+## GitHub Release notes
+
+- Write release notes in English Markdown, even when the conversation is in Russian. Confirm the previous and new tags, then inspect the commits and final diff between them. Summarize what shipped, not the commit history. Omit reverted changes, and disclose any comparison you could not verify rather than guessing.
+- Use `## Roamlet <new-tag>` as the heading, then a one-sentence overview and `### What’s new`. Group related changes into concise `- **<Area>:** <What changed and why it matters.>` bullets. Prefer **First run**, **Route planning**, **AI assistant**, **Exports and integrations**, and **Interface**, in that order when applicable. Omit unchanged areas.
+- Use plain English, sentence case, and the feature names shown in the app. Start with a concrete verb when it reads naturally. Mention prerequisites or limits when they affect users. Skip emojis, marketing language, and internal changes unless they affect users or deployment.
+- Add `### Verification` only when actual check results are available. Report what passed, failed, or was not covered if it matters. Do not present local or mocked tests as proof of live integrations or a working production deployment.
+- End with `**Full changelog:** [<previous-tag>…<new-tag>](https://github.com/mikita-kandratsyeu/roamlet-app/compare/<previous-tag>...<new-tag>)`, using the exact tags. A request to draft release notes does not authorize publishing a release.
+
 ## Where guidance lives
 
 Path-specific rules are in [.cursor/rules](.cursor/rules) and [.github/instructions](.github/instructions). Keep each pair in sync.
