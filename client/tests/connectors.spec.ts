@@ -871,7 +871,10 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   const model = setup.getByRole('button', { name: 'Model ID' });
   const modelOptions = page.getByRole('menuitemradio');
   await expect(model).toHaveText('gpt-6-luna');
-  await setup.getByRole('button', { name: 'Show API key' }).focus();
+  const showKey = setup.getByRole('button', { name: 'Show API key' });
+  await showKey.hover();
+  await expect(showKey).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await showKey.focus();
   await page.keyboard.press('Tab');
   await expect(model).toBeFocused();
   await expect(model).toHaveCSS('outline-style', 'solid');

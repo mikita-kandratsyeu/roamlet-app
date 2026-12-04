@@ -331,6 +331,9 @@
   min-height: 44px;
   padding: 0;
 }
+.storage-connections .connector-password-toggle:hover {
+  background-color: transparent;
+}
 .connector-password-strength,
 .connector-password-generator {
   display: grid;
