@@ -29,16 +29,19 @@ it('reports a validated progress event before the final answer arrives', async (
     ),
   );
   const progress = vi.fn();
+  const onText = vi.fn();
   const received = requestAi(
     connection,
     { ...operation, messages: [...operation.messages] },
     new AbortController().signal,
-    progress,
+    { onProgress: progress, onText },
   );
   await writer.write(encoder.encode('{"progress":"prepare_'));
   expect(progress).not.toHaveBeenCalled();
   await writer.write(encoder.encode('place_search"}\n'));
   expect(progress).toHaveBeenCalledExactlyOnceWith('prepare_place_search');
+  await writer.write(encoder.encode('{"delta":"Choose "}\n'));
+  expect(onText).toHaveBeenCalledExactlyOnceWith('Choose ');
   await writer.write(encoder.encode('{"answer":{"text":"Choose a match.","target":null}}\n'));
   await writer.close();
   await expect(received).resolves.toEqual({ text: 'Choose a match.', target: null });
@@ -51,14 +54,35 @@ it('surfaces an error reported after progress instead of treating it as an answe
   });
 
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+  const onTextReset = vi.fn();
   await expect(
     requestAi(
       connection,
       { ...operation, messages: [...operation.messages] },
       new AbortController().signal,
-      vi.fn(),
+      { onProgress: vi.fn(), onText: vi.fn(), onTextReset },
     ),
   ).rejects.toThrow('timeout');
+});
+
+it('resets streamed text when the server starts a tool phase', async () => {
+  const response = new Response(
+    '{"delta":"Maybe this…"}\n{"reset":true}\n{"delta":"Final answer."}\n{"answer":{"text":"Final answer.","target":null}}\n',
+    { headers: { 'Content-Type': 'application/x-ndjson' } },
+  );
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+  const onText = vi.fn();
+  const onTextReset = vi.fn();
+  await expect(
+    requestAi(
+      connection,
+      { ...operation, messages: [...operation.messages] },
+      new AbortController().signal,
+      { onText, onTextReset },
+    ),
+  ).resolves.toEqual({ text: 'Final answer.', target: null });
+  expect(onText.mock.calls).toEqual([['Maybe this…'], ['Final answer.']]);
+  expect(onTextReset).toHaveBeenCalledOnce();
 });
 
 it('does not keep a placement question for a place the user did not name', async () => {

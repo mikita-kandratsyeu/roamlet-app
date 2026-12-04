@@ -347,6 +347,55 @@ it('aborts a stale request, ignores its late answer, and requires an explicit co
   expect(fetcher).toHaveBeenCalledOnce();
 });
 
+it('shows streamed answer text before the validated final answer arrives', async () => {
+  await i18n.changeLanguage('en');
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(value) {
+      controller = value;
+    },
+  });
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response(body, { headers: { 'Content-Type': 'application/x-ndjson' } }));
+  vi.stubGlobal('fetch', fetcher);
+  render(<AiRouteChat {...props} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'How should I plan?');
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  await act(async () => controller.enqueue(encoder.encode('{"delta":"Allow a short "}\n')));
+  expect(screen.getByRole('status')).toHaveTextContent('Allow a short');
+  expect(screen.queryByRole('button', { name: 'Copy answer' })).not.toBeInTheDocument();
+  await act(async () => {
+    controller.enqueue(
+      encoder.encode('{"answer":{"text":"Allow a short break.","target":null}}\n'),
+    );
+    controller.close();
+  });
+  expect(await screen.findByText('Allow a short break.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Copy answer' })).toBeVisible();
+});
+
+it('discards provisional stream text when the provider reports an error', async () => {
+  await i18n.changeLanguage('en');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('{"delta":"Provisional text"}\n{"error":{"code":"timeout"}}\n', {
+        headers: { 'Content-Type': 'application/x-ndjson' },
+      }),
+    ),
+  );
+  render(<AiRouteChat {...props} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'How should I plan?');
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  await screen.findByRole('button', { name: 'Try again' });
+  expect(screen.queryByText('Provisional text')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Copy answer' })).not.toBeInTheDocument();
+});
+
 it('keeps older replies and pinned conditions locally but sends only current bounded history', async () => {
   const olderReply = { text: 'The earlier climb is marked.', target: 'largest-climb' };
   let response = 0;

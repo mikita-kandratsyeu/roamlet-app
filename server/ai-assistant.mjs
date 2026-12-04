@@ -48,6 +48,7 @@ const ENDPOINTS = {
   deepseek: 'https://api.deepseek.com/chat/completions',
 };
 const MAX_TEXT = 3000;
+const MAX_STREAM_RESPONSE = 32 * 1024;
 const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
 const MAX_REVIEW_SECTION = 600;
 const BEARER = /^Bearer [\x21-\x7e]{1,512}$/;
@@ -71,6 +72,251 @@ const errors = {
   timeout: 'The AI provider timed out.',
   unavailable: 'The AI provider could not complete the request.',
 };
+
+function readJsonString(source, start) {
+  if (source[start] !== '"') return null;
+  let value = '';
+  for (let index = start + 1; index < source.length; index++) {
+    const char = source[index];
+    if (char === '"') return { value, end: index + 1, complete: true };
+    if (char === '\\') {
+      const escape = source[index + 1];
+      if (escape === undefined) return { value, complete: false };
+      if (escape === 'u') {
+        const hex = source.slice(index + 2, index + 6);
+        if (hex.length < 4) return { value, complete: false };
+        if (!/^[\da-f]{4}$/i.test(hex)) return null;
+        value += String.fromCharCode(Number.parseInt(hex, 16));
+        index += 5;
+      } else {
+        const escapes = {
+          '"': '"',
+          '\\': '\\',
+          '/': '/',
+          b: '\b',
+          f: '\f',
+          n: '\n',
+          r: '\r',
+          t: '\t',
+        };
+        if (!Object.hasOwn(escapes, escape)) return null;
+        value += escapes[escape];
+        index++;
+      }
+    } else {
+      if (char.charCodeAt(0) < 0x20) return null;
+      value += char;
+    }
+  }
+  return { value, complete: false };
+}
+
+function skipJsonValue(source, start) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < source.length; index++) {
+    const char = source[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === '{' || char === '[') depth++;
+    else if (char === '}' || char === ']') {
+      if (depth === 0) return index;
+      depth--;
+    } else if (char === ',' && depth === 0) return index;
+  }
+  return null;
+}
+
+function streamedJsonText(source) {
+  let index = source.search(/\S/);
+  if (index < 0 || source[index] !== '{') return null;
+  index++;
+  while (index < source.length) {
+    while (/\s/.test(source[index] ?? '') || source[index] === ',') index++;
+    if (source[index] === '}' || index >= source.length) return null;
+    const key = readJsonString(source, index);
+    if (!key?.complete) return null;
+    index = key.end;
+    while (/\s/.test(source[index] ?? '')) index++;
+    if (source[index] !== ':') return null;
+    index++;
+    while (/\s/.test(source[index] ?? '')) index++;
+    if (key.value === 'text') {
+      const text = readJsonString(source, index);
+      return text ? text.value : null;
+    }
+    const end = skipJsonValue(source, index);
+    if (end === null) return null;
+    index = end;
+  }
+  return null;
+}
+
+function createChatTextEmitter(onText) {
+  let content = '';
+  let published = '';
+  let mode;
+  return {
+    add(chunk) {
+      content += chunk;
+      if (!mode) {
+        const first = content.search(/\S/);
+        if (first < 0) return;
+        mode = ['{', '[', '`'].includes(content[first]) ? 'json' : 'plain';
+      }
+      const text = mode === 'plain' ? content : streamedJsonText(content);
+      if (typeof text !== 'string' || !text.startsWith(published)) return;
+      const delta = text.slice(published.length);
+      published = text;
+      if (delta) onText(delta);
+    },
+    reset() {
+      content = '';
+      published = '';
+      mode = undefined;
+    },
+  };
+}
+
+async function readProviderChatStream(response, signal, onContent) {
+  if (
+    !response.body ||
+    response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !==
+      'text/event-stream' ||
+    Number(response.headers.get('content-length')) > MAX_STREAM_RESPONSE
+  ) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error('Invalid provider stream.');
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const calls = new Map();
+  let pending = '';
+  let eventData = [];
+  let totalBytes = 0;
+  let done = false;
+  let finishReason = null;
+  let content = '';
+  const cancel = () => void reader.cancel().catch(() => {});
+  signal.addEventListener('abort', cancel, { once: true });
+  const processEvent = () => {
+    if (!eventData.length) return;
+    const data = eventData.join('\n');
+    eventData = [];
+    if (data === '[DONE]') {
+      done = true;
+      return;
+    }
+    if (done) throw new Error('Invalid provider stream.');
+    const chunk = JSON.parse(data);
+    const choice = chunk?.choices?.find((entry) => entry?.index === undefined || entry.index === 0);
+    if (!choice || !choice.delta || typeof choice.delta !== 'object')
+      throw new Error('Invalid provider stream.');
+    if (choice.finish_reason !== null && choice.finish_reason !== undefined) {
+      if (typeof choice.finish_reason !== 'string') throw new Error('Invalid provider stream.');
+      finishReason = choice.finish_reason;
+    }
+    const text = choice.delta.content;
+    if (text !== undefined && text !== null) {
+      if (typeof text !== 'string') throw new Error('Invalid provider stream.');
+      content += text;
+      onContent(text);
+    }
+    if (choice.delta.tool_calls !== undefined) {
+      if (!Array.isArray(choice.delta.tool_calls)) throw new Error('Invalid provider stream.');
+      for (const update of choice.delta.tool_calls) {
+        if (!Number.isSafeInteger(update?.index) || update.index < 0 || update.index > 4)
+          throw new Error('Invalid provider stream.');
+        let call = calls.get(update.index);
+        if (!call) {
+          call = { id: '', type: '', function: { name: '', arguments: '' } };
+          calls.set(update.index, call);
+        }
+        if (update.id !== undefined) {
+          if (typeof update.id !== 'string' || (call.id && !update.id.startsWith(call.id)))
+            throw new Error('Invalid provider stream.');
+          call.id = update.id;
+        }
+        if (update.type !== undefined) {
+          if (typeof update.type !== 'string') throw new Error('Invalid provider stream.');
+          call.type = update.type;
+        }
+        if (update.function !== undefined) {
+          if (typeof update.function !== 'object' || update.function === null)
+            throw new Error('Invalid provider stream.');
+          if (update.function.name !== undefined) {
+            if (typeof update.function.name !== 'string')
+              throw new Error('Invalid provider stream.');
+            call.function.name += update.function.name;
+          }
+          if (update.function.arguments !== undefined) {
+            if (typeof update.function.arguments !== 'string')
+              throw new Error('Invalid provider stream.');
+            call.function.arguments += update.function.arguments;
+          }
+        }
+        if (
+          call.id.length > 128 ||
+          call.function.name.length > 100 ||
+          call.function.arguments.length > 2000
+        )
+          throw new Error('Invalid provider stream.');
+      }
+    }
+  };
+  const processLine = (line) => {
+    if (line.endsWith('\r')) line = line.slice(0, -1);
+    if (!line) return processEvent();
+    if (line.startsWith(':')) return;
+    const separator = line.indexOf(':');
+    const field = separator < 0 ? line : line.slice(0, separator);
+    if (field === 'data') {
+      const value = separator < 0 ? '' : line.slice(separator + 1).replace(/^ /, '');
+      eventData.push(value);
+    }
+  };
+  try {
+    signal.throwIfAborted();
+    while (true) {
+      const { done: ended, value } = await reader.read();
+      signal.throwIfAborted();
+      if (ended) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_STREAM_RESPONSE) throw new Error('Invalid provider stream.');
+      pending += decoder.decode(value, { stream: true });
+      let end;
+      while ((end = pending.indexOf('\n')) >= 0) {
+        processLine(pending.slice(0, end));
+        pending = pending.slice(end + 1);
+      }
+    }
+    pending += decoder.decode();
+    if (pending) processLine(pending);
+    processEvent();
+    signal.throwIfAborted();
+    if (!done || !finishReason || content.length > MAX_STREAM_RESPONSE)
+      throw new Error('Invalid provider stream.');
+    return {
+      choices: [
+        {
+          finish_reason: finishReason,
+          message: {
+            content: content || null,
+            ...(calls.size > 0 && { tool_calls: [...calls.values()] }),
+          },
+        },
+      ],
+    };
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    cancel();
+    reader.releaseLock();
+  }
+}
 
 function hasFields(value, required, optional = []) {
   return (
@@ -736,6 +982,24 @@ export function createAiAssistantHandler({
     const started = performance.now();
     let action = 'unknown';
     let streaming = false;
+    let streamedText = false;
+    let chatText;
+    const acceptsNdjson = () =>
+      header(req, 'accept')
+        .split(',')
+        .some((value) => value.split(';')[0].trim() === 'application/x-ndjson');
+    const startStreaming = () => {
+      if (streaming) return;
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-transform');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      streaming = true;
+    };
+    const writeStreamEvent = (event) => {
+      startStreaming();
+      res.write(`${JSON.stringify(event)}\n`);
+    };
     const finish = (status, body) => {
       if (!streaming) return reply(res, status, body);
       res.end(`${JSON.stringify(body)}\n`);
@@ -745,20 +1009,13 @@ export function createAiAssistantHandler({
       finish(status, { error: { code, message: errors[code] } });
     };
     const progress = (event) => {
-      if (
-        !header(req, 'accept')
-          .split(',')
-          .some((value) => value.trim() === 'application/x-ndjson')
-      )
-        return;
-      if (!streaming) {
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store, no-transform');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        streaming = true;
+      if (!acceptsNdjson()) return;
+      if (streamedText) {
+        writeStreamEvent({ reset: true });
+        streamedText = false;
       }
-      res.write(`${JSON.stringify({ progress: event })}\n`);
+      chatText?.reset();
+      writeStreamEvent({ progress: event });
     };
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST');
@@ -846,6 +1103,15 @@ export function createAiAssistantHandler({
       const chat = action === 'chat' ? chatMessages(input) : null;
       const detailed = action === 'review' && Object.hasOwn(input.summary, 'details');
       const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 1000 : chat ? 900 : 600;
+      const explicitProposal = chat && explicitNamedRouteProposal(input);
+      const streamChat = Boolean(chat && acceptsNdjson() && !explicitProposal);
+      if (streamChat) {
+        startStreaming();
+        chatText = createChatTextEmitter((delta) => {
+          writeStreamEvent({ delta });
+          streamedText = true;
+        });
+      }
       const question = check
         ? 'Reply with OK.'
         : comparing
@@ -871,6 +1137,7 @@ export function createAiAssistantHandler({
                     reasoning_effort: 'none',
                   }),
             ...(withTools && { tools: [...tools.values()].map(({ definition }) => definition) }),
+            ...(streamChat && { stream: true }),
             messages:
               messages ??
               (chat
@@ -893,6 +1160,10 @@ export function createAiAssistantHandler({
           redirect: 'error',
           signal,
         });
+      const readChoice = (providerResponse) =>
+        streamChat
+          ? readProviderChatStream(providerResponse, signal, (delta) => chatText.add(delta))
+          : readProviderJson(providerResponse, signal);
       const providerFailure = (response) => {
         void response.body?.cancel().catch(() => {});
         if (response.status === 401 || response.status === 403)
@@ -907,8 +1178,7 @@ export function createAiAssistantHandler({
         tools.size > 0,
       );
       if (!response.ok) return providerFailure(response);
-      let choice = (await readProviderJson(response, signal))?.choices?.[0];
-      const explicitProposal = chat && explicitNamedRouteProposal(input);
+      let choice = (await readChoice(response))?.choices?.[0];
       if (explicitProposal) return finish(200, { answer: explicitProposal });
       let preparedPlaces = [];
       if (chat && (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)) {
@@ -950,7 +1220,7 @@ export function createAiAssistantHandler({
           false,
         );
         if (!next.ok) return providerFailure(next);
-        choice = (await readProviderJson(next, signal))?.choices?.[0];
+        choice = (await readChoice(next))?.choices?.[0];
         if (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)
           return fail(502, 'invalid-chat', 'provider');
       }

@@ -224,7 +224,7 @@ export function AiRouteChat({
       input.current?.focus({ preventScroll: true });
     }
   }, [open, chat.stale]);
-  const { turns, pending, progress } = chat;
+  const { turns, pending, progress, streamingReply } = chat;
   const activePreview = !chat.stale ? planning?.preview : undefined;
   const reversedPreview = planning?.previewOrigin === 'reverse' ? planning.preview : undefined;
   const placeTurn = placeReview?.afterTurns === turns.length ? placeReview.index : turns.length - 1;
@@ -255,7 +255,7 @@ export function AiRouteChat({
   useEffect(() => {
     const list = scroll.current;
     if (open && list && followLatest.current) list.scrollTop = list.scrollHeight;
-  }, [open, pending, progress, turns, reversedPreview]);
+  }, [open, pending, progress, streamingReply, turns, reversedPreview]);
 
   useEffect(() => {
     const list = scroll.current;
@@ -657,27 +657,34 @@ export function AiRouteChat({
                   <span className="route-chat-avatar" aria-hidden="true">
                     <BotMessageSquare size={16} />
                   </span>
-                  <div className="route-chat-waiting">
-                    <span className="route-chat-dots" aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                    <span key={progress.length} className="route-chat-step">
-                      {progress.length ? t('Preparing the final reply…') : t('AI is replying…')}
-                    </span>
-                    {progress.length > 0 && (
-                      <ul className="route-chat-steps">
-                        {progress.map((step) => (
-                          <li key={step} className="route-chat-step">
-                            {step === 'compare_time_budget'
-                              ? t('Checked the route against the time limit')
-                              : t('Prepared place names for your approval')}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                  {streamingReply ? (
+                    <p className="route-chat-answer" aria-live="off">
+                      <span className="sr-only">{t('AI assistant')}: </span>
+                      {streamingReply}
+                    </p>
+                  ) : (
+                    <div className="route-chat-waiting">
+                      <span className="route-chat-dots" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      <span key={progress.length} className="route-chat-step">
+                        {progress.length ? t('Preparing the final reply…') : t('AI is replying…')}
+                      </span>
+                      {progress.length > 0 && (
+                        <ul className="route-chat-steps">
+                          {progress.map((step) => (
+                            <li key={step} className="route-chat-step">
+                              {step === 'compare_time_budget'
+                                ? t('Checked the route against the time limit')
+                                : t('Prepared place names for your approval')}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <Button
@@ -928,7 +935,11 @@ export function AiRouteChat({
             <small>{disclosure}</small>
           </details>
           {!chat.stale && (
-            <Kbd className="route-chat-keys pointer-events-auto" aria-hidden="true" title={t('Enter to send')}>
+            <Kbd
+              className="route-chat-keys pointer-events-auto"
+              aria-hidden="true"
+              title={t('Enter to send')}
+            >
               Enter
             </Kbd>
           )}

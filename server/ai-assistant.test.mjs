@@ -13,6 +13,23 @@ const review = {
 };
 const key = 'synthetic-test-key';
 
+function providerStream(chunks) {
+  const body = [...chunks, '[DONE]']
+    .map((chunk) => `data: ${typeof chunk === 'string' ? chunk : JSON.stringify(chunk)}\n\n`)
+    .join('');
+  const bytes = new TextEncoder().encode(body);
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (let offset = 0; offset < bytes.length; offset += 7)
+          controller.enqueue(bytes.slice(offset, offset + 7));
+        controller.close();
+      },
+    }),
+    { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+  );
+}
+
 async function request(handler, body, overrides = {}) {
   const req = {
     method: 'POST',
@@ -103,36 +120,48 @@ test('all AI providers can run bounded local chat tools before replying', async 
         fetcher: async (url, { body }) => {
           assert.equal(url, endpoint);
           const payload = JSON.parse(body);
+          assert.equal(payload.stream, true);
           requests.push(payload);
           if (provider === 'deepseek') {
             assert.deepEqual(payload.thinking, { type: 'disabled' });
             assert.equal(payload.max_tokens, 900);
             assert.equal(payload.max_completion_tokens, undefined);
           }
-          const choice =
-            requests.length === 1
-              ? {
-                  finish_reason: 'tool_calls',
-                  message: {
-                    tool_calls: [
-                      {
-                        id: 'budget',
-                        type: 'function',
-                        function: { name: 'compare_time_budget', arguments: '{"minutes":35}' },
-                      },
-                      {
-                        id: 'places',
-                        type: 'function',
-                        function: {
-                          name: 'prepare_place_search',
-                          arguments: '{"places":[{"name":"North Park"}]}',
+          if (requests.length === 1)
+            return providerStream([
+              { choices: [{ delta: { content: '{"text":"Checking the facts…"}' } }] },
+              {
+                choices: [
+                  {
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: 0,
+                          id: 'budget',
+                          type: 'function',
+                          function: { name: 'compare_time_budget', arguments: '{"minutes":35}' },
                         },
-                      },
-                    ],
+                        {
+                          index: 1,
+                          id: 'places',
+                          type: 'function',
+                          function: {
+                            name: 'prepare_place_search',
+                            arguments: '{"places":[{"name":"North Park"}]}',
+                          },
+                        },
+                      ],
+                    },
+                    finish_reason: 'tool_calls',
                   },
-                }
-              : { message: { content: '{"text":"You may overrun.","target":null}' } };
-          return Response.json({ choices: [choice] });
+                ],
+              },
+            ]);
+          return providerStream([
+            { choices: [{ delta: { content: '{"target":null,"text":"You may ' } }] },
+            { choices: [{ delta: { content: 'overrun."}' } }] },
+            { choices: [{ delta: {}, finish_reason: 'stop' }] },
+          ]);
         },
       });
       const result = await request(
@@ -157,8 +186,12 @@ test('all AI providers can run bounded local chat tools before replying', async 
       assert.equal(result.status, 200);
       assert.equal(result.headers['Content-Type'], 'application/x-ndjson; charset=utf-8');
       assert.deepEqual(result.events, [
+        { delta: 'Checking the facts…' },
+        { reset: true },
         { progress: 'compare_time_budget' },
         { progress: 'prepare_place_search' },
+        { delta: 'You may ' },
+        { delta: 'overrun.' },
       ]);
       assert.deepEqual(result.body, { answer: { text: 'You may overrun.', target: null } });
       assert.equal(requests.length, 2);
@@ -206,18 +239,14 @@ test('chat rejects unknown and repeated tool calls without running another reque
         });
       },
     });
-    const result = await request(
-      handler,
-      {
-        ...base,
-        action: 'chat',
-        language: 'en',
-        summary: null,
-        pointCount: 0,
-        messages: [{ role: 'user', content: 'Go to North Park.' }],
-      },
-      { accept: 'application/x-ndjson' },
-    );
+    const result = await request(handler, {
+      ...base,
+      action: 'chat',
+      language: 'en',
+      summary: null,
+      pointCount: 0,
+      messages: [{ role: 'user', content: 'Go to North Park.' }],
+    });
     assert.equal(result.body.error.code, 'invalid-chat');
     assert.equal(calls, name === 'find_places' ? 1 : 2);
   }

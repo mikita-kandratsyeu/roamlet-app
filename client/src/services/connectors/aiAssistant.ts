@@ -39,6 +39,11 @@ export type AiConnectionState = AiCredentials | RememberedAiConnection;
 export type AiChatMessage = { role: 'user' | 'assistant'; content: string };
 export type AiChatTarget = (typeof CHAT_MAP_TARGETS)[number];
 export type AiChatProgress = 'compare_time_budget' | 'prepare_place_search';
+export type AiChatStreamHandlers = {
+  onProgress?: (step: AiChatProgress) => void;
+  onText?: (text: string) => void;
+  onTextReset?: () => void;
+};
 export type AiChatAnswer = {
   text: string;
   target: AiChatTarget | null;
@@ -102,13 +107,14 @@ export function aiErrorMessage(error: unknown) {
 async function readChatProgress(
   response: Response,
   signal: AbortSignal,
-  onProgress: (step: AiChatProgress) => void,
+  handlers: AiChatStreamHandlers,
 ): Promise<unknown> {
   const reader = response.body?.getReader();
   if (!reader) throw new Error('invalid-chat');
   const decoder = new TextDecoder();
   let pending = '';
   let size = 0;
+  let textSize = 0;
   let result: unknown;
   try {
     while (true) {
@@ -127,7 +133,16 @@ async function readChatProgress(
         if ('progress' in frame) {
           if (frame.progress !== 'compare_time_budget' && frame.progress !== 'prepare_place_search')
             throw new Error('invalid-chat');
-          onProgress(frame.progress);
+          handlers.onProgress?.(frame.progress);
+        } else if ('delta' in frame) {
+          if (typeof frame.delta !== 'string') throw new Error('invalid-chat');
+          textSize += frame.delta.length;
+          if (textSize > CHAT_ANSWER_LIMIT) throw new Error('invalid-chat');
+          if (frame.delta) handlers.onText?.(frame.delta);
+        } else if ('reset' in frame) {
+          if (frame.reset !== true) throw new Error('invalid-chat');
+          textSize = 0;
+          handlers.onTextReset?.();
         } else if ('answer' in frame || 'error' in frame) {
           result = frame;
         } else throw new Error('invalid-chat');
@@ -144,14 +159,14 @@ async function readChatProgress(
 async function postAi(
   body: object,
   signal: AbortSignal,
-  options: { key?: string; cookies?: boolean; onProgress?: (step: AiChatProgress) => void } = {},
+  options: { key?: string; cookies?: boolean; stream?: AiChatStreamHandlers } = {},
 ) {
   const response = await fetch('/api/ai-assistant', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Roamlet-Request': '1',
-      ...(options.onProgress && { Accept: 'application/x-ndjson, application/json' }),
+      ...(options.stream && { Accept: 'application/x-ndjson, application/json' }),
       ...(options.key !== undefined && { Authorization: `Bearer ${options.key}` }),
     },
     cache: 'no-store',
@@ -162,11 +177,11 @@ async function postAi(
   });
   if (response.status === 429) throw new Error('quota');
   const streamed =
-    options.onProgress &&
+    options.stream &&
     response.headers.get('Content-Type')?.split(';')[0] === 'application/x-ndjson';
   const data: unknown =
-    streamed && options.onProgress
-      ? await readChatProgress(response, signal, options.onProgress)
+    streamed && options.stream
+      ? await readChatProgress(response, signal, options.stream)
       : await response.json();
   if (typeof data !== 'object' || data === null) throw new Error('unavailable');
   if (!response.ok || (streamed && 'error' in data)) {
@@ -201,13 +216,13 @@ export async function requestAi(
   credentials: AiConnectionState,
   operation: Extract<AiOperation, { action: 'chat' }>,
   signal: AbortSignal,
-  onProgress?: (step: AiChatProgress) => void,
+  stream?: AiChatStreamHandlers,
 ): Promise<AiChatAnswer>;
 export async function requestAi(
   connection: AiConnectionState,
   operation: AiOperation,
   signal: AbortSignal,
-  onProgress?: (step: AiChatProgress) => void,
+  stream?: AiChatStreamHandlers,
 ): Promise<AiConnectionState | AiReviewResult | AiChatAnswer | SocialSuggestion | string> {
   const { provider, model } = connection;
   const key = 'key' in connection ? connection.key : undefined;
@@ -222,7 +237,7 @@ export async function requestAi(
     {
       key,
       cookies: key === undefined || operation.action === 'check',
-      onProgress,
+      stream,
     },
   );
   if (operation.action === 'check' && 'connected' in data && data.connected === true) {
