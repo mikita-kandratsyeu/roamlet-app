@@ -4,7 +4,7 @@ export const AI_MODELS = Object.freeze({
     'openai/gpt-6-luna',
     'openai/gpt-6-sol',
     'google/gemini-3.1-flash-lite',
-    'google/gemini-3-flash-preview',
+    'google/gemini-2.5-flash-lite',
   ]),
   deepseek: Object.freeze(['deepseek-flash', 'deepseek-v4-pro']),
 });

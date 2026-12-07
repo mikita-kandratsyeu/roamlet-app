@@ -99,7 +99,7 @@ test('all AI providers can run bounded local chat tools before replying', async 
     ['openrouter', 'google/gemini-3.1-flash-lite', 'https://openrouter.ai/api/v1/chat/completions'],
     [
       'openrouter',
-      'google/gemini-3-flash-preview',
+      'google/gemini-2.5-flash-lite',
       'https://openrouter.ai/api/v1/chat/completions',
     ],
     ['deepseek', 'deepseek-flash', 'https://api.deepseek.com/chat/completions'],

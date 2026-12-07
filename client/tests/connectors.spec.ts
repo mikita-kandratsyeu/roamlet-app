@@ -993,7 +993,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
     'openai/gpt-6-luna',
     'openai/gpt-6-sol',
     'google/gemini-3.1-flash-lite',
-    'google/gemini-3-flash-preview',
+    'google/gemini-2.5-flash-lite',
   ]);
   await page
     .getByRole('menuitemradio', { name: 'google/gemini-3.1-flash-lite', exact: true })
