@@ -174,7 +174,11 @@ function AiSettingsDialog({
   const [hasNewKey, setHasNewKey] = useState(false);
   const reusableConnection = connection?.provider === provider ? connection : null;
   const keepRemembered = !!reusableConnection && 'sessionId' in reusableConnection && !hasNewKey;
-  const [rememberOptIn, setRememberOptIn] = useState(!!connection && 'expiresAt' in connection);
+  const [rememberOptIn, setRememberOptIn] = useState(() =>
+    connection
+      ? 'expiresAt' in connection
+      : import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname),
+  );
   const [availability, setAvailability] = useState<boolean | null>(null);
   const [availabilityError, setAvailabilityError] = useState<ReturnType<
     typeof aiErrorMessage

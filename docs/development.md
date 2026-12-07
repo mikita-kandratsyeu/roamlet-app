@@ -21,6 +21,8 @@ Use Node.js 26.x, matching the root/client package engines and CI, and the pinne
 
 `yarn dev` starts the client Vite server at `http://127.0.0.1:5173` with local API middleware using the same server handlers as Vercel. `yarn preview` includes this middleware too. Public map settings live in gitignored `client/.env.local`; the server key lives in root `.env.local` (or the process environment, which takes precedence). Basemaps remain browser-direct; routing goes through `/api/route`. `/api/routing-config` returns only `{ "available": true/false }` with no secret. No client-visible ORS key is needed.
 
+On a loopback address with `yarn dev`, **Remember for 7 days** is selected by default for a new AI connection. After successful verification, the browser stores the key in an encrypted HttpOnly cookie. It survives reloads and reopening the browser on the same origin. To preserve the connection across Vite restarts, generate a separate secret with `openssl rand -base64 32`, set it as `AI_ASSISTANT_SESSION_SECRET` in the gitignored root `.env.local`, then restart Vite and verify the connection again. Without this secret, a restart makes the existing cookie unreadable.
+
 ## Contributing
 
 See [Contributing to Roamlet](../CONTRIBUTING.md) for issue reporting, implementation expectations, verification and the pull request/review workflow.

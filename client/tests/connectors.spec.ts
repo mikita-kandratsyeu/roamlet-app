@@ -1200,8 +1200,10 @@ test('remembered AI connection restores without the key in browser JavaScript an
   const settings = page.getByRole('dialog', { name: 'AI assistant connection settings' });
   const remember = settings.getByRole('checkbox', { name: 'Remember for 7 days' });
   const rememberLabel = settings.getByText('Remember for 7 days', { exact: true });
-  await expect(remember).not.toBeChecked();
   await expect(remember).toBeEnabled();
+  await expect(remember).toBeChecked();
+  await rememberLabel.click();
+  await expect(remember).not.toBeChecked();
   const rememberRow = settings.locator('label').filter({
     has: page.getByRole('checkbox', { name: 'Remember for 7 days' }),
   });
