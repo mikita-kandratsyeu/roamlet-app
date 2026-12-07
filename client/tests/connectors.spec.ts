@@ -636,6 +636,20 @@ test('route chat keeps the planner accessible in a narrow desktop window', async
   if (!hintBox || !styleBox) throw new Error('Expected visible map hint and style controls');
   expect(hintBox.x + hintBox.width).toBeLessThanOrEqual(styleBox.x);
 
+  await page.setViewportSize({ width: 1101, height: 670 });
+  const resizeHandle = page.getByRole('separator', { name: 'Resize route chat' });
+  await resizeHandle.press('End');
+  await expect(resizeHandle).toHaveAttribute('aria-valuenow', '120');
+  await expect(chat.getByRole('textbox', { name: 'Your question' })).toBeInViewport({ ratio: 1 });
+  await expect(routeActions).toBeInViewport({ ratio: 1 });
+  await expect(mapStyle).toBeInViewport({ ratio: 1 });
+  await expect(hint).toBeHidden();
+
+  await page.setViewportSize({ width: 1440, height: 670 });
+  await expect(hint).toBeInViewport();
+  await resizeHandle.press('Home');
+  await page.setViewportSize({ width: 1060, height: 670 });
+
   await planner.getByRole('button', { name: 'Hide planner' }).click();
   await expect(planner).toBeHidden();
   await page.getByRole('button', { name: 'Show planner' }).click();

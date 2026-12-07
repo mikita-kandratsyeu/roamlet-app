@@ -30,7 +30,7 @@ Route stops read as a connected vertical timeline: numbered markers connect thro
 
 “Report a map issue” is available in the map’s “More map tools” (⋯) menu on desktop and mobile, rather than as an overlay on the map.
 
-The map's short editing hint shows how to add a stop or adjust the route by dragging a stop or the line.
+The map's short editing hint shows how to add a stop or adjust the route by dragging a stop or the line. With route chat open, the hint hides when there is not enough room beside the map controls and returns when space is available.
 
 On mobile, location, fit route and “More map tools” share the basemap switcher’s glass panel and 44 px icon buttons. With reduced transparency, both panels use the same solid surface.
 

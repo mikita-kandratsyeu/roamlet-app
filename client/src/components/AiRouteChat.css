@@ -27,6 +27,16 @@
   right: var(--route-chat-width);
 }
 
+.workspace-route-chat .map-bottom-leading {
+  container-type: inline-size;
+}
+
+@container (width < 180px) {
+  .workspace-route-chat .map-drawing-tools {
+    display: none;
+  }
+}
+
 .route-chat-resize {
   position: absolute;
   z-index: 3;
