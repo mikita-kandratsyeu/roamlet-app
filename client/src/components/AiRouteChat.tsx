@@ -425,7 +425,7 @@ export function AiRouteChat({
           </span>
         </div>
         <Button
-          className="route-chat-expand mobile-sheet-resize icon-button"
+          className="route-chat-header-action route-chat-expand mobile-sheet-resize"
           type="button"
           variant="ghost"
           size="icon"
@@ -434,17 +434,13 @@ export function AiRouteChat({
           title={t(expanded ? 'Restore route chat view' : 'Expand route chat')}
           onClick={() => setExpanded(!expanded)}
         >
-          {expanded ? (
-            <Minimize2 size={18} aria-hidden="true" />
-          ) : (
-            <Maximize2 size={18} aria-hidden="true" />
-          )}
+          {expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
         </Button>
         <Button
           ref={conditionsButton}
-          className="mobile-sheet-resize relative"
+          className="route-chat-header-action route-chat-pin mobile-sheet-resize relative"
           type="button"
-          variant="ghost"
+          variant="outline"
           size="icon"
           aria-label={t('Pinned conditions')}
           title={t('Pinned conditions')}
@@ -452,9 +448,10 @@ export function AiRouteChat({
           onClick={() => setEditConditions(true)}
         >
           <Pin aria-hidden="true" />
+          <span className="route-chat-pin-label">{t('Conditions')}</span>
           {conditionCount > 0 && (
             <span
-              className="absolute end-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-[10px] leading-none text-primary-foreground"
+              className="route-chat-pin-count absolute end-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-[10px] leading-none text-primary-foreground"
               aria-hidden="true"
             >
               {conditionCount}
@@ -462,7 +459,7 @@ export function AiRouteChat({
           )}
         </Button>
         <Button
-          className="mobile-sheet-resize"
+          className="route-chat-header-action mobile-sheet-resize"
           type="button"
           variant="ghost"
           size="icon"
@@ -482,7 +479,7 @@ export function AiRouteChat({
           <Trash2 aria-hidden="true" />
         </Button>
         <Button
-          className="route-chat-desktop-close"
+          className="route-chat-header-action route-chat-desktop-close"
           type="button"
           variant="ghost"
           size="icon"

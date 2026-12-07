@@ -345,7 +345,38 @@ test('route chat leaves the map available and retains messages when collapsed', 
   else await expect(enterHint).toBeVisible();
   const header = chat.locator('.route-chat-header');
   const pinned = header.getByRole('button', { name: 'Pinned conditions' });
+  const pinLabel = pinned.getByText('Conditions', { exact: true });
+  await expect(pinLabel).toBeVisible();
   await expect(pinned.locator('+ button')).toHaveAccessibleName('Clear chat');
+  const actions = [
+    pinned,
+    header.getByRole('button', { name: 'Clear chat' }),
+    testInfo.project.use.isMobile
+      ? header.getByRole('button', { name: 'Expand route chat' })
+      : header.getByRole('button', { name: 'Collapse route chat' }),
+  ];
+  const actionCenters = await Promise.all(
+    actions.map(async (action) => {
+      const buttonBox = await action.boundingBox();
+      const iconBox = await action.locator('svg').boundingBox();
+      if (!buttonBox || !iconBox) throw new Error('Chat header action and icon must be visible');
+      expect(iconBox.width).toBe(18);
+      expect(iconBox.height).toBe(18);
+      if (action === pinned) {
+        const labelBox = await pinLabel.boundingBox();
+        if (!labelBox) throw new Error('Pinned conditions label must be visible');
+        expect(iconBox.x + iconBox.width).toBeLessThan(labelBox.x);
+        expect((iconBox.x + labelBox.x + labelBox.width) / 2).toBeCloseTo(
+          buttonBox.x + buttonBox.width / 2,
+        );
+      } else {
+        expect(iconBox.x + iconBox.width / 2).toBeCloseTo(buttonBox.x + buttonBox.width / 2);
+      }
+      expect(iconBox.y + iconBox.height / 2).toBeCloseTo(buttonBox.y + buttonBox.height / 2);
+      return iconBox.y + iconBox.height / 2;
+    }),
+  );
+  for (const center of actionCenters) expect(center).toBeCloseTo(actionCenters[0]);
   await pinned.click();
   await page
     .getByRole('dialog', { name: 'Pinned conditions' })
@@ -365,6 +396,13 @@ test('route chat leaves the map available and retains messages when collapsed', 
     await expect(header.getByRole('button', { name: 'Collapse route chat' })).toContainText(
       'Route chat',
     );
+    const viewport = page.viewportSize();
+    if (!viewport) throw new Error('Mobile chat requires a viewport size');
+    await page.setViewportSize({ ...viewport, width: 360 });
+    await expect(pinLabel).toBeHidden();
+    await expect(pinned).toBeInViewport();
+    await page.setViewportSize(viewport);
+    await expect(pinLabel).toBeVisible();
     await chat.getByRole('button', { name: 'Expand route chat' }).click();
     await expect(map).toBeInViewport();
     await chat.getByRole('button', { name: 'Restore route chat view' }).click();
