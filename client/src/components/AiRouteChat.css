@@ -756,21 +756,39 @@
 }
 
 @media (max-width: 1100px) {
-  .workspace-route-chat > .planner,
-  .workspace-route-chat > .planner-reopen {
-    display: none;
-  }
-
-  .workspace-route-chat .map-top-label,
-  .workspace-route-chat .map-hint,
+  .workspace-route-chat .map-bottom-toolbar,
   .workspace-route-chat .map-warning,
   .workspace-route-chat .map-loading {
     left: var(--space);
   }
 }
 
+@media (min-width: 701px) and (max-width: 1100px) {
+  .workspace-route-chat {
+    --route-chat-width: max(360px, 34vw);
+    --route-chat-split: 50%;
+  }
+
+  .workspace-route-chat > .route-chat-resize {
+    display: none;
+  }
+
+  .workspace-route-chat:not(.desktop-panel-hidden) > .route-chat {
+    bottom: var(--route-chat-split);
+  }
+
+  .workspace-route-chat > .planner {
+    inset: calc(100% - var(--route-chat-split)) 0 0 auto;
+    width: var(--route-chat-width);
+    max-height: none;
+    border-radius: 0;
+  }
+}
+
 @media (max-width: 700px) {
-  .route-chat-resize {
+  .route-chat-resize,
+  .workspace-route-chat > .planner,
+  .workspace-route-chat > .planner-reopen {
     display: none;
   }
 

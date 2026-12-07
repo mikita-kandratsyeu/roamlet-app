@@ -509,6 +509,72 @@ test('route chat leaves the map available and retains messages when collapsed', 
   expect(requests).toHaveLength(3);
 });
 
+test('route chat keeps the planner accessible in a narrow desktop window', async ({ page }) => {
+  await page.setViewportSize({ width: 825, height: 780 });
+  await page.route('**/api/google-calendar?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/github?**', (route) =>
+    route.fulfill({ json: { available: false, connected: false } }),
+  );
+  await page.route('**/api/ai-assistant', (route) =>
+    route.fulfill({
+      json:
+        route.request().postDataJSON().action === 'check'
+          ? { connected: true }
+          : { rememberAvailable: false },
+    }),
+  );
+  await openConnections(page);
+  await page
+    .getByRole('list', { name: 'Planning assistant' })
+    .getByRole('button', { name: 'Set up connection' })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'AI assistant connection settings' });
+  await setup.getByLabel('API key', { exact: true }).fill('synthetic-openai-key');
+  await setup.getByRole('button', { name: 'Verify and enable' }).click();
+  await expect(setup).toBeHidden();
+  await page.getByRole('button', { name: 'Back to map' }).click();
+
+  const trigger = page.getByRole('button', { name: 'Route chat', exact: true });
+  await trigger.click();
+  const chat = page.getByRole('complementary', { name: 'Route chat' });
+  const planner = page.getByRole('complementary', { name: 'Route planner' });
+  const map = page.getByRole('region', { name: 'Interactive route map' });
+  const routeActions = planner.getByRole('button', { name: 'Route actions' });
+
+  for (const width of [825, 701, 1060]) {
+    await page.setViewportSize({ width, height: 670 });
+    await expect(planner).toBeVisible();
+    await expect(routeActions).toBeInViewport();
+    await expect(chat.getByRole('textbox', { name: 'Your question' })).toBeInViewport();
+    const [mapBox, plannerBox, chatBox] = await Promise.all([
+      map.boundingBox(),
+      planner.boundingBox(),
+      chat.boundingBox(),
+    ]);
+    if (!mapBox || !plannerBox || !chatBox) throw new Error('Expected all three surfaces');
+    expect(mapBox.x + mapBox.width).toBeLessThanOrEqual(plannerBox.x + 1);
+    expect(chatBox.y + chatBox.height).toBeLessThanOrEqual(plannerBox.y + 1);
+  }
+
+  const hint = map.locator('.map-hint');
+  const mapStyle = map.getByRole('radiogroup', { name: 'Map style' });
+  await expect(hint).toBeInViewport();
+  await expect(mapStyle).toBeInViewport();
+  const [hintBox, styleBox] = await Promise.all([hint.boundingBox(), mapStyle.boundingBox()]);
+  if (!hintBox || !styleBox) throw new Error('Expected visible map hint and style controls');
+  expect(hintBox.x + hintBox.width).toBeLessThanOrEqual(styleBox.x);
+
+  await planner.getByRole('button', { name: 'Hide planner' }).click();
+  await expect(planner).toBeHidden();
+  await page.getByRole('button', { name: 'Show planner' }).click();
+  await expect(routeActions).toBeInViewport();
+  await expect(chat).toBeVisible();
+  await routeActions.click();
+  await expect(page.getByRole('menuitem', { name: 'Import GPX' })).toBeVisible();
+});
+
 test('route chat builds and reverses a draft only after approval', async ({ page }, testInfo) => {
   let chatRequests = 0;
   await page.route('**/api/google-calendar?**', (route) =>
