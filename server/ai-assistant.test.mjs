@@ -96,10 +96,16 @@ test('all AI providers can run bounded local chat tools before replying', async 
   const providers = [
     ['openai', 'gpt-6-luna', 'https://api.openai.com/v1/chat/completions'],
     ['openrouter', 'openai/gpt-6-luna', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'google/gemini-3.1-flash-lite', 'https://openrouter.ai/api/v1/chat/completions'],
+    [
+      'openrouter',
+      'google/gemini-3-flash-preview',
+      'https://openrouter.ai/api/v1/chat/completions',
+    ],
     ['deepseek', 'deepseek-flash', 'https://api.deepseek.com/chat/completions'],
   ];
   for (const [provider, model, endpoint] of providers) {
-    await t.test(provider, async () => {
+    await t.test(`${provider}: ${model}`, async () => {
       const requests = [];
       const handler = createAiAssistantHandler({
         enabled: () => true,
@@ -107,8 +113,12 @@ test('all AI providers can run bounded local chat tools before replying', async 
         fetcher: async (url, { body }) => {
           assert.equal(url, endpoint);
           const payload = JSON.parse(body);
+          assert.equal(payload.model, model);
           assert.ok(!payload.stream);
           requests.push(payload);
+          if (provider === 'openrouter') {
+            assert.deepEqual(payload.reasoning, { effort: 'none' });
+          }
           if (provider === 'deepseek') {
             assert.deepEqual(payload.thinking, { type: 'disabled' });
             assert.equal(payload.max_tokens, 900);

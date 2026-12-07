@@ -989,8 +989,15 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(key).toHaveAttribute('type', 'password');
   await expect(model).toHaveText('openai/gpt-6-luna');
   await model.click();
-  await expect(modelOptions).toHaveText(['openai/gpt-6-luna', 'openai/gpt-6-sol']);
-  await page.getByRole('menuitemradio', { name: 'openai/gpt-6-sol', exact: true }).click();
+  await expect(modelOptions).toHaveText([
+    'openai/gpt-6-luna',
+    'openai/gpt-6-sol',
+    'google/gemini-3.1-flash-lite',
+    'google/gemini-3-flash-preview',
+  ]);
+  await page
+    .getByRole('menuitemradio', { name: 'google/gemini-3.1-flash-lite', exact: true })
+    .click();
   await setup.getByText('Privacy and limits', { exact: true }).click();
   await expect(setup.getByText(/OpenRouter may forward the route summary/)).toBeVisible();
   await key.fill('synthetic-openrouter-key');
@@ -999,14 +1006,14 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(card.getByRole('status')).toHaveText('Connected');
   expect(requests).toEqual([
     { provider: 'openai', model: 'gpt-6-luna', action: 'check' },
-    { provider: 'openrouter', model: 'openai/gpt-6-sol', action: 'check' },
+    { provider: 'openrouter', model: 'google/gemini-3.1-flash-lite', action: 'check' },
   ]);
   await card.getByRole('button', { name: 'Manage connection' }).click();
   const overview = setup.getByRole('region', { name: 'Connection overview' });
   await expect(overview).toContainText('OpenRouter');
-  await expect(overview).toContainText('openai/gpt-6-sol');
+  await expect(overview).toContainText('google/gemini-3.1-flash-lite');
   await setup.getByRole('button', { name: 'Change AI settings' }).click();
-  await expect(model).toHaveText('openai/gpt-6-sol');
+  await expect(model).toHaveText('google/gemini-3.1-flash-lite');
   await expect(key).toBeEmpty();
   await setup.getByRole('button', { name: 'Close dialog' }).click();
 
@@ -1060,7 +1067,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   expect(requests[3]).toEqual(requests[2]);
   expect(requests[2]).toEqual({
     provider: 'openrouter',
-    model: 'openai/gpt-6-sol',
+    model: 'google/gemini-3.1-flash-lite',
     action: 'review',
     language: 'en',
     summary: {
