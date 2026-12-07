@@ -35,6 +35,7 @@ import {
   AI_PROVIDERS,
   type AiChatTarget,
   type AiConnectionState,
+  type AiProvider,
 } from '../services/connectors/aiAssistant';
 import { AiRouteSummaryPreview } from './AiRouteReview';
 import { AiNamedRouteProposal } from './AiNamedRouteProposal';
@@ -42,6 +43,19 @@ import { Dialog } from './Dialog';
 import { Button } from './ui/button';
 import { Kbd } from './ui/kbd';
 import { Textarea } from './ui/textarea';
+
+type ChatModelId = (typeof AI_PROVIDERS)[AiProvider]['models'][number];
+const chatModelLabels: Readonly<Record<string, string | undefined>> = {
+  'gpt-6-luna': 'GPT-6 Luna',
+  'gpt-6-sol': 'GPT-6 Sol',
+  'openai/gpt-6-luna': 'GPT-6 Luna',
+  'openai/gpt-6-sol': 'GPT-6 Sol',
+  'google/gemini-3.1-flash-lite': 'Gemini 3.1 Flash-Lite',
+  'google/gemini-2.5-flash-lite': 'Gemini 2.5 Flash-Lite',
+  'xiaomi/mimo-v2.6-flash': 'MiMo V2.6 Flash',
+  'deepseek-flash': 'DeepSeek Flash',
+  'deepseek-v4-pro': 'DeepSeek V4 Pro',
+} satisfies Record<ChatModelId, string>;
 
 function RouteChatProposal({
   title,
@@ -212,6 +226,9 @@ export function AiRouteChat({
     comparisonRoutes,
   );
   const provider = AI_PROVIDERS[connection.provider].label;
+  const modelLabel = Object.hasOwn(chatModelLabels, connection.model)
+    ? chatModelLabels[connection.model]
+    : connection.model;
   const conditionCount = chat.conditions.filter((value) => value.trim()).length;
 
   useEffect(() => {
@@ -413,14 +430,14 @@ export function AiRouteChat({
             >
               <span className="sheet-identity">
                 <strong>{title}</strong>
-                <small>{provider}</small>
+                <small>{modelLabel}</small>
               </span>
               <span className="mobile-sheet-collapse-icon" aria-hidden="true">
                 <ChevronDown size={18} />
               </span>
             </Button>
           </h2>
-          <span>{provider}</span>
+          <span>{modelLabel}</span>
         </div>
         <Button
           className="route-chat-header-action route-chat-expand mobile-sheet-resize"

@@ -42,6 +42,33 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it('shows the selected model name in the heading area and keeps the provider on send', async () => {
+  await i18n.changeLanguage('en');
+  const { rerender } = render(
+    <AiRouteChat
+      {...props}
+      connection={{
+        provider: 'openrouter',
+        model: 'google/gemini-3.1-flash-lite',
+        key: 'synthetic',
+      }}
+    />,
+  );
+  const header = screen.getByRole('heading', { name: 'Route chat' }).closest('header');
+  if (!header) throw new Error('Route chat header must be present');
+  expect(within(header).getAllByText('Gemini 3.1 Flash-Lite')).not.toHaveLength(0);
+  expect(screen.getByRole('button', { name: 'Send to OpenRouter' })).toBeInTheDocument();
+
+  rerender(
+    <AiRouteChat
+      {...props}
+      connection={{ provider: 'deepseek', model: 'deepseek-v4-pro', key: 'synthetic' }}
+    />,
+  );
+  expect(within(header).getAllByText('DeepSeek V4 Pro')).not.toHaveLength(0);
+  expect(within(header).queryByText('Gemini 3.1 Flash-Lite')).not.toBeInTheDocument();
+});
+
 it('sends only the previewed facts and bounded follow-up, and focuses local geometry only on click', async () => {
   await i18n.changeLanguage('en');
   const answer = { text: 'The largest climb starts near the beginning.', target: 'largest-climb' };
