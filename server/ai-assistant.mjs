@@ -280,16 +280,16 @@ function validRequest(input) {
     return hasFields(input, ['action']);
   const base = ['action', 'provider', 'model'];
   if (!validModel(input)) return false;
-  if (input.action === 'check')
-    return (
-      hasFields(input, base, ['remember']) &&
-      (!Object.hasOwn(input, 'remember') || typeof input.remember === 'boolean')
-    );
   if (
     Object.hasOwn(input, 'sessionId') &&
     (typeof input.sessionId !== 'string' || !SESSION_ID.test(input.sessionId))
   )
     return false;
+  if (input.action === 'check')
+    return input.sessionId
+      ? hasFields(input, [...base, 'sessionId'])
+      : hasFields(input, base, ['remember']) &&
+          (!Object.hasOwn(input, 'remember') || typeof input.remember === 'boolean');
   if (input.action === 'find-places')
     return (
       hasFields(input, [...base, 'names'], ['sessionId']) &&
@@ -948,18 +948,21 @@ export function createAiAssistantHandler({
     }
     if (!enabled()) return fail(503, 'configuration');
     let authorization = header(req, 'authorization');
-    if (action === 'check' || req.headers?.authorization !== undefined) {
-      if (!BEARER.test(authorization)) return fail(400, 'invalid-data');
+    let rememberedCheck = null;
+    if (req.headers?.authorization !== undefined || (action === 'check' && !input.sessionId)) {
+      if (!BEARER.test(authorization) || (action === 'check' && input.sessionId))
+        return fail(400, 'invalid-data');
     } else {
       const session = getSession();
       if (
         !session ||
         session.sessionId !== input.sessionId ||
         session.provider !== input.provider ||
-        session.model !== input.model
+        (action !== 'check' && session.model !== input.model)
       )
         return fail(401, 'session-expired');
       authorization = session.authorization;
+      if (action === 'check') rememberedCheck = session;
     }
     if (input.remember && !rememberAvailable) return fail(503, 'remember-unavailable');
     const disconnected = new AbortController();
@@ -1148,9 +1151,12 @@ export function createAiAssistantHandler({
         return reply(res, 200, { review });
       }
       if (!check) return reply(res, 200, { text: text.trim() });
-      if (input.remember) {
-        const issuedAt = now();
-        const expiresAt = issuedAt + AI_SESSION_SECONDS * 1000;
+      signal.throwIfAborted();
+      if (input.remember || rememberedCheck) {
+        const currentTime = now();
+        const issuedAt = rememberedCheck?.issuedAt ?? currentTime;
+        const expiresAt = rememberedCheck?.expiresAt ?? issuedAt + AI_SESSION_SECONDS * 1000;
+        if (expiresAt <= currentTime) return fail(401, 'session-expired');
         const sessionId = randomBytes(16).toString('hex');
         const payload = {
           provider: input.provider,
@@ -1162,7 +1168,11 @@ export function createAiAssistantHandler({
         };
         res.setHeader(
           'Set-Cookie',
-          aiSessionCookies(scope, sealAiSession(scope, key, payload), AI_SESSION_SECONDS),
+          aiSessionCookies(
+            scope,
+            sealAiSession(scope, key, payload),
+            Math.ceil((expiresAt - currentTime) / 1000),
+          ),
         );
         return reply(res, 200, { connected: true, expiresAt, sessionId });
       }

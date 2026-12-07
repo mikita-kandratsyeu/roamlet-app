@@ -137,6 +137,7 @@
   "Model ID": "Идентификатор модели",
   "Enter an API key.": "Введите ключ API.",
   "API key": "Ключ API",
+  "Leave the API key blank to use your current key.": "Оставьте поле пустым, чтобы использовать текущий ключ API.",
   "Show API key": "Показать ключ API",
   "Hide API key": "Скрыть ключ API",
   "An internet connection is required to use the AI assistant.": "Для ИИ-помощника нужен интернет.",

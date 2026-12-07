@@ -1335,6 +1335,74 @@ test('remembered sessions keep the key encrypted, restore metadata without OpenA
   assert.equal(upstream.length, 2);
 });
 
+test('a remembered key can verify another model only for its own provider and original lease', async () => {
+  let now = 1_800_000_000_000;
+  let rejectModel = false;
+  const models = [];
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    sessionKey: () => Buffer.alloc(32, 27),
+    now: () => now,
+    logger: () => {},
+    fetcher: async (url, { body, headers }) => {
+      assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+      assert.equal(headers.Authorization, `Bearer ${key}`);
+      models.push(JSON.parse(body).model);
+      return rejectModel ? new Response(null, { status: 429 }) : providerReply({ content: 'OK' });
+    },
+  });
+  const original = await request(handler, { ...check, remember: true });
+  const { sessionId, expiresAt } = original.body;
+  const cookie = original.headers['Set-Cookie'][0].split(';')[0];
+  const headers = { cookie, authorization: undefined };
+  const changeModel = { ...check, model: 'gpt-6-sol', sessionId };
+  now += 2000;
+  assert.equal(
+    (
+      await request(
+        handler,
+        { ...changeModel, provider: 'deepseek', model: 'deepseek-flash' },
+        headers,
+      )
+    ).body.error.code,
+    'session-expired',
+  );
+  assert.equal(
+    (await request(handler, { ...changeModel, sessionId: 'f'.repeat(32) }, headers)).status,
+    401,
+  );
+  assert.equal((await request(handler, changeModel, { cookie })).status, 400);
+  assert.deepEqual(models, ['gpt-6-luna']);
+  rejectModel = true;
+  const failed = await request(handler, changeModel, headers);
+  assert.equal(failed.status, 429);
+  assert.equal(failed.headers['Set-Cookie'], undefined);
+  assert.deepEqual((await request(handler, { action: 'session' }, headers)).body, {
+    connected: true,
+    ...base,
+    sessionId,
+    expiresAt,
+  });
+
+  rejectModel = false;
+  const updated = await request(handler, changeModel, headers);
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.expiresAt, expiresAt);
+  assert.notEqual(updated.body.sessionId, sessionId);
+  const [updatedCookie] = updated.headers['Set-Cookie'];
+  assert.match(updatedCookie, /Max-Age=604798;.*HttpOnly/);
+  const updatedHeaders = { ...headers, cookie: updatedCookie.split(';')[0] };
+  assert.deepEqual((await request(handler, { action: 'session' }, updatedHeaders)).body, {
+    connected: true,
+    provider: 'openai',
+    model: 'gpt-6-sol',
+    sessionId: updated.body.sessionId,
+    expiresAt,
+  });
+  assert.equal((await request(handler, { ...review, sessionId }, updatedHeaders)).status, 401);
+  assert.deepEqual(models, ['gpt-6-luna', 'gpt-6-sol', 'gpt-6-sol']);
+});
+
 test('remembering with missing encryption configuration fails before contacting a provider', async () => {
   const handler = createAiAssistantHandler({
     enabled: () => true,

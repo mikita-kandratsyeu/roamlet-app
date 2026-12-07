@@ -137,6 +137,7 @@
   "Model ID": "Model ID",
   "Enter an API key.": "Enter an API key.",
   "API key": "API key",
+  "Leave the API key blank to use your current key.": "Leave the API key blank to use your current key.",
   "Show API key": "Show API key",
   "Hide API key": "Hide API key",
   "An internet connection is required to use the AI assistant.": "An internet connection is required to use the AI assistant.",

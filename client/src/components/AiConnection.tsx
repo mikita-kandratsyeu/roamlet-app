@@ -14,7 +14,6 @@ import {
   getAiRememberAvailability,
   requestAi,
   type AiConnectionState,
-  type AiCredentials,
   type AiProvider,
 } from '../services/connectors/aiAssistant';
 import { ConnectorCard } from './ConnectorCard';
@@ -172,6 +171,9 @@ function AiSettingsDialog({
   const models = AI_PROVIDERS[provider].models;
   const [model, setModel] = useState(connection?.model ?? models[0]);
   const [keyVisible, setKeyVisible] = useState(false);
+  const [hasNewKey, setHasNewKey] = useState(false);
+  const reusableConnection = connection?.provider === provider ? connection : null;
+  const keepRemembered = !!reusableConnection && 'sessionId' in reusableConnection && !hasNewKey;
   const [rememberOptIn, setRememberOptIn] = useState(!!connection && 'expiresAt' in connection);
   const [availability, setAvailability] = useState<boolean | null>(null);
   const [availabilityError, setAvailabilityError] = useState<ReturnType<
@@ -250,18 +252,18 @@ function AiSettingsDialog({
               event.preventDefault();
               if (!online || busy || availability === null) return;
               const form = new FormData(event.currentTarget);
-              const credentials: AiCredentials = {
-                provider,
-                model,
-                key: String(form.get('key') ?? '').trim(),
-              };
+              const key = String(form.get('key') ?? '').trim();
               setKeyVisible(false);
               const remember = availability === true && form.get('remember') === 'on';
               void run(async (signal) => {
-                if (!credentials.key) throw new Error('missing-credentials');
+                if (!key && !reusableConnection) throw new Error('missing-credentials');
+                const credentials =
+                  !key && reusableConnection
+                    ? { ...reusableConnection, model }
+                    : { provider, model, key };
                 return requestAi(
                   credentials,
-                  { action: 'check', ...(remember && { remember: true }) },
+                  { action: 'check', ...(remember && 'key' in credentials && { remember: true }) },
                   signal,
                 );
               }, onConnect);
@@ -282,6 +284,7 @@ function AiSettingsDialog({
                         setProvider(value);
                         setModel(AI_PROVIDERS[value].models[0]);
                         setKeyVisible(false);
+                        setHasNewKey(false);
                       }}
                     />
                     <span className="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-transparent px-1 py-1.5 text-center text-muted-foreground hover:text-foreground peer-checked:border-primary/50 peer-checked:bg-primary/10 peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-default min-[561px]:flex-row min-[561px]:gap-2">
@@ -321,8 +324,10 @@ function AiSettingsDialog({
                   autoComplete="off"
                   spellCheck={false}
                   maxLength={512}
-                  required
+                  required={!reusableConnection}
+                  aria-describedby={reusableConnection ? `${formId}-reuse-key` : undefined}
                   disabled={busy}
+                  onChange={(event) => setHasNewKey(Boolean(event.currentTarget.value.trim()))}
                 />
                 <Button
                   type="button"
@@ -335,6 +340,11 @@ function AiSettingsDialog({
                   {keyVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                 </Button>
               </span>
+              {reusableConnection && (
+                <p className="connector-note" id={`${formId}-reuse-key`}>
+                  {t('Leave the API key blank to use your current key.')}
+                </p>
+              )}
             </div>
             <div className="connector-choice-field">
               <span>{t('Model ID')}</span>
@@ -353,9 +363,9 @@ function AiSettingsDialog({
               <input
                 type="checkbox"
                 name="remember"
-                checked={availability === true && rememberOptIn}
+                checked={keepRemembered || (availability === true && rememberOptIn)}
                 onChange={(event) => setRememberOptIn(event.currentTarget.checked)}
-                disabled={busy || !online || availability !== true}
+                disabled={keepRemembered || busy || !online || availability !== true}
                 aria-describedby={availability === false ? `${formId}-remember-help` : undefined}
               />
               <span>{t('Remember for 7 days')}</span>

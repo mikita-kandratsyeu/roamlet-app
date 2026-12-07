@@ -191,7 +191,7 @@ async function postAi(
 }
 
 export async function requestAi(
-  credentials: AiCredentials,
+  credentials: AiConnectionState,
   operation: Extract<AiOperation, { action: 'check' }>,
   signal: AbortSignal,
 ): Promise<AiConnectionState>;
@@ -239,7 +239,7 @@ export async function requestAi(
     },
   );
   if (operation.action === 'check' && 'connected' in data && data.connected === true) {
-    if (!operation.remember) return connection;
+    if ('key' in connection && !operation.remember) return connection;
     if (!hasRememberedAiHint()) throw new Error('remember-unavailable');
     const lease = readLease(data);
     if (lease) return { provider, model, ...lease };
