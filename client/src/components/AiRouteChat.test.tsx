@@ -102,6 +102,7 @@ it('adapts starting questions and previews a reversal locally without editing th
   ).not.toBeInTheDocument();
   const planning = { points: [], onPreview: vi.fn(), onDismiss: vi.fn(), onApply: vi.fn() };
   rerender(<AiRouteChat {...props} route={null} planning={planning} />);
+  expect(screen.getByRole('heading', { name: 'Where should we start?' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'How do I set a start and finish?' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Reverse stop order' })).not.toBeInTheDocument();
   const points = coordinates.map((coordinate, index) => ({

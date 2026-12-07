@@ -420,9 +420,7 @@ export function AiRouteChat({
               </span>
             </Button>
           </h2>
-          <span>
-            {provider} · {t('AI assistant')}
-          </span>
+          <span>{provider}</span>
         </div>
         <Button
           className="route-chat-header-action route-chat-expand mobile-sheet-resize"
@@ -511,7 +509,7 @@ export function AiRouteChat({
                   ? t('What would you like to compare?')
                   : summary
                     ? t('What would you like to know about this route?')
-                    : t('Let’s plan a route')}
+                    : t('Where should we start?')}
               </h3>
               {!summary && !comparisonRoutes && (
                 <p>

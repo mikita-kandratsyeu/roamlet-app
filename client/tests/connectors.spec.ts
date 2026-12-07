@@ -344,6 +344,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   if (testInfo.project.use.isMobile) await expect(enterHint).toBeHidden();
   else await expect(enterHint).toBeVisible();
   const header = chat.locator('.route-chat-header');
+  await expect(header.getByText('OpenAI', { exact: true }).filter({ visible: true })).toBeVisible();
   const pinned = header.getByRole('button', { name: 'Pinned conditions' });
   const pinLabel = pinned.getByText('Conditions', { exact: true });
   await expect(pinLabel).toBeVisible();
