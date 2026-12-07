@@ -5,6 +5,7 @@ export const AI_MODELS: {
     'openai/gpt-6-sol',
     'google/gemini-3.1-flash-lite',
     'google/gemini-2.5-flash-lite',
+    'xiaomi/mimo-v2.6-flash',
   ];
   readonly deepseek: readonly ['deepseek-flash', 'deepseek-v4-pro'];
 };

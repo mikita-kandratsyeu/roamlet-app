@@ -5,6 +5,7 @@ export const AI_MODELS = Object.freeze({
     'openai/gpt-6-sol',
     'google/gemini-3.1-flash-lite',
     'google/gemini-2.5-flash-lite',
+    'xiaomi/mimo-v2.6-flash',
   ]),
   deepseek: Object.freeze(['deepseek-flash', 'deepseek-v4-pro']),
 });

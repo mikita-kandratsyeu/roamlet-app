@@ -994,6 +994,7 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
     'openai/gpt-6-sol',
     'google/gemini-3.1-flash-lite',
     'google/gemini-2.5-flash-lite',
+    'xiaomi/mimo-v2.6-flash',
   ]);
   await page
     .getByRole('menuitemradio', { name: 'google/gemini-3.1-flash-lite', exact: true })

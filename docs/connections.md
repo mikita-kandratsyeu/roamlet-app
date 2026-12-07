@@ -24,11 +24,11 @@ OpenAI, OpenRouter, and DeepSeek are visible in the provider selector. Paste the
 
 Open **Menu → Connections → AI assistant** and choose a provider and model:
 
-| Provider   | Default             | Alternatives                                                                        |
-| ---------- | ------------------- | ----------------------------------------------------------------------------------- |
-| OpenAI     | `gpt-6-luna`        | `gpt-6-sol`                                                                         |
-| OpenRouter | `openai/gpt-6-luna` | `openai/gpt-6-sol`, `google/gemini-3.1-flash-lite`, `google/gemini-2.5-flash-lite` |
-| DeepSeek   | `deepseek-flash`    | `deepseek-v4-pro`                                                                   |
+| Provider   | Default             | Alternatives                                                                                                 |
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| OpenAI     | `gpt-6-luna`        | `gpt-6-sol`                                                                                                  |
+| OpenRouter | `openai/gpt-6-luna` | `openai/gpt-6-sol`, `google/gemini-3.1-flash-lite`, `google/gemini-2.5-flash-lite`, `xiaomi/mimo-v2.6-flash` |
+| DeepSeek   | `deepseek-flash`    | `deepseek-v4-pro`                                                                                            |
 
 The list includes models that can call route-chat tools through Chat Completions without spending the reply budget on reasoning. It does not include newer models that require the Responses API for tools or reject disabled reasoning.
 

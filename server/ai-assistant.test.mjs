@@ -97,11 +97,8 @@ test('all AI providers can run bounded local chat tools before replying', async 
     ['openai', 'gpt-6-luna', 'https://api.openai.com/v1/chat/completions'],
     ['openrouter', 'openai/gpt-6-luna', 'https://openrouter.ai/api/v1/chat/completions'],
     ['openrouter', 'google/gemini-3.1-flash-lite', 'https://openrouter.ai/api/v1/chat/completions'],
-    [
-      'openrouter',
-      'google/gemini-2.5-flash-lite',
-      'https://openrouter.ai/api/v1/chat/completions',
-    ],
+    ['openrouter', 'google/gemini-2.5-flash-lite', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'xiaomi/mimo-v2.6-flash', 'https://openrouter.ai/api/v1/chat/completions'],
     ['deepseek', 'deepseek-flash', 'https://api.deepseek.com/chat/completions'],
   ];
   for (const [provider, model, endpoint] of providers) {
