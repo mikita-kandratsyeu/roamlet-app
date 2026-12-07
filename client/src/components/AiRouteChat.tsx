@@ -42,7 +42,6 @@ import { Dialog } from './Dialog';
 import { Button } from './ui/button';
 import { Kbd } from './ui/kbd';
 import { Textarea } from './ui/textarea';
-import './AiRouteChat.css';
 
 function RouteChatProposal({
   title,

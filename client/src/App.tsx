@@ -97,6 +97,7 @@ import { saveRoute } from './domain/storage';
 import { checkRoutingConfiguration, routingProvider } from './services/routing';
 import { RouteMap } from './components/RouteMap';
 import './route-editing.css';
+import './components/AiRouteChat.css';
 import { Dialog } from './components/Dialog';
 import { HeaderMenu } from './components/HeaderMenu';
 import { PwaDialog } from './components/PwaDialog';
@@ -131,7 +132,7 @@ const AiRouteChat = optionalLazy<
   ComponentProps<typeof import('./components/AiRouteChat').AiRouteChat>
 >(
   () => import('./components/AiRouteChat').then(({ AiRouteChat }) => ({ default: AiRouteChat })),
-  'inline',
+  'route-chat',
 );
 const AiRouteReview = optionalLazy<
   ComponentProps<typeof import('./components/AiRouteReview').AiRouteReview>

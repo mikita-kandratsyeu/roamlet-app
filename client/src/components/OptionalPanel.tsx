@@ -5,7 +5,8 @@ import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { Button } from './ui/button';
 import { MapLoader } from './MapLoader';
 import { Dialog } from './Dialog';
-type PanelKind = 'screen' | 'statistics' | 'dialog' | 'inline';
+import { RouteChatSkeleton } from './RouteChatSkeleton';
+type PanelKind = 'screen' | 'statistics' | 'dialog' | 'route-chat';
 function PanelFallback({
   kind,
   failed = false,
@@ -24,6 +25,7 @@ function PanelFallback({
   closeLabel?: string;
 }) {
   const { t } = useTranslation();
+  if (kind === 'route-chat' && !failed) return <RouteChatSkeleton />;
   if (kind === 'screen' && !failed)
     return (
       <MapLoader
@@ -36,7 +38,7 @@ function PanelFallback({
     );
   const content = (
     <div
-      className={`panel-loading-overlay ${failed ? 'panel-loading-error' : ''} ${kind === 'inline' ? 'panel-loading-inline' : ''}`}
+      className={`panel-loading-overlay ${failed ? 'panel-loading-error' : ''} ${kind === 'route-chat' ? 'panel-loading-inline' : ''}`}
       data-testid="panel-loader"
     >
       <div role={failed ? 'alert' : 'status'}>
@@ -52,7 +54,7 @@ function PanelFallback({
       </div>
     </div>
   );
-  if (kind === 'statistics' || kind === 'inline') return content;
+  if (kind === 'statistics' || kind === 'route-chat') return content;
   if (kind === 'dialog')
     return (
       <Dialog
@@ -97,7 +99,7 @@ export function optionalLazy<P extends object>(
         key={attempt}
         kind={kind}
         onClose={(props as { onClose?: () => void }).onClose}
-        hideFallback={kind === 'inline' && 'open' in props && props.open === false}
+        hideFallback={kind === 'route-chat' && 'open' in props && props.open === false}
         title={title}
         ariaLabel={ariaLabel}
         closeLabel={closeLabel}

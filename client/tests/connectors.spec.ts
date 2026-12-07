@@ -312,7 +312,29 @@ test('route chat leaves the map available and retains messages when collapsed', 
   const plannerHeader = testInfo.project.use.isMobile
     ? await page.locator('#route-planner .mobile-sheet-header').evaluate(sheetHeaderMetrics)
     : null;
+  let releaseChatModule = () => {};
+  const deferredChatModule = new Promise<void>((resolve) => {
+    releaseChatModule = resolve;
+  });
+  await page.route(/\/AiRouteChat\.tsx(?:\?|$)/, async (route) => {
+    await deferredChatModule;
+    await route.continue();
+  });
   await trigger.click();
+  const skeleton = page.getByRole('status').filter({ hasText: 'Loading route chat…' });
+  let skeletonBox;
+  try {
+    await expect(skeleton).toBeInViewport();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(skeleton.locator('[data-slot="skeleton"]').first()).toHaveCSS(
+      'animation-name',
+      'none',
+    );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    skeletonBox = await skeleton.boundingBox();
+  } finally {
+    releaseChatModule();
+  }
   const chat = page.getByRole('complementary', { name: 'Route chat' });
   const map = page.getByRole('region', { name: 'Interactive route map' });
   const resizeHandle = page.getByRole('separator', { name: 'Resize route chat' });
@@ -334,6 +356,8 @@ test('route chat leaves the map available and retains messages when collapsed', 
   const mapBox = await map.boundingBox();
   const chatBox = await chat.boundingBox();
   if (!mapBox || !chatBox) throw new Error('Map and chat should both have layout boxes');
+  await expect(skeleton).toHaveCount(0);
+  expect(skeletonBox).toEqual(chatBox);
   if (testInfo.project.use.isMobile) {
     await expect(resizeHandle).toBeHidden();
     expect(mapBox.y + mapBox.height).toBeLessThanOrEqual(chatBox.y + 1);

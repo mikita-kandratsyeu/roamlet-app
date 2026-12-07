@@ -83,20 +83,24 @@ it('keeps lazy dialogs modal while loading and allows them to close', async () =
   expect(await screen.findByText('Export ready')).toBeInTheDocument();
 });
 
-it('hides an inline loading state when closed without restarting the load on reopen', async () => {
+it('shows a chat skeleton only while the open chat loads', async () => {
   let finish!: (value: { default: ComponentType<{ open: boolean }> }) => void;
   const loader = vi.fn(
-    () => new Promise<{ default: ComponentType<{ open: boolean }> }>((resolve) => {
-      finish = resolve;
-    }),
+    () =>
+      new Promise<{ default: ComponentType<{ open: boolean }> }>((resolve) => {
+        finish = resolve;
+      }),
   );
-  const Panel = optionalLazy(loader, 'inline');
+  const Panel = optionalLazy(loader, 'route-chat');
   const { rerender } = render(<Panel open />);
-  expect(await screen.findByRole('status')).toHaveTextContent('Loading panel');
+  expect(await screen.findByRole('status')).toHaveTextContent('Loading route chat…');
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
   rerender(<Panel open={false} />);
   expect(screen.queryByRole('status')).not.toBeInTheDocument();
-  finish({ default: ({ open }) => open && <p>Chat ready</p> });
   rerender(<Panel open />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading route chat…');
+  finish({ default: ({ open }) => open && <p>Chat ready</p> });
   expect(await screen.findByText('Chat ready')).toBeInTheDocument();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
   expect(loader).toHaveBeenCalledOnce();
 });
