@@ -488,9 +488,13 @@ test('route chat leaves the map available and retains messages when collapsed', 
   const russianChat = page.getByRole('complementary', { name: 'Чат о маршруте' });
   const privacy = russianChat.getByText('Приватность', { exact: true });
   const disclosure = russianChat.locator('.route-chat-privacy small');
+  const privacyWarning = russianChat
+    .locator('.route-chat-meta')
+    .getByText('Не вводите личные данные.');
   const shortcut = russianChat.locator('kbd').filter({ hasText: 'Enter' });
   await expect(privacy).toBeVisible();
   await expect(disclosure).toBeHidden();
+  await expect(privacyWarning).toBeHidden();
   if (testInfo.project.use.isMobile) {
     await expect(shortcut).toBeHidden();
   } else {
@@ -505,6 +509,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   await expect(disclosure).toBeVisible();
   await expect(disclosure).toContainText('OpenAI');
   await expect(disclosure).toContainText('до двух предыдущих вопросов с ответами');
+  await expect(disclosure).toContainText('Не вводите личные данные.');
   await expect(shortcut).toBeHidden();
   expect(requests).toHaveLength(3);
 });

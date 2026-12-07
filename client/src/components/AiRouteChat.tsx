@@ -343,6 +343,7 @@ export function AiRouteChat({
         'Sending shares your message, pinned conditions, up to two exchanges about this route version and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
         { provider },
       );
+  const privacyWarning = t('Do not include personal information.');
   function send(text?: string) {
     scrollToLatest();
     (text === undefined ? input : scroll).current?.focus({ preventScroll: true });
@@ -931,21 +932,15 @@ export function AiRouteChat({
           </div>
         )}
         <div className="route-chat-meta">
-          {!chat.stale && (
-            <p className="route-chat-sharing-note">
-              {t(
-                'Sending can share your message and route context with {{provider}}. Do not include personal information.',
-                { provider },
-              )}
-            </p>
-          )}
           <details className="route-chat-privacy">
             <summary>
               <Shield size={14} aria-hidden="true" />
               <span>{t('Privacy')}</span>
               <ChevronDown size={14} aria-hidden="true" />
             </summary>
-            <small>{disclosure}</small>
+            <small>
+              {disclosure} {privacyWarning}
+            </small>
           </details>
           {!chat.stale && (
             <Kbd
@@ -958,7 +953,7 @@ export function AiRouteChat({
           )}
         </div>
         <span className="sr-only" id={`${id}-disclosure`}>
-          {disclosure}
+          {disclosure} {privacyWarning}
         </span>
       </form>
       {open && editConditions && (

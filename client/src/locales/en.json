@@ -409,7 +409,7 @@
   "I have read the Privacy policy.": "I have read the Privacy policy.",
   "Loading the online map shares your IP address and the requested map area with the map provider.": "Loading the online map shares your IP address and the requested map area with the map provider.",
   "Automatic routing sends route points to OpenRouteService, including when edits trigger a recalculation.": "Automatic routing sends route points to OpenRouteService, including when edits trigger a recalculation.",
-  "Sending can share your message and route context with {{provider}}. Do not include personal information.": "Sending can share your message and route context with {{provider}}. Do not include personal information.",
+  "Do not include personal information.": "Do not include personal information.",
   "Understood": "Understood",
   "Routes do not guarantee safety or access. Check restrictions, weather and trail conditions yourself. Travel times and elevations are approximate. Full details are available in Help.": "Routes do not guarantee safety or access. Check restrictions, weather and trail conditions yourself. Travel times and elevations are approximate. Full details are available in Help.",
   "Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.": "Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.",
