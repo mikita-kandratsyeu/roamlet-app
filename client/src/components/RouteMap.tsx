@@ -1612,7 +1612,7 @@ export function RouteMap(props: Props) {
                     ? t('Preview only — release to apply. Escape cancels.')
                     : props.manualDrawing
                       ? t('Click to draw straight lines. Drag points to adjust.')
-                      : t('Click the map to add a stop. Drag pins to refine.')}
+                      : t('Click to add a stop. Drag a stop or the route.')}
                 </span>
               </div>
             </div>

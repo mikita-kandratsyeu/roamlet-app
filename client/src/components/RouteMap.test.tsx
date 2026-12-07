@@ -510,6 +510,7 @@ it('preserves pointer editing, marker cleanup and read-only view mode', () => {
   const waypoints = [{ id: 'stop', name: 'Stop', coordinate: [11, 47] as [number, number] }];
   const { rerender } = render(<RouteMap {...props} waypoints={waypoints} />);
   act(() => mocks.handlers.get('load')!());
+  expect(screen.getByText('Click to add a stop. Drag a stop or the route.')).toBeVisible();
   act(() => mocks.handlers.get('click')!({ lngLat: { lng: 12, lat: 48 } }));
   expect(props.onAdd).toHaveBeenCalledWith([12, 48]);
   expect(mocks.markerOptions).toHaveBeenLastCalledWith(
@@ -535,7 +536,7 @@ it('preserves pointer editing, marker cleanup and read-only view mode', () => {
   act(() => mocks.handlers.get('click')!({ lngLat: { lng: 12, lat: 48 } }));
   expect(props.onAdd).not.toHaveBeenCalled();
   expect(
-    screen.queryByText('Click the map to add a stop. Drag pins to refine.'),
+    screen.queryByText('Click to add a stop. Drag a stop or the route.'),
   ).not.toBeInTheDocument();
   expect(mocks.options).toHaveBeenCalledOnce();
 });

@@ -895,7 +895,7 @@
   "Zoom out": "Отдалить",
   "Toggle attribution": "Показать или скрыть авторство",
   "Map": "Карта",
-  "Click the map to add a stop. Drag pins to refine.": "Нажмите на карту, чтобы добавить точку. Перетаскивайте точки или линию маршрута для правки.",
+  "Click to add a stop. Drag a stop or the route.": "Клик — новая точка. Перетащите точку или линию.",
   "Report a map issue ↗": "Сообщить об ошибке карты ↗",
   " — drag to reposition": " — перетащите для перемещения",
   "Route statistics": "Статистика маршрута",
