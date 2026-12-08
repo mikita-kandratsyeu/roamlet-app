@@ -87,9 +87,10 @@ function inRange(value, minimum, maximum) {
 }
 
 const GARAGE_BIKE_TYPES = [
+  'regular',
   'road',
-  'gravel',
   'mountain',
+  'gravel',
   'city',
   'touring',
   'cargo',

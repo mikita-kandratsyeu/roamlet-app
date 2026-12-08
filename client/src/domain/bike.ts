@@ -1,15 +1,8 @@
 import type { Activity, CyclingProfile, RoutingOptions } from './types';
 
-export const BIKE_TYPES = [
-  'road',
-  'gravel',
-  'mountain',
-  'city',
-  'touring',
-  'cargo',
-  'ebike',
-] as const;
+export const BIKE_TYPES = ['regular', 'road', 'mountain', 'gravel'] as const;
 export type BikeType = (typeof BIKE_TYPES)[number];
+const LEGACY_BIKE_TYPES = ['city', 'touring', 'cargo', 'ebike'] as const;
 
 export const MAINTENANCE_KINDS = ['chain', 'brakes', 'tires', 'drivetrain', 'general'] as const;
 export type MaintenanceKind = (typeof MAINTENANCE_KINDS)[number];
@@ -43,17 +36,22 @@ export const BIKE_LIMITS = {
 } as const;
 
 export const DEFAULT_BIKE_SPEED_KMH: Record<BikeType, number> = {
+  regular: 18,
   road: 28,
-  gravel: 22,
   mountain: 16,
-  city: 18,
-  touring: 20,
-  cargo: 14,
-  ebike: 25,
+  gravel: 22,
 };
 
 export function isBikeType(value: unknown): value is BikeType {
   return typeof value === 'string' && (BIKE_TYPES as readonly string[]).includes(value);
+}
+
+/** Maps stored bikes onto the four planner profiles. City, touring, cargo and e-bike become regular. */
+export function canonicalBikeType(value: unknown): BikeType | null {
+  if (isBikeType(value)) return value;
+  if (typeof value === 'string' && (LEGACY_BIKE_TYPES as readonly string[]).includes(value))
+    return 'regular';
+  return null;
 }
 
 export function isMaintenanceKind(value: unknown): value is MaintenanceKind {
@@ -112,7 +110,7 @@ export function validateBike(value: unknown): asserts value is Bike {
     typeof bike.name !== 'string' ||
     !bike.name.trim() ||
     bike.name.length > BIKE_LIMITS.nameLength ||
-    !isBikeType(bike.type) ||
+    !canonicalBikeType(bike.type) ||
     !positiveSpeed(bike.speedKmh) ||
     typeof bike.note !== 'string' ||
     bike.note.length > BIKE_LIMITS.noteLength ||
@@ -136,6 +134,7 @@ export function validateBike(value: unknown): asserts value is Bike {
 export function withBikeDefaults(bike: Bike): Bike {
   return {
     ...bike,
+    type: canonicalBikeType(bike.type) ?? 'regular',
     note: bike.note ?? '',
     maintenance: bike.maintenance ?? [],
     favorite: bike.favorite ?? false,
@@ -195,7 +194,7 @@ export function cyclingProfileLabelKey(profile: CyclingProfile): string {
 }
 
 export function newBike(partial?: Partial<Pick<Bike, 'name' | 'type' | 'speedKmh'>>): Bike {
-  const type = partial?.type && isBikeType(partial.type) ? partial.type : 'road';
+  const type = partial?.type && isBikeType(partial.type) ? partial.type : 'regular';
   const now = new Date().toISOString();
   return withBikeDefaults({
     id: crypto.randomUUID(),

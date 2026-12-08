@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BIKE_TYPES,
   buildAiGarageBikes,
   bikeForNewRoute,
   bikeMatchesQuery,
+  withBikeDefaults,
   cyclingProfileForBikeType,
   cyclingProfileLabelKey,
   newestMaintenanceId,
@@ -21,7 +23,7 @@ describe('bike model', () => {
     expect(cyclingProfileForBikeType('road')).toBe('cycling-road');
     expect(cyclingProfileForBikeType('gravel')).toBe('cycling-gravel');
     expect(cyclingProfileForBikeType('mountain')).toBe('cycling-mountain');
-    expect(cyclingProfileForBikeType('city')).toBe('cycling-regular');
+    expect(cyclingProfileForBikeType('regular')).toBe('cycling-regular');
     expect(cyclingProfileLabelKey('cycling-road')).toBe('Road cycling');
   });
 
@@ -69,6 +71,9 @@ describe('bike model', () => {
     expect(bikeForNewRoute([road, gravel], gravel.id)).toBe(gravel);
     expect(bikeForNewRoute([road], 'missing')).toBeNull();
     expect(bikeForNewRoute([road], null)).toBeNull();
+    expect(withBikeDefaults({ ...road, type: 'city' as Bike['type'] }).type).toBe('regular');
+    expect(withBikeDefaults({ ...road, type: 'ebike' as Bike['type'] }).type).toBe('regular');
+    expect(BIKE_TYPES).toEqual(['regular', 'road', 'mountain', 'gravel']);
   });
 
   it('builds anonymous garage chat context from names and maintenance', () => {
