@@ -598,7 +598,26 @@ describe('GPX file selection', () => {
     expect(
       within(dialog).getByRole('button', { name: 'Route from start and finish' }),
     ).toBeEnabled();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep all GPX points' }));
+    const keepPoints = within(dialog).getByRole('button', { name: 'Keep all GPX points' });
+    const routeEndpoints = within(dialog).getByRole('button', {
+      name: 'Route from start and finish',
+    });
+    expect(keepPoints.parentElement).toHaveClass('confirmation-actions');
+    expect(routeEndpoints.parentElement).toBe(keepPoints.parentElement);
+    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Close dialog' })).toBeVisible();
+    expect(dialog.querySelectorAll('.button-row')).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Convert GPX to an editable route?' }),
+      ).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit waypoints' }));
+    const reopenedDialog = await screen.findByRole('dialog', {
+      name: 'Convert GPX to an editable route?',
+    });
+    fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Keep all GPX points' }));
 
     await waitFor(() =>
       expect(map).toHaveAttribute(

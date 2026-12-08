@@ -110,6 +110,11 @@
   line-height: inherit;
 }
 
+.roamlet-dialog .confirmation-dialog-copy {
+  display: grid;
+  gap: 8px;
+}
+
 .roamlet-dialog .dialog-body form {
   display: flex;
   flex-direction: column;
@@ -194,6 +199,16 @@
 
 .roamlet-dialog .dialog-actions {
   gap: 8px;
+}
+
+.roamlet-dialog .confirmation-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.roamlet-dialog .confirmation-actions > button {
+  width: 100%;
+  min-width: 0;
 }
 
 .roamlet-dialog form > .button-row {

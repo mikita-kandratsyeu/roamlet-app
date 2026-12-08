@@ -2858,21 +2858,29 @@ export default function App() {
           initialFocusRef={confirmationCancel}
           onClose={() => setConfirmation(null)}
         >
-          <p>{t(confirmation.text)}</p>
-          {confirmation.secondaryAction && (
-            <p className="fine-print" id="confirmation-secondary-description">
-              {t(confirmation.secondaryAction.description)}
-            </p>
+          {confirmation.secondaryAction ? (
+            <div className="confirmation-dialog-copy">
+              <p>{t(confirmation.text)}</p>
+              <p className="fine-print" id="confirmation-secondary-description">
+                {t(confirmation.secondaryAction.description)}
+              </p>
+            </div>
+          ) : (
+            <p>{t(confirmation.text)}</p>
           )}
-          <div className="button-row">
-            <Button
-              variant="ghost"
-              ref={confirmationCancel}
-              className="secondary"
-              onClick={() => setConfirmation(null)}
-            >
-              {t('Cancel')}
-            </Button>
+          <div
+            className={`button-row${confirmation.secondaryAction ? ' confirmation-actions' : ''}`}
+          >
+            {!confirmation.secondaryAction && (
+              <Button
+                variant="ghost"
+                ref={confirmationCancel}
+                className="secondary"
+                onClick={() => setConfirmation(null)}
+              >
+                {t('Cancel')}
+              </Button>
+            )}
             {confirmation.secondaryAction && (
               <Button
                 variant="outline"

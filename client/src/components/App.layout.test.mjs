@@ -300,6 +300,59 @@ test('route calculation actions are visually separated from stop editing control
   }
 });
 
+test('GPX confirmation separates its paragraphs and aligns both edit choices', async () => {
+  const dialogCss = await readFile(new URL('./Dialog.css', import.meta.url), 'utf8');
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.setContent(`<style>${css}\n${dialogCss}</style>
+        <div style="--border:#d7ded9;--surface:#fff;--foreground:#17211b;--muted-foreground:#616b64;--primary:#286046;--primary-foreground:#fff;--destructive:#b42318;width:min(668px,calc(100vw - 32px))">
+          <section class="dialog roamlet-dialog compact" style="position:static;inset:auto;translate:none;transform:none;width:auto;height:auto;max-height:none">
+            <div class="dialog-body">
+              <div class="confirmation-dialog-copy">
+                <p>Choose how to edit this GPX. Rebuilding a road/path route replaces the imported track.</p>
+                <p class="fine-print">Keeping all GPX points is available for a single GPX segment without separate waypoints.</p>
+              </div>
+              <div class="button-row confirmation-actions">
+                <button>Keep all GPX points</button>
+                <button>Route from start and finish</button>
+              </div>
+            </div>
+          </section>
+        </div>`);
+      const metrics = await page.locator('.confirmation-dialog-copy').evaluate((copy) => {
+        const firstParagraph = copy.querySelector('p').getBoundingClientRect();
+        const secondParagraph = copy.querySelector('p + p').getBoundingClientRect();
+        const actions = document.querySelector('.confirmation-actions');
+        const actionButtons = [...actions.querySelectorAll('button')].map((button) =>
+          button.getBoundingClientRect(),
+        );
+        const actionBounds = actions.getBoundingClientRect();
+        return {
+          paragraphGap: secondParagraph.top - firstParagraph.bottom,
+          actionColumns: getComputedStyle(actions).gridTemplateColumns.split(' ').length,
+          actionsShareRow: actionButtons[0].top === actionButtons[1].top,
+          actionHeight: actionBounds.height,
+          scrollWidth: document.documentElement.scrollWidth,
+        };
+      });
+      assert.equal(metrics.paragraphGap, 8, `paragraph spacing at ${width}px`);
+      assert.equal(metrics.actionColumns, 2, `two edit choices at ${width}px`);
+      assert.equal(metrics.actionsShareRow, true, `edit choices share a row at ${width}px`);
+      assert.ok(metrics.actionHeight >= 44, `edit choices remain usable at ${width}px`);
+      assert.equal(
+        metrics.scrollWidth,
+        Math.max(320, width),
+        `no horizontal overflow at ${width}px`,
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test('application and full-screen views stop shrinking below 320px', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
