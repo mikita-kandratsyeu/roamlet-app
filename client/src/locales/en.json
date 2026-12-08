@@ -811,6 +811,7 @@
   "Or enter coordinates": "Or enter coordinates",
   "City, address or landmark": "City, address or landmark",
   "Places found: {{count}}": "Places found: {{count}}",
+  "No exact address found. Showing broader place results.": "No exact address found. Showing broader place results.",
   "Only your search text is sent to HeiGIT Pelias.": "Only your search text is sent to HeiGIT Pelias.",
   "Enter a place name with at least two characters.": "Enter a place name with at least two characters, including a letter.",
   "Place matches": "Place matches",

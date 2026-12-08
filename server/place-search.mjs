@@ -8,9 +8,10 @@ import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
 const PLACE_ENDPOINT = 'https://api.heigit.org/pelias/v1/search';
 const MAX_RESPONSE = 32 * 1024;
 
-export async function searchPlace(name, key, fetcher, signal) {
+async function searchPlaceCandidates(name, key, fetcher, signal, layer) {
   const endpoint = new URL(PLACE_ENDPOINT);
   endpoint.searchParams.set('text', name);
+  if (layer) endpoint.searchParams.set('layers', layer);
   endpoint.searchParams.set('size', '10');
   const response = await fetcher(endpoint, {
     headers: { Authorization: key },
@@ -23,8 +24,7 @@ export async function searchPlace(name, key, fetcher, signal) {
   }
   const data = await readProviderJson(response, signal);
   if (!Array.isArray(data?.features)) throw new Error('Place provider returned an invalid result.');
-  const hasNumber = /\d/.test(name);
-  const matches = data.features.slice(0, 10).flatMap((feature, index) => {
+  const matches = data.features.slice(0, 10).flatMap((feature) => {
     const label = feature?.properties?.label;
     const coordinates = feature?.geometry?.coordinates;
     if (
@@ -44,19 +44,40 @@ export async function searchPlace(name, key, fetcher, signal) {
       {
         label: label.trim(),
         coordinate: coordinates,
-        isAddress: feature.properties.layer === 'address',
-        index,
+        layer: feature?.properties?.layer,
       },
     ];
   });
   if (data.features.length && !matches.length)
     throw new Error('Place provider returned no valid match data.');
+  return matches;
+}
+
+async function searchPlaceResult(name, key, fetcher, signal) {
+  const hasNumber = /\d/.test(name);
+  if (hasNumber) {
+    const addressMatches = await searchPlaceCandidates(name, key, fetcher, signal, 'address');
+    const addresses = addressMatches.filter((match) => match.layer === 'address');
+    if (addresses.length)
+      return {
+        matches: addresses.slice(0, 4).map(({ label, coordinate }) => ({ label, coordinate })),
+        addressFallback: false,
+      };
+  }
+
+  const matches = await searchPlaceCandidates(name, key, fetcher, signal);
   if (hasNumber)
     matches.sort(
-      (first, second) =>
-        Number(second.isAddress) - Number(first.isAddress) || first.index - second.index,
+      (first, second) => Number(second.layer === 'address') - Number(first.layer === 'address'),
     );
-  return matches.slice(0, 4).map(({ label, coordinate }) => ({ label, coordinate }));
+  return {
+    matches: matches.slice(0, 4).map(({ label, coordinate }) => ({ label, coordinate })),
+    addressFallback: hasNumber,
+  };
+}
+
+export async function searchPlace(name, key, fetcher, signal) {
+  return (await searchPlaceResult(name, key, fetcher, signal)).matches;
 }
 
 export async function readProviderJson(response, signal) {
@@ -128,8 +149,8 @@ export function createPlaceSearchHandler({
     res.once('close', onClose);
     try {
       if (res.destroyed) return;
-      const matches = await searchPlace(body.query, key, fetcher, signal);
-      return reply(res, 200, { matches });
+      const result = await searchPlaceResult(body.query, key, fetcher, signal);
+      return reply(res, 200, result);
     } catch {
       if (disconnected.signal.aborted) return;
       return fail(

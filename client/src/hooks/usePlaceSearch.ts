@@ -5,7 +5,7 @@ import { searchPlaces } from '../services/placeSearch';
 
 type SearchState =
   | { status: 'idle' | 'pending' }
-  | { status: 'done'; matches: LocatedStop[] }
+  | { status: 'done'; matches: LocatedStop[]; addressFallback: boolean }
   | { status: 'invalid-query' };
 
 export function usePlaceSearch(
@@ -35,9 +35,9 @@ export function usePlaceSearch(
     request.current = controller;
     setState({ status: 'pending' });
     try {
-      const matches = await searchPlaces(value, controller.signal);
+      const result = await searchPlaces(value, controller.signal);
       if (controller.signal.aborted) return;
-      if (matches.length) setState({ status: 'done', matches });
+      if (result.matches.length) setState({ status: 'done', ...result });
       else {
         setState({ status: 'idle' });
         onNotice('no-matches');

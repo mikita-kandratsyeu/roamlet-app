@@ -11,7 +11,7 @@ The files in `api/` remain thin Vercel entry points. Shared implementation lives
 - `server/routing-http.mjs`: bounded body parsing, same-origin checks and JSON responses.
 - `server/ors-client.mjs`: provider transport, bounded stream consumption and cancellation; `createOrsClient` accepts a fetch implementation and timeout.
 - `server/routing-config.mjs`: server-only environment access.
-- `server/place-search.mjs`: shared HeiGIT Pelias lookup and standalone `POST /api/place-search` handler. The planner sends `{ "query": "…" }` and receives at most four `{ "label": "…", "coordinate": [longitude, latitude] }` matches. No AI session or route payload is accepted.
+- `server/place-search.mjs`: shared HeiGIT Pelias lookup and standalone `POST /api/place-search` handler. The planner sends `{ "query": "…" }` and receives up to four `{ "label": "…", "coordinate": [longitude, latitude] }` matches plus an `addressFallback` flag indicating whether a numbered query fell back to broader results. No AI session or route payload is accepted.
 
 Vite development/preview middleware and Vercel entry points use the same default handlers. Errors use `{ "error": { "code": "…", "message": "…" } }`; the Directions endpoint keeps ORS codes `2004`, `2009` and `2010` numeric for route-limit/no-route handling.
 

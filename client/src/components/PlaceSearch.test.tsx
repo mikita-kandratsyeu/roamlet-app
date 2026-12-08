@@ -12,6 +12,7 @@ afterEach(() => {
 it('sends only the submitted text and adds nothing until a match is selected', async () => {
   const fetcher = vi.fn(async () =>
     Response.json({
+      addressFallback: false,
       matches: [
         { label: 'Central Park, New York', coordinate: [-73.96, 40.78] },
         { label: 'Central Park, Denver', coordinate: [-104.9, 39.77] },
@@ -49,7 +50,7 @@ it('ignores a superseded response and retries a provider failure explicitly', as
     .fn()
     .mockReturnValueOnce(old)
     .mockResolvedValueOnce(Response.json({}, { status: 502 }))
-    .mockResolvedValueOnce(Response.json({ matches: [] }));
+    .mockResolvedValueOnce(Response.json({ matches: [], addressFallback: false }));
   vi.stubGlobal('fetch', fetcher);
   const user = userEvent.setup();
   render(
@@ -73,7 +74,12 @@ it('ignores a superseded response and retries a provider failure explicitly', as
     within(screen.getByRole('form', { name: 'Search by place name' })).queryByRole('alert'),
   ).not.toBeInTheDocument();
   await act(async () =>
-    resolveOld(Response.json({ matches: [{ label: 'Old City', coordinate: [0, 0] }] })),
+    resolveOld(
+      Response.json({
+        matches: [{ label: 'Old City', coordinate: [0, 0] }],
+        addressFallback: false,
+      }),
+    ),
   );
   expect(
     screen.queryByRole('button', { name: 'Replace stop with Old City' }),
@@ -88,6 +94,30 @@ it('ignores a superseded response and retries a provider failure explicitly', as
     ),
   ).not.toBeInTheDocument();
   expect(input).toHaveValue('New City');
+});
+
+it('warns when a numbered search only found broader fallback places', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        matches: [{ label: 'Gomel, HO, Belarus', coordinate: [30.9754, 52.4345] }],
+        addressFallback: true,
+      }),
+    ),
+  );
+  const user = userEvent.setup();
+  render(<PlaceSearch onAdd={vi.fn()} replacing={false} />);
+  await user.type(
+    screen.getByRole('textbox', { name: 'Search by place name' }),
+    '4 Lenin Square, Gomel',
+  );
+  await user.click(screen.getByRole('button', { name: 'Search' }));
+
+  expect(
+    await screen.findByText('No exact address found. Showing broader place results.'),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Add Gomel, HO, Belarus as a stop' })).toBeVisible();
 });
 
 it('notifies invalid input through Sonner and clears the query without sending it', async () => {

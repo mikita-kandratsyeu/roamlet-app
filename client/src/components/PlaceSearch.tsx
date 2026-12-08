@@ -106,6 +106,12 @@ export function PlaceSearch({
           <p className="fine-print" id={`${id}-matches`}>
             {t('Place matches')}
           </p>
+          {state.addressFallback && (
+            <p className="place-search-provider fine-print" role="status">
+              <Info size={14} aria-hidden="true" />
+              {t('No exact address found. Showing broader place results.')}
+            </p>
+          )}
           <ul className="place-search-matches" aria-labelledby={`${id}-matches`}>
             {state.matches.map(({ label, coordinate }, index) => (
               <li key={`${index}:${label}`}>

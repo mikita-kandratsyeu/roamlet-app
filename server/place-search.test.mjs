@@ -59,46 +59,83 @@ test('planner place search needs no AI session and only sends the query to HeiGI
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(response.result, {
     matches: [{ label: 'Central Park, New York', coordinate: [-73.96, 40.78] }],
+    addressFallback: false,
   });
 });
 
-test('prioritizes address matches for numbered queries while keeping place fallbacks', async () => {
-  const features = [
-    {
-      properties: { label: 'Springfield' },
-      geometry: { type: 'Point', coordinates: [-89.64, 39.78] },
-    },
-    {
-      properties: { label: 'Main Street, Springfield', layer: 'street' },
-      geometry: { type: 'Point', coordinates: [-89.65, 39.79] },
-    },
-    {
-      properties: { label: 'Springfield County' },
-      geometry: { type: 'Point', coordinates: [-89.67, 39.81] },
-    },
-    {
-      properties: { label: 'Springfield region' },
-      geometry: { type: 'Point', coordinates: [-89.68, 39.82] },
-    },
-    {
-      properties: { label: '12 Main Street, Springfield', layer: 'address' },
-      geometry: { type: 'Point', coordinates: [-89.66, 39.8] },
-    },
-  ];
+test('searches the address layer first for numbered queries', async () => {
+  let calls = 0;
   const handler = createPlaceSearchHandler({
     getApiKey: () => 'synthetic-ors-key',
-    fetcher: async () => Response.json({ features }),
+    fetcher: async (url) => {
+      calls++;
+      assert.deepEqual(Object.fromEntries(url.searchParams), {
+        text: '12 Main Street, Springfield',
+        layers: 'address',
+        size: '10',
+      });
+      return Response.json({
+        features: [
+          {
+            properties: { label: 'Springfield' },
+            geometry: { type: 'Point', coordinates: [-89.64, 39.78] },
+          },
+          {
+            properties: { label: '12 Main Street, Springfield', layer: 'address' },
+            geometry: { type: 'Point', coordinates: [-89.66, 39.8] },
+          },
+        ],
+      });
+    },
   });
 
   const response = await request(handler, { query: '12 Main Street, Springfield' });
 
   assert.equal(response.status, 200);
+  assert.equal(calls, 1);
   assert.deepEqual(response.result.matches, [
     { label: '12 Main Street, Springfield', coordinate: [-89.66, 39.8] },
-    { label: 'Springfield', coordinate: [-89.64, 39.78] },
-    { label: 'Main Street, Springfield', coordinate: [-89.65, 39.79] },
-    { label: 'Springfield County', coordinate: [-89.67, 39.81] },
   ]);
+  assert.equal(response.result.addressFallback, false);
+});
+
+test('falls back to general place results when the address layer has no match', async () => {
+  let calls = 0;
+  const handler = createPlaceSearchHandler({
+    getApiKey: () => 'synthetic-ors-key',
+    fetcher: async (url) => {
+      calls++;
+      if (calls === 1) {
+        assert.deepEqual(Object.fromEntries(url.searchParams), {
+          text: '12 Main Street, Springfield',
+          layers: 'address',
+          size: '10',
+        });
+        return Response.json({ features: [] });
+      }
+      assert.deepEqual(Object.fromEntries(url.searchParams), {
+        text: '12 Main Street, Springfield',
+        size: '10',
+      });
+      return Response.json({
+        features: [
+          {
+            properties: { label: 'Springfield' },
+            geometry: { type: 'Point', coordinates: [-89.64, 39.78] },
+          },
+        ],
+      });
+    },
+  });
+
+  const response = await request(handler, { query: '12 Main Street, Springfield' });
+
+  assert.equal(response.status, 200);
+  assert.equal(calls, 2);
+  assert.deepEqual(response.result.matches, [
+    { label: 'Springfield', coordinate: [-89.64, 39.78] },
+  ]);
+  assert.equal(response.result.addressFallback, true);
 });
 
 test('keeps provider ranking for queries without digits', async () => {
@@ -126,6 +163,7 @@ test('keeps provider ranking for queries without digits', async () => {
     { label: 'Main Street, Springfield', coordinate: [-89.65, 39.79] },
     { label: '12 Main Street, Springfield', coordinate: [-89.66, 39.8] },
   ]);
+  assert.equal(response.result.addressFallback, false);
 });
 
 test('rejects foreign origins and extra route data before reaching the provider', async () => {

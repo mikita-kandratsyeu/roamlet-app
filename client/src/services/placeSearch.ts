@@ -1,6 +1,8 @@
 import { validPlaceQuery } from '../../../shared/ai-chat.mjs';
 import type { LocatedStop } from '../domain/aiRoutePlan';
 
+export type PlaceSearchResult = { matches: LocatedStop[]; addressFallback: boolean };
+
 export function isLocatedStop(value: unknown): value is LocatedStop {
   if (!value || typeof value !== 'object' || !('label' in value) || !('coordinate' in value))
     return false;
@@ -17,7 +19,7 @@ export function isLocatedStop(value: unknown): value is LocatedStop {
   );
 }
 
-export async function searchPlaces(query: string, signal: AbortSignal): Promise<LocatedStop[]> {
+export async function searchPlaces(query: string, signal: AbortSignal): Promise<PlaceSearchResult> {
   if (!validPlaceQuery(query)) throw new Error('invalid-data');
   const response = await fetch('/api/place-search', {
     method: 'POST',
@@ -47,10 +49,12 @@ export async function searchPlaces(query: string, signal: AbortSignal): Promise<
     !data ||
     typeof data !== 'object' ||
     !('matches' in data) ||
+    !('addressFallback' in data) ||
+    typeof data.addressFallback !== 'boolean' ||
     !Array.isArray(data.matches) ||
     data.matches.length > 4 ||
     !data.matches.every(isLocatedStop)
   )
     throw new Error('places-unavailable');
-  return data.matches;
+  return { matches: data.matches, addressFallback: data.addressFallback };
 }
