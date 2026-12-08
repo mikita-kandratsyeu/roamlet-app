@@ -9,7 +9,13 @@ import i18next from 'i18next';
 import { translateMessage } from '../i18n';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PlannedRoute } from '../domain/types';
-import { deleteRoute, duplicateRoute, listRoutes, saveRoute } from '../domain/storage';
+import {
+  deleteRoute,
+  duplicateRoute,
+  listBikes,
+  listRoutes,
+  saveRoute,
+} from '../domain/storage';
 import { Library } from './Library';
 import { exportBackup, importBackup } from '../domain/backup';
 import { loadPreferences, savePreferences } from '../domain/preferences';
@@ -22,6 +28,7 @@ vi.mock('../domain/backup', async (importOriginal) => ({
 
 vi.mock('../domain/storage', () => ({
   listRoutes: vi.fn(),
+  listBikes: vi.fn().mockResolvedValue([]),
   saveRoute: vi.fn(),
   deleteRoute: vi.fn(),
   duplicateRoute: vi.fn(),
@@ -533,7 +540,16 @@ it('edits favorite and trimmed deduplicated tags and toggles favorites without o
 
 it('previews backup counts with safe copy default and imports only after confirmation without changing the editor', async () => {
   const { onOpen } = await openLibrary();
-  vi.mocked(importBackup).mockResolvedValue({ imported: 2, skipped: 0, copied: 2, replaced: 0 });
+  vi.mocked(importBackup).mockResolvedValue({
+    imported: 2,
+    skipped: 0,
+    copied: 2,
+    replaced: 0,
+    bikesImported: 0,
+    bikesSkipped: 0,
+    bikesCopied: 0,
+    bikesReplaced: 0,
+  });
   const file = new File([exportBackup([alpine, woodland])], 'library.json', {
     type: 'application/json',
   });
@@ -547,15 +563,20 @@ it('previews backup counts with safe copy default and imports only after confirm
   expect(importBackup).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Import routes' }));
   await waitFor(() =>
-    expect(importBackup).toHaveBeenCalledWith(expect.objectContaining({ version: 1 }), 'copy'),
+    expect(importBackup).toHaveBeenCalledWith(expect.objectContaining({ version: 2 }), 'copy', 'copy'),
   );
   expect(
     (
       await screen.findByText(
-        i18next.t('Imported {{count}} routes; skipped {{skipped}}.', {
-          count: 2,
-          skipped: 0,
-        }),
+        i18next.t(
+          'Imported {{routes}} routes and {{bikes}} bikes; skipped {{skippedRoutes}} routes and {{skippedBikes}} bikes.',
+          {
+            routes: 2,
+            bikes: 0,
+            skippedRoutes: 0,
+            skippedBikes: 0,
+          },
+        ),
       )
     ).closest('[data-sonner-toast]'),
   ).toHaveAttribute('data-type', 'success');
@@ -586,7 +607,7 @@ it('downloads a versioned JSON library export using a revoked local Blob URL', a
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }));
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   fireEvent.click(screen.getByRole('button', { name: 'Download backup' }));
-  expect(create).toHaveBeenCalledWith(expect.any(Blob));
+  await waitFor(() => expect(create).toHaveBeenCalledWith(expect.any(Blob)));
   expect(click).toHaveBeenCalledOnce();
   expect(toast.promise).toHaveBeenCalledWith(
     expect.any(Promise),
@@ -600,7 +621,8 @@ it('downloads a versioned JSON library export using a revoked local Blob URL', a
   expect(toast.promise).toHaveBeenCalledOnce();
   expect(toast.success).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
-  expect(listRoutes).toHaveBeenCalledOnce();
+  expect(listRoutes).toHaveBeenCalled();
+  expect(listBikes).toHaveBeenCalled();
   await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:library'));
   click.mockRestore();
   vi.unstubAllGlobals();
@@ -650,13 +672,25 @@ it.each([
   ['save', 'Route saved on this device. Your next adventure is ready.'],
   ['delete', 'Route deleted.'],
   ['duplicate', 'Route duplicated.'],
-  ['import', 'Imported {{count}} routes; skipped {{skipped}}.'],
+  [
+    'import',
+    'Imported {{routes}} routes and {{bikes}} bikes; skipped {{skippedRoutes}} routes and {{skippedBikes}} bikes.',
+  ],
 ] as const)(
   'keeps the %s promise loading and locked through refresh, with one success toast',
   async (action, success) => {
     const { onClose } = await openLibrary();
     vi.mocked(duplicateRoute).mockResolvedValue({ ...alpine, id: 'copy' });
-    vi.mocked(importBackup).mockResolvedValue({ imported: 1, skipped: 0, copied: 1, replaced: 0 });
+    vi.mocked(importBackup).mockResolvedValue({
+      imported: 1,
+      skipped: 0,
+      copied: 1,
+      replaced: 0,
+      bikesImported: 0,
+      bikesSkipped: 0,
+      bikesCopied: 0,
+      bikesReplaced: 0,
+    });
     let finishRefresh!: (routes: PlannedRoute[]) => void;
     vi.mocked(listRoutes).mockImplementationOnce(
       () =>
@@ -691,7 +725,15 @@ it.each([
     expect(onClose).not.toHaveBeenCalled();
     expect(toast.promise).toHaveBeenCalledOnce();
     finishRefresh([alpine, woodland]);
-    const message = i18next.t(success, { count: 1, skipped: 0 });
+    const message =
+      action === 'import'
+        ? i18next.t(success, {
+            routes: 1,
+            bikes: 0,
+            skippedRoutes: 0,
+            skippedBikes: 0,
+          })
+        : i18next.t(success, { count: 1, skipped: 0 });
     await waitFor(() =>
       expect(screen.getByText(message).closest('[data-sonner-toast]')).toHaveAttribute(
         'data-type',
@@ -745,7 +787,16 @@ it.each(['save', 'delete', 'duplicate', 'import'] as const)(
 
 it('reports a failed refresh as a promise error, without an import success or closing the preview', async () => {
   await openLibrary();
-  vi.mocked(importBackup).mockResolvedValue({ imported: 1, skipped: 0, copied: 1, replaced: 0 });
+  vi.mocked(importBackup).mockResolvedValue({
+    imported: 1,
+    skipped: 0,
+    copied: 1,
+    replaced: 0,
+    bikesImported: 0,
+    bikesSkipped: 0,
+    bikesCopied: 0,
+    bikesReplaced: 0,
+  });
   vi.mocked(listRoutes).mockRejectedValueOnce(new Error('Refresh failed'));
   await startPromiseAction('import');
   await waitFor(() =>

@@ -665,6 +665,21 @@ test('GitHub saves and downloads opted-in JSON in a distinctly named private sna
   assert.match(name, /^plain_/);
   const put = calls.find(({ init }) => init.method === 'PUT');
   assert.deepEqual(Buffer.from(JSON.parse(put.init.body).content, 'base64'), bytes);
+  const v2Bytes = Buffer.from(
+    JSON.stringify({
+      version: 2,
+      exportedAt: new Date(NOW).toISOString(),
+      routes: [],
+      bikes: [],
+    }),
+  );
+  const v2 = await invoke(handler, 'upload', {
+    query: `${selection}&protection=none`,
+    method: 'POST',
+    headers: mutationHeaders,
+    body: v2Bytes,
+  });
+  assert.equal(v2.status, 200);
   const { handler: download } = fixture({
     [`/repos/alice/backups/contents/${id}`]: (_url, init) =>
       init.headers.Accept === 'application/vnd.github.raw+json'

@@ -7,6 +7,7 @@ import {
   chatEditPlan,
 } from '../../../shared/ai-chat.mjs';
 import type { AiRouteSummary } from '../domain/aiReview';
+import type { AiGarageBike } from '../domain/bike';
 import type { AiComparisonRoute } from '../domain/comparison';
 import { chatStopPlacement, resolveAiRoutePlan, type NamedRoutePlan } from '../domain/aiRoutePlan';
 import type { PlannedRoute, Waypoint } from '../domain/types';
@@ -30,6 +31,7 @@ export function useAiRouteChat(
   online: boolean,
   editablePoints?: readonly Waypoint[],
   comparisonRoutes?: readonly AiComparisonRoute[],
+  garageBikes?: readonly AiGarageBike[],
 ) {
   const [draft, setDraft] = useState('');
   const [conditions, setConditions] = useState(emptyConditions);
@@ -52,8 +54,8 @@ export function useAiRouteChat(
     invalidated?: 'route' | 'connection';
   } | null>(null);
   const { state, run, reset } = useAiRequest<AiChatAnswer>();
-  const revision = JSON.stringify(comparisonRoutes ?? summary) ?? '';
-  const hasContext = Boolean(comparisonRoutes || summary || editablePoints);
+  const revision = JSON.stringify(garageBikes ?? comparisonRoutes ?? summary) ?? '';
+  const hasContext = Boolean(garageBikes?.length || comparisonRoutes || summary || editablePoints);
   const connectionChanged = Boolean(
     context && (context.invalidated === 'connection' || context.connection !== connection),
   );
@@ -148,12 +150,14 @@ export function useAiRouteChat(
             language,
             messages,
             ...(pinned.length && { conditions: pinned }),
-            ...(comparisonRoutes
-              ? { comparisonRoutes }
-              : {
-                  summary: summary ?? null,
-                  ...(editablePoints && { pointCount: editablePoints.length }),
-                }),
+            ...(garageBikes
+              ? { garageBikes }
+              : comparisonRoutes
+                ? { comparisonRoutes }
+                : {
+                    summary: summary ?? null,
+                    ...(editablePoints && { pointCount: editablePoints.length }),
+                  }),
           },
           signal,
           {

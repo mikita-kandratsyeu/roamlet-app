@@ -2,10 +2,12 @@ import i18n from '../i18n';
 import Dexie, { type Table } from 'dexie';
 import { validateRoute, withRouteDefaults } from './routeValidation';
 export { validateRoute } from './routeValidation';
+import { validateBike, withBikeDefaults, type Bike } from './bike';
 import type { PlannedRoute } from './types';
 
 export class RouteDatabase extends Dexie {
   routes!: Table<PlannedRoute, string>;
+  bikes!: Table<Bike, string>;
   constructor(name = 'roamlet-routes') {
     super(name);
     this.version(1).stores({ routes: 'id, updatedAt, createdAt' });
@@ -32,6 +34,11 @@ export class RouteDatabase extends Dexie {
             if (route.tags === undefined) route.tags = [];
           });
       });
+    this.version(4).stores({
+      routes: 'id, updatedAt, createdAt',
+      drafts: 'id',
+      bikes: 'id, updatedAt, createdAt',
+    });
   }
 }
 export const routeDb = new RouteDatabase();
@@ -90,6 +97,61 @@ export async function deleteRoute(id: string): Promise<void> {
     await routeDb.routes.delete(id);
   } catch (cause) {
     throw failure('delete', cause);
+  }
+}
+
+function isValidStoredBike(bike: Bike): boolean {
+  try {
+    validateBike(bike);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function listBikes(onInvalid?: (count: number) => void): Promise<Bike[]> {
+  try {
+    const bikes = await routeDb.bikes.toArray();
+    const valid: Bike[] = [];
+    let invalid = 0;
+    for (const bike of bikes) {
+      if (isValidStoredBike(bike)) valid.push(withBikeDefaults(bike));
+      else invalid++;
+    }
+    if (invalid) onInvalid?.(invalid);
+    return valid.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  } catch (cause) {
+    throw failure('load garage', cause);
+  }
+}
+
+export async function saveBike(bike: Bike): Promise<void> {
+  try {
+    validateBike(bike);
+    const snapshot = structuredClone(bike);
+    snapshot.updatedAt = new Date().toISOString();
+    await routeDb.bikes.put(snapshot);
+  } catch (cause) {
+    throw failure('save garage bike', cause);
+  }
+}
+
+export async function deleteBike(id: string): Promise<void> {
+  try {
+    if (typeof id !== 'string' || !id.trim()) throw new Error('Invalid bike id.');
+    await routeDb.bikes.delete(id);
+  } catch (cause) {
+    throw failure('delete garage bike', cause);
+  }
+}
+
+export async function getBike(id: string): Promise<Bike | undefined> {
+  try {
+    const bike = await routeDb.bikes.get(id);
+    if (!bike || !isValidStoredBike(bike)) return undefined;
+    return withBikeDefaults(bike);
+  } catch (cause) {
+    throw failure('load garage bike', cause);
   }
 }
 

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { newBike } from './bike';
 import { BACKUP_LIMITS, exportBackup, importBackup, parseBackup, readBackupFile } from './backup';
 import { routeDb } from './storage';
 import { validateRoute } from './routeValidation';
@@ -25,14 +26,16 @@ const route = (id = 'route'): PlannedRoute => ({
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-02T00:00:00.000Z',
 });
-const backup = (routes = [route()]) => ({
-  version: 1,
+const backup = (routes = [route()], bikes: ReturnType<typeof newBike>[] = []) => ({
+  version: 2 as const,
   exportedAt: '2026-01-03T00:00:00.000Z',
   routes,
+  bikes,
 });
 beforeEach(async () => {
   vi.restoreAllMocks();
   await routeDb.routes.clear();
+  await routeDb.bikes.clear();
 });
 afterAll(async () => {
   await routeDb.delete();
@@ -41,10 +44,21 @@ afterAll(async () => {
 describe('versioned library backup', () => {
   it('round-trips split geometry, heights, metadata, statistics, favorites and tags without recalculation', async () => {
     const original = route();
-    const data = parseBackup(exportBackup([original]));
-    expect(data.version).toBe(1);
+    const bike = newBike({ name: 'Road bike', type: 'road', speedKmh: 27 });
+    const data = parseBackup(exportBackup([original], [bike]));
+    expect(data.version).toBe(2);
     expect(data.routes).toEqual([original]);
-    expect(await importBackup(data)).toEqual({ imported: 1, skipped: 0, copied: 0, replaced: 0 });
+    expect(data.bikes).toEqual([bike]);
+    expect(await importBackup(data)).toEqual({
+      imported: 1,
+      skipped: 0,
+      copied: 0,
+      replaced: 0,
+      bikesImported: 1,
+      bikesSkipped: 0,
+      bikesCopied: 0,
+      bikesReplaced: 0,
+    });
     expect(await routeDb.routes.get(original.id)).toEqual({ ...original, surface: 'unknown' });
   });
   it.each(['skip', 'replace', 'copy'] as const)(
@@ -59,6 +73,7 @@ describe('versioned library backup', () => {
         expect(rows).toHaveLength(1);
         expect(rows[0].name).toBe('Existing');
         expect(result.skipped).toBe(1);
+        expect(result.bikesImported).toBe(0);
       }
       if (mode === 'replace') {
         expect(rows).toEqual([{ ...route(), surface: 'unknown' }]);
@@ -87,13 +102,27 @@ describe('versioned library backup', () => {
     await expect(importBackup(backup([route('a'), route('b')]))).rejects.toThrow('quota');
     expect(await routeDb.routes.count()).toBe(0);
   });
+  it('reads legacy v1 backups with an empty garage', () => {
+    const legacy = {
+      version: 1 as const,
+      exportedAt: '2026-01-03T00:00:00.000Z',
+      routes: [route()],
+    };
+    expect(parseBackup(JSON.stringify(legacy))).toEqual({
+      version: 2,
+      exportedAt: legacy.exportedAt,
+      routes: legacy.routes,
+      bikes: [],
+    });
+  });
   it.each([
     null,
     [],
-    { version: 2 },
+    { version: 3 },
     { ...backup(), exportedAt: 'bad' },
     { ...backup(), routes: {} },
     backup([route(), route()]),
+    { ...backup(), bikes: [{}] },
   ])('rejects malformed structures and unsupported versions', (data) => {
     expect(() => parseBackup(JSON.stringify(data))).toThrow();
   });

@@ -70,7 +70,8 @@ export function validateRoute(value: unknown): asserts value is PlannedRoute {
     (value.directSegments !== undefined && !validSegments(value.directSegments, 2)) ||
     (value.favorite !== undefined && typeof value.favorite !== 'boolean') ||
     (value.tags !== undefined &&
-      (!Array.isArray(value.tags) || !Array.from(value.tags).every(text)))
+      (!Array.isArray(value.tags) || !Array.from(value.tags).every(text))) ||
+    (value.bikeId !== undefined && (!text(value.bikeId) || !value.bikeId.trim()))
   )
     throw new Error('Invalid route data.');
   const ids = new Set<string>();

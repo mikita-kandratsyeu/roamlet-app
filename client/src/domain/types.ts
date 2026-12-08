@@ -43,6 +43,8 @@ export interface PlannedRoute {
   departureLocal?: string;
   /** Explicit route surface. Missing on older routes and means unknown. */
   surface?: Surface;
+  /** Saved cycling bike from the garage. Missing on older routes and hiking routes. */
+  bikeId?: string;
   segments: Coordinate[][];
   waypoints: Waypoint[];
   stats: RouteStats;

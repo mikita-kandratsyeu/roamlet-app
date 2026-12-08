@@ -9,7 +9,7 @@ import {
 } from '../domain/backup';
 import { BACKUP_REMINDER_TOAST, markBackupSaved } from '../domain/backupReminder';
 import { decryptBackup, encryptBackup } from '../domain/encryptedBackup';
-import { listRoutes } from '../domain/storage';
+import { listBikes, listRoutes } from '../domain/storage';
 import { saveGitHubRepository } from '../domain/connectorPreferences';
 import { createStorageConnector } from '../services/connectors/registry';
 import {
@@ -25,6 +25,7 @@ export type ConnectorFailure = 'local' | 'password' | ConnectorError['code'];
 export interface BackupPreview {
   backup: RouteBackup;
   conflicts: number;
+  bikeConflicts: number;
 }
 
 export function useStorageConnector() {
@@ -170,7 +171,9 @@ export function useStorageConnector() {
         });
         if (!current()) return;
         if (invalid) throw new Error('Invalid local routes');
-        const backup = exportBackup(routes);
+        const bikes = await listBikes();
+        if (!current()) return;
+        const backup = exportBackup(routes, bikes);
         const payload =
           password === null
             ? new TextEncoder().encode(backup)
@@ -210,11 +213,15 @@ export function useStorageConnector() {
         }
         if (!current()) return;
         const routes = await listRoutes();
+        const localBikes = await listBikes();
         if (current())
           setPreview({
             backup,
             conflicts: backup.routes.filter((route) =>
               routes.some((local) => local.id === route.id),
+            ).length,
+            bikeConflicts: backup.bikes.filter((bike) =>
+              localBikes.some((local) => local.id === bike.id),
             ).length,
           });
       },
@@ -222,13 +229,13 @@ export function useStorageConnector() {
     );
   }
 
-  async function restore(mode: ConflictMode) {
+  async function restore(routeMode: ConflictMode, bikeMode: ConflictMode = routeMode) {
     const value = preview;
     if (!value) return;
     await run(
       'restoring',
       async (_signal, current) => {
-        await importBackup(value.backup, mode);
+        await importBackup(value.backup, routeMode, bikeMode);
         if (current()) {
           setPreview(null);
           setSuccess('restored');

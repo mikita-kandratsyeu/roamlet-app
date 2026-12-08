@@ -32,6 +32,7 @@ export interface EditorSnapshot {
   departureLocal?: string;
   fitness: Fitness;
   surface: Surface;
+  selectedBikeId: string | null;
 }
 export const newIdentity = () => ({ id: crypto.randomUUID(), createdAt: new Date().toISOString() });
 export function initialEditor(): EditorSnapshot {
@@ -53,6 +54,7 @@ export function initialEditor(): EditorSnapshot {
     stopsMinutes: 0,
     fitness: 'regular',
     surface: 'unknown',
+    selectedBikeId: null,
   };
 }
 export function validateSnapshot(value: unknown): asserts value is EditorSnapshot {
@@ -82,7 +84,9 @@ export function validateSnapshot(value: unknown): asserts value is EditorSnapsho
     (s.fitness !== undefined && !isFitness(s.fitness)) ||
     (s.surface !== undefined && !isSurface(s.surface)) ||
     (s.routingOptions !== undefined && !validRoutingOptions(s.routingOptions)) ||
-    (s.routeStale !== undefined && typeof s.routeStale !== 'boolean')
+    (s.routeStale !== undefined && typeof s.routeStale !== 'boolean') ||
+    (s.selectedBikeId !== undefined &&
+      !(s.selectedBikeId === null || (typeof s.selectedBikeId === 'string' && s.selectedBikeId.trim())))
   )
     throw new Error('Invalid draft data.');
   if (
@@ -142,6 +146,7 @@ export function migrateSnapshot(value: unknown): EditorSnapshot {
     surface: value.surface ?? 'unknown',
     routingOptions: normalizeRoutingOptions(value.routingOptions),
     routeStale: value.routeStale ?? false,
+    selectedBikeId: value.selectedBikeId ?? null,
   };
   if (snapshot.result && !isRouteResultCurrent(snapshot)) snapshot.routeStale = true;
   return snapshot;

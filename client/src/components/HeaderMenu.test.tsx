@@ -31,6 +31,7 @@ function setup(
   const actions = {
     onNewRoute: vi.fn(),
     onLibrary: vi.fn(),
+    onGarage: vi.fn(),
     onHelp: vi.fn(),
     onConnections: vi.fn(),
     onPwa: vi.fn(),
@@ -178,6 +179,7 @@ it('groups the direct route action and menu trigger, and focuses the first menu 
   expect(screen.getByRole('menu')).toHaveAttribute('data-keyboard-navigation', 'false');
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
     'My routes',
+    'Bicycle garage',
     'Connections',
     'Settings',
     'App on this device',
@@ -277,6 +279,7 @@ it.each([false, true])(
         <HeaderMenu
           onNewRoute={vi.fn()}
           onLibrary={vi.fn()}
+          onGarage={vi.fn()}
           onHelp={vi.fn()}
           onConnections={vi.fn()}
           onPwa={vi.fn()}
@@ -389,6 +392,7 @@ it('does not steal focus from a dialog opened by a menu action and restores its 
         <HeaderMenu
           onNewRoute={() => setOpen(true)}
           onLibrary={() => setOpen(true)}
+          onGarage={() => setOpen(true)}
           onHelp={() => setOpen(true)}
           onConnections={() => setOpen(true)}
           onPwa={() => setOpen(true)}

@@ -25,6 +25,8 @@ import {
 import { toast } from 'sonner';
 import { CHAT_CONDITION_LENGTH, CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
 import { buildAiRouteContext, type AiReviewTiming } from '../domain/aiReview';
+import type { AiGarageBike } from '../domain/bike';
+import { bikeTypeLabelKey } from './BikeTypeIcon';
 import type { AiComparisonRoute } from '../domain/comparison';
 import { formatDistance, formatDuration } from '../domain/format';
 import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
@@ -152,6 +154,7 @@ export function AiRouteChat({
   onShowOnMap,
   planning,
   comparisonRoutes,
+  garageBikes,
   id = 'ai-route-chat',
 }: {
   connection: AiConnectionState;
@@ -162,6 +165,7 @@ export function AiRouteChat({
 } & (
   | {
       comparisonRoutes?: never;
+      garageBikes?: never;
       route: PlannedRoute | null;
       waypoints: readonly Waypoint[];
       timing: AiReviewTiming | null;
@@ -179,6 +183,18 @@ export function AiRouteChat({
     }
   | {
       comparisonRoutes: readonly AiComparisonRoute[];
+      garageBikes?: never;
+      route?: never;
+      waypoints?: never;
+      timing?: never;
+      stopsMinutes?: never;
+      onClearMap?: never;
+      onShowOnMap?: never;
+      planning?: never;
+    }
+  | {
+      garageBikes: readonly AiGarageBike[];
+      comparisonRoutes?: never;
       route?: never;
       waypoints?: never;
       timing?: never;
@@ -189,8 +205,16 @@ export function AiRouteChat({
     }
 )) {
   const { t, i18n } = useTranslation();
-  const title = comparisonRoutes ? t('Comparison chat') : t('Route chat');
-  const errorToast = comparisonRoutes ? 'comparison-chat-error' : 'route-chat-error';
+  const title = garageBikes
+    ? t('Garage chat')
+    : comparisonRoutes
+      ? t('Comparison chat')
+      : t('Route chat');
+  const errorToast = garageBikes
+    ? 'garage-chat-error'
+    : comparisonRoutes
+      ? 'comparison-chat-error'
+      : 'route-chat-error';
   const [expanded, setExpanded] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [editConditions, setEditConditions] = useState(false);
@@ -224,6 +248,7 @@ export function AiRouteChat({
     online,
     planning?.points,
     comparisonRoutes,
+    garageBikes,
   );
   const provider = AI_PROVIDERS[connection.provider].label;
   const modelLabel = Object.hasOwn(chatModelLabels, connection.model)
@@ -319,7 +344,12 @@ export function AiRouteChat({
   const stopCount = planning?.points.length ?? 0;
   const showSuggestions =
     hasContext && !turns.length && !pending && !chat.stale && !error && !reversedPreview;
-  const suggestions = comparisonRoutes
+  const suggestions = garageBikes
+    ? [
+        { Icon: CircleHelp, question: t('What maintenance should I plan next?') },
+        { Icon: Route, question: t('How does this bike type affect pacing?') },
+      ]
+    : comparisonRoutes
     ? [
         { Icon: Route, question: t('What are the main trade-offs between these routes?') },
         { Icon: Mountain, question: t('Which route is a better fit if I want less climbing?') },
@@ -739,7 +769,37 @@ export function AiRouteChat({
         {!online && (
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
         )}
-        {comparisonRoutes ? (
+        {garageBikes ? (
+          <details className="route-chat-context">
+            <summary>
+              <span className="route-chat-context-icon" aria-hidden="true">
+                <Route size={16} />
+              </span>
+              <span className="route-chat-context-label">{t('Garage context')}</span>
+              <ChevronDown className="route-chat-context-chevron" size={16} aria-hidden="true" />
+            </summary>
+            <div className="route-chat-context-body">
+              <p className="route-chat-context-note">
+                {t('This summary is included with each message.')}
+              </p>
+              <ul className="comparison-chat-facts">
+                {garageBikes.map((bike) => (
+                  <li key={`${bike.name}:${bike.type}`}>
+                    <strong>{bike.name}</strong>
+                    {' · '}
+                    {t(bikeTypeLabelKey(bike.type))}
+                    {' · '}
+                    {t('{{speed}} km/h', { speed: formatNumber(bike.speedKmh) })}
+                    {' · '}
+                    {t('{{count}} maintenance entries', {
+                      count: formatNumber(bike.maintenanceCount),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </details>
+        ) : comparisonRoutes ? (
           <details className="route-chat-context">
             <summary>
               <span className="route-chat-context-icon" aria-hidden="true">
@@ -844,9 +904,11 @@ export function AiRouteChat({
                   {t(
                     chat.connectionChanged
                       ? 'AI connection changed'
-                      : comparisonRoutes
-                        ? 'Comparison changed'
-                        : 'Route changed',
+                      : garageBikes
+                        ? 'Garage changed'
+                        : comparisonRoutes
+                          ? 'Comparison changed'
+                          : 'Route changed',
                   )}
                 </strong>
               </p>
@@ -854,7 +916,7 @@ export function AiRouteChat({
                 {hasContext
                   ? chat.connectionChanged
                     ? t('A new chat starts without the previous conversation.')
-                    : comparisonRoutes
+                    : garageBikes || comparisonRoutes
                       ? t('Earlier replies remain visible but are not sent.')
                       : t(
                           'Earlier replies remain visible but are not sent or used for map changes.',
@@ -878,9 +940,11 @@ export function AiRouteChat({
                 {t(
                   chat.connectionChanged
                     ? 'Start new chat'
-                    : comparisonRoutes
-                      ? 'Continue with updated comparison'
-                      : 'Continue with updated route',
+                    : garageBikes
+                      ? 'Continue with updated garage'
+                      : comparisonRoutes
+                        ? 'Continue with updated comparison'
+                        : 'Continue with updated route',
                 )}
               </Button>
             )}
@@ -893,7 +957,11 @@ export function AiRouteChat({
               aria-label={t('Your question')}
               aria-describedby={`${id}-disclosure`}
               placeholder={t(
-                comparisonRoutes ? 'Ask about these routes…' : 'Ask about this route…',
+                garageBikes
+                  ? 'Ask about your garage…'
+                  : comparisonRoutes
+                    ? 'Ask about these routes…'
+                    : 'Ask about this route…',
               )}
               maxLength={CHAT_QUESTION_LIMIT}
               value={chat.draft}

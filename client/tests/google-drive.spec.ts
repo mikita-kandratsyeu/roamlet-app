@@ -221,7 +221,7 @@ test('saves and restores a Google Drive copy without a password after explicit o
         expect(searchParams.get('protection')).toBe('none');
         bytes = route.request().postDataBuffer();
         if (!bytes) throw new Error('Expected backup JSON in the upload body');
-        expect(JSON.parse(bytes.toString('utf8'))).toMatchObject({ version: 1, routes: [] });
+        expect(JSON.parse(bytes.toString('utf8'))).toMatchObject({ version: 2, routes: [], bikes: [] });
         copy.size = bytes.length;
         return route.fulfill({ json: { backup: copy } });
       case 'list':

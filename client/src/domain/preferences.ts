@@ -31,6 +31,7 @@ export interface Preferences {
   stopsMinutes: number;
   fitness: Fitness;
   routingOptions: RoutingOptions;
+  selectedBikeId: string | null;
   socialExport: SocialExportPreferences;
   panelHidden: boolean;
   collapsed: boolean;
@@ -60,6 +61,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   stopsMinutes: 0,
   fitness: 'regular',
   routingOptions: { ...DEFAULT_ROUTING_OPTIONS },
+  selectedBikeId: null,
   socialExport: { ...DEFAULT_SOCIAL_EXPORT },
   panelHidden: false,
   collapsed: false,
@@ -87,6 +89,7 @@ const fields = [
   'stopsMinutes',
   'fitness',
   'routingOptions',
+  'selectedBikeId',
   'socialExport',
   'panelHidden',
   'collapsed',
@@ -125,6 +128,8 @@ function valid(value: Preferences): boolean {
     nonnegative(value.stopsMinutes) &&
     isFitness(value.fitness) &&
     validRoutingOptions(value.routingOptions) &&
+    (value.selectedBikeId === null ||
+      (typeof value.selectedBikeId === 'string' && value.selectedBikeId.trim() !== '')) &&
     validSocialExport(value.socialExport) &&
     typeof value.panelHidden === 'boolean' &&
     typeof value.collapsed === 'boolean' &&

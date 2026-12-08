@@ -67,6 +67,7 @@ export function StorageBackupDialog({
   const [generated, setGenerated] = useState(false);
   const [selected, setSelected] = useState('');
   const [mode, setMode] = useState<ConflictMode>('copy');
+  const [bikeMode, setBikeMode] = useState<ConflictMode>('copy');
   const [closeConfirm, setCloseConfirm] = useState(false);
   const keepWorking = useRef<HTMLButtonElement>(null);
   const busy = !!storage.operation || loading;
@@ -104,6 +105,7 @@ export function StorageBackupDialog({
     setPasswordTouched(false);
     setConfirmationTouched(false);
     setMode('copy');
+    setBikeMode('copy');
   }, [connection]);
 
   function close() {
@@ -428,6 +430,16 @@ export function StorageBackupDialog({
                       })}
                     </p>
                     <p>{t('{{count}} conflicting routes', { count: storage.preview.conflicts })}</p>
+                    <p>
+                      {t('{{count}} bikes to import', {
+                        count: storage.preview.backup.bikes.length,
+                      })}
+                    </p>
+                    <p>
+                      {t('{{count}} conflicting bikes', {
+                        count: storage.preview.bikeConflicts,
+                      })}
+                    </p>
                     <p>{t('Import changes only your library, not the route in the editor.')}</p>
                     <div className="connector-choice-field">
                       <span>{t('Conflicting routes')}</span>
@@ -443,6 +455,20 @@ export function StorageBackupDialog({
                         onChange={setMode}
                       />
                     </div>
+                    <div className="connector-choice-field">
+                      <span>{t('Conflicting bikes')}</span>
+                      <PlannerChoice<ConflictMode>
+                        label={t('Conflicting bikes')}
+                        value={bikeMode}
+                        disabled={busy}
+                        options={[
+                          { value: 'copy', label: 'Import bike copies' },
+                          { value: 'skip', label: 'Skip existing bikes' },
+                          { value: 'replace', label: 'Replace existing bikes' },
+                        ]}
+                        onChange={setBikeMode}
+                      />
+                    </div>
                     {mode === 'replace' && (
                       <p>
                         {t(
@@ -454,7 +480,10 @@ export function StorageBackupDialog({
                       <Button variant="outline" disabled={busy} onClick={storage.dismissPreview}>
                         {t('Cancel import')}
                       </Button>
-                      <Button disabled={busy} onClick={() => void storage.restore(mode)}>
+                      <Button
+                        disabled={busy}
+                        onClick={() => void storage.restore(mode, bikeMode)}
+                      >
                         {t('Import routes')}
                       </Button>
                     </div>

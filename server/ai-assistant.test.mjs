@@ -450,6 +450,59 @@ test('comparison chat sends only numbered saved metrics and never returns action
   assert.equal(upstream.length, 1);
 });
 
+test('garage chat sends only allowlisted bike facts and rejects mixed contexts', async () => {
+  const upstream = [];
+  const handler = createAiAssistantHandler({
+    enabled: () => true,
+    logger: () => {},
+    fetcher: async (_url, options) => {
+      upstream.push(JSON.parse(options.body).messages);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                text: 'Service the gravel bike chain soon.',
+                target: 'map',
+                plan: ['P1'],
+              }),
+            },
+          },
+        ],
+      });
+    },
+  });
+  const garageBikes = [
+    {
+      name: 'Gravel rig',
+      type: 'gravel',
+      speedKmh: 22,
+      maintenanceCount: 1,
+      recentMaintenance: [{ date: '2026-01-15', kind: 'chain', note: 'Waxed.' }],
+    },
+  ];
+  const messages = [{ role: 'user', content: 'What should I service next?' }];
+  const chat = { ...base, action: 'chat', language: 'en', garageBikes, messages };
+  assert.deepEqual((await request(handler, chat)).body, {
+    answer: { text: 'Service the gravel bike chain soon.', target: null },
+  });
+  const [system, ...dialogue] = upstream[0];
+  assert.match(system.content, /bicycle garage assistant/);
+  assert.deepEqual(JSON.parse(system.content.split('Garage facts: ')[1]), garageBikes);
+  assert.deepEqual(dialogue, messages);
+  for (const body of [
+    { ...chat, pointCount: 2 },
+    { ...chat, summary: review.summary },
+    { ...chat, comparisonRoutes: [{ activity: 'cycling', distanceMetres: 5000 }] },
+    { ...chat, garageBikes: [] },
+    { ...chat, garageBikes: [{ ...garageBikes[0], type: 'unicycle' }] },
+    { ...chat, garageBikes: [{ ...garageBikes[0], name: '' }] },
+  ]) {
+    assert.equal((await request(handler, body)).status, 400);
+  }
+  assert.equal(upstream.length, 1);
+});
+
 test('route chat only proposes known stops and accepts plain-text model replies without actions', async () => {
   let content = JSON.stringify({
     text: 'Start at the existing stop.',

@@ -1,5 +1,6 @@
 import { aiReviewSections, type AiReviewResult, type AiRouteSummary } from '../../domain/aiReview';
 import type { TimeScenarioComparison } from '../../domain/timeScenario';
+import type { AiGarageBike } from '../../domain/bike';
 import type { AiComparisonRoute } from '../../domain/comparison';
 import type { LocatedStop } from '../../domain/aiRoutePlan';
 import { isLocatedStop } from '../placeSearch';
@@ -64,8 +65,24 @@ export type AiOperation =
       messages: AiChatMessage[];
       conditions?: string[];
     } & (
-      | { summary: AiRouteSummary | null; pointCount?: number; comparisonRoutes?: never }
-      | { comparisonRoutes: readonly AiComparisonRoute[]; summary?: never; pointCount?: never }
+      | {
+          summary: AiRouteSummary | null;
+          pointCount?: number;
+          comparisonRoutes?: never;
+          garageBikes?: never;
+        }
+      | {
+          comparisonRoutes: readonly AiComparisonRoute[];
+          summary?: never;
+          pointCount?: never;
+          garageBikes?: never;
+        }
+      | {
+          garageBikes: readonly AiGarageBike[];
+          summary?: never;
+          pointCount?: never;
+          comparisonRoutes?: never;
+        }
     ));
 
 export function aiErrorMessage(error: unknown) {

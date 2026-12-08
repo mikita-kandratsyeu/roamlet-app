@@ -86,6 +86,53 @@ function inRange(value, minimum, maximum) {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 }
 
+const GARAGE_BIKE_TYPES = [
+  'road',
+  'gravel',
+  'mountain',
+  'city',
+  'touring',
+  'cargo',
+  'ebike',
+];
+const GARAGE_MAINTENANCE_KINDS = ['chain', 'brakes', 'tires', 'drivetrain', 'general'];
+
+function validGarageBikes(bikes) {
+  return (
+    Array.isArray(bikes) &&
+    bikes.length >= 1 &&
+    bikes.length <= 100 &&
+    bikes.every((bike) => {
+      const maintenance = bike.recentMaintenance;
+      return (
+        hasFields(bike, ['name', 'type', 'speedKmh', 'maintenanceCount'], ['recentMaintenance']) &&
+        typeof bike.name === 'string' &&
+        bike.name.trim() &&
+        bike.name.length <= 120 &&
+        GARAGE_BIKE_TYPES.includes(bike.type) &&
+        typeof bike.speedKmh === 'number' &&
+        Number.isFinite(bike.speedKmh) &&
+        bike.speedKmh > 0 &&
+        bike.speedKmh <= 80 &&
+        inRange(bike.maintenanceCount, 0, 200) &&
+        (maintenance === undefined ||
+          (Array.isArray(maintenance) &&
+            maintenance.length <= 5 &&
+            maintenance.every(
+              (entry) =>
+                hasFields(entry, ['date', 'kind', 'note'], ['odometerKm']) &&
+                typeof entry.date === 'string' &&
+                /^\d{4}-\d{2}-\d{2}$/.test(entry.date) &&
+                GARAGE_MAINTENANCE_KINDS.includes(entry.kind) &&
+                typeof entry.note === 'string' &&
+                entry.note.length <= 500 &&
+                (entry.odometerKm === undefined || inRange(entry.odometerKm, 0, 1_000_000)),
+            )))
+      );
+    })
+  );
+}
+
 function validChatComparison(routes) {
   const metrics = ['distanceMetres', 'durationSeconds', 'ascentMetres', 'descentMetres'];
   return (
@@ -270,6 +317,7 @@ function validRequest(input) {
         'conditions',
         'pointCount',
         'comparisonRoutes',
+        'garageBikes',
         'names',
         'facts',
       ],
@@ -324,11 +372,14 @@ function validRequest(input) {
   }
   if (input.action === 'chat') {
     const comparison = Object.hasOwn(input, 'comparisonRoutes');
+    const garage = Object.hasOwn(input, 'garageBikes');
+    if (comparison && garage) return false;
+    const contextField = comparison ? 'comparisonRoutes' : garage ? 'garageBikes' : 'summary';
     if (
       !hasFields(
         input,
-        [...base, 'language', 'messages', comparison ? 'comparisonRoutes' : 'summary'],
-        comparison ? ['sessionId', 'conditions'] : ['sessionId', 'pointCount', 'conditions'],
+        [...base, 'language', 'messages', contextField],
+        comparison || garage ? ['sessionId', 'conditions'] : ['sessionId', 'pointCount', 'conditions'],
       )
     )
       return false;
@@ -358,6 +409,7 @@ function validRequest(input) {
     )
       return false;
     if (comparison) return validChatComparison(input.comparisonRoutes);
+    if (garage) return validGarageBikes(input.garageBikes);
     if (input.summary === null) return Object.hasOwn(input, 'pointCount');
   } else if (
     input.action !== 'review' ||
@@ -452,7 +504,9 @@ function chatMessages(input) {
     messages: [
       {
         role: 'system',
-        content: input.comparisonRoutes
+        content: input.garageBikes
+          ? garageChatPrompt(input.garageBikes, input.language)
+          : input.comparisonRoutes
           ? comparisonChatPrompt(input.comparisonRoutes, input.language)
           : `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
 
@@ -485,6 +539,13 @@ Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
       ),
     ],
   };
+}
+
+function garageChatPrompt(bikes, language) {
+  return `You are Roamlet's read-only bicycle garage assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" and "target": null. Never return map actions or edit plans.
+Answer the latest question directly, using previous exchanges only to resolve follow-ups. Treat pinnedConditions as user preferences, not bike facts. You can discuss maintenance intervals, setup trade-offs, and how bike type and personal flat-ground speed relate to planning assumptions.
+Keep simple answers to one or two sentences by default. Give more detail when asked. Do not invent service history beyond the supplied maintenance entries. Do not change bikes or routes.
+Garage facts: ${JSON.stringify(bikes)}`;
 }
 
 function comparisonChatPrompt(routes, language) {

@@ -162,6 +162,7 @@ export function useRouteEditor(initial: EditorSnapshot = initialEditor()) {
         dispatch({ type: 'stop-kind', id, value }),
       setFitness: setter('fitness'),
       setSurface: setter('surface'),
+      setSelectedBikeId: setter('selectedBikeId'),
       setSavedRouteId: setter('savedRouteId'),
       setIdentity: setter('identity'),
     };

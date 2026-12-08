@@ -36,9 +36,10 @@ import {
   X,
 } from 'lucide-react';
 
+import type { Bike } from '../domain/bike';
 import type { PlannedRoute } from '../domain/types';
 import { isValidComparisonSelection, MAX_COMPARISON_ROUTES } from '../domain/comparison';
-import { listRoutes, saveRoute, deleteRoute, duplicateRoute } from '../domain/storage';
+import { listBikes, listRoutes, saveRoute, deleteRoute, duplicateRoute } from '../domain/storage';
 import { formatDistance } from '../domain/format';
 import { loadPreferences, savePreferences } from '../domain/preferences';
 import {
@@ -196,6 +197,7 @@ export function Library({
 }) {
   const { t } = useTranslation();
   const [routes, setRoutes] = useState<PlannedRoute[]>([]);
+  const [bikes, setBikes] = useState<Bike[]>([]);
   const [comparisonIds, setComparisonIds] = useState<string[]>([]);
   const comparisonHelpId = useId();
   // Resolve from the full library, not filtered cards, so edits and hidden selections stay current.
@@ -258,6 +260,7 @@ export function Library({
   const [invalidCount, setInvalidCount] = useState(0);
   const [backup, setBackup] = useState<RouteBackup | null>(null);
   const [conflictMode, setConflictMode] = useState<ConflictMode>('copy');
+  const [bikeConflictMode, setBikeConflictMode] = useState<ConflictMode>('copy');
   const [tags, setTags] = useState('');
   const [favorite, setFavorite] = useState(false);
   const hasFilters = !!(
@@ -363,11 +366,17 @@ export function Library({
     setLoadFailed(false);
     setInvalidCount(0);
     setError('');
-    listRoutes((count) => {
-      if (active) setInvalidCount(count);
-    })
-      .then((value) => {
-        if (active) setRoutes(value);
+    Promise.all([
+      listRoutes((count) => {
+        if (active) setInvalidCount(count);
+      }),
+      listBikes(),
+    ])
+      .then(([value, garage]) => {
+        if (active) {
+          setRoutes(value);
+          setBikes(garage);
+        }
       })
       .catch((error) => {
         if (active) {
@@ -398,7 +407,12 @@ export function Library({
       const result = await operation();
       if (action !== 'export') {
         setInvalidCount(0);
-        setRoutes(await listRoutes(setInvalidCount));
+        const [nextRoutes, nextBikes] = await Promise.all([
+          listRoutes(setInvalidCount),
+          listBikes(),
+        ]);
+        setRoutes(nextRoutes);
+        setBikes(nextBikes);
         setEditing(null);
         setDeleting(null);
         if (action === 'import') setBackup(null);
@@ -680,7 +694,10 @@ export function Library({
                 disabled={loading || busy || loadFailed || !routes.length}
                 onClick={() =>
                   void mutate(async () => {
-                    const blob = new Blob([exportBackup(routes)], { type: 'application/json' });
+                    const bikes = await listBikes();
+                    const blob = new Blob([exportBackup(routes, bikes)], {
+                      type: 'application/json',
+                    });
                     const url = URL.createObjectURL(blob);
                     const link = document.createElement('a');
                     try {
@@ -730,6 +747,7 @@ export function Library({
                   try {
                     setBackup(await readBackupFile(file));
                     setConflictMode('copy');
+                    setBikeConflictMode('copy');
                   } catch (error) {
                     setError(error instanceof Error ? error.message : 'Invalid library backup.');
                   } finally {
@@ -761,6 +779,14 @@ export function Library({
                       ).length,
                     })}
                   </p>
+                  <p>{t('{{count}} bikes to import', { count: backup.bikes.length })}</p>
+                  <p>
+                    {t('{{count}} conflicting bikes', {
+                      count: backup.bikes.filter((bike) =>
+                        bikes.some((existing) => existing.id === bike.id),
+                      ).length,
+                    })}
+                  </p>
                   <LibraryChoice
                     label={t('Conflicting routes')}
                     value={conflictMode}
@@ -770,6 +796,17 @@ export function Library({
                       { value: 'copy', label: t('Import copies') },
                       { value: 'skip', label: t('Skip existing routes') },
                       { value: 'replace', label: t('Replace existing routes') },
+                    ]}
+                  />
+                  <LibraryChoice
+                    label={t('Conflicting bikes')}
+                    value={bikeConflictMode}
+                    disabled={busy}
+                    onChange={(value) => setBikeConflictMode(value as ConflictMode)}
+                    options={[
+                      { value: 'copy', label: t('Import bike copies') },
+                      { value: 'skip', label: t('Skip existing bikes') },
+                      { value: 'replace', label: t('Replace existing bikes') },
                     ]}
                   />
                   <p>{t('Import changes only your library, not the route in the editor.')}</p>
@@ -786,13 +823,18 @@ export function Library({
                       disabled={busy}
                       onClick={() =>
                         void mutate(
-                          () => importBackup(backup, conflictMode),
+                          () => importBackup(backup, conflictMode, bikeConflictMode),
                           'import',
                           (result) =>
-                            t('Imported {{count}} routes; skipped {{skipped}}.', {
-                              count: result.imported,
-                              skipped: result.skipped,
-                            }),
+                            t(
+                              'Imported {{routes}} routes and {{bikes}} bikes; skipped {{skippedRoutes}} routes and {{skippedBikes}} bikes.',
+                              {
+                                routes: result.imported,
+                                bikes: result.bikesImported,
+                                skippedRoutes: result.skipped,
+                                skippedBikes: result.bikesSkipped,
+                              },
+                            ),
                         )
                       }
                     >

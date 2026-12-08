@@ -6,6 +6,7 @@ import {
   Check,
   CircleHelp,
   Library,
+  Warehouse,
   Monitor,
   Moon,
   Orbit,
@@ -45,6 +46,7 @@ const legalIcons = { 'Terms of use': FileText, 'Privacy policy': ShieldCheck };
 interface Props {
   onNewRoute: () => void;
   onLibrary: () => void;
+  onGarage: () => void;
   onHelp: () => void;
   onConnections: () => void;
   onPwa: () => void;
@@ -57,6 +59,7 @@ interface Props {
 export function HeaderMenu({
   onNewRoute,
   onLibrary,
+  onGarage,
   onHelp,
   onConnections,
   onPwa,
@@ -304,6 +307,10 @@ export function HeaderMenu({
                 </span>
               </>
             )}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onGarage)}>
+            <Warehouse size={18} aria-hidden="true" />
+            <span>{t('Bicycle garage')}</span>
           </DropdownMenuItem>
           <DropdownMenuItem
             className="header-menu-item"

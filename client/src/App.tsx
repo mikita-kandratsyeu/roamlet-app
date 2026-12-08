@@ -93,7 +93,10 @@ import { isRouteResultCurrent, routingCalculationKey } from './domain/editorRout
 import { DEFAULT_ROUTING_OPTIONS } from './domain/routingOptions';
 import { routeSectionSegments } from './domain/routeInsertion';
 type PlanningMode = 'point' | 'loop' | 'manual';
-import { saveRoute } from './domain/storage';
+import { bikeEditorPatch, type Bike } from './domain/bike';
+import { getBike, listBikes, saveRoute } from './domain/storage';
+import { bikeTypeLabelKey } from './components/BikeTypeIcon';
+import { Garage } from './components/Garage';
 import { checkRoutingConfiguration, routingProvider } from './services/routing';
 import { RouteMap } from './components/RouteMap';
 import './route-editing.css';
@@ -189,6 +192,7 @@ export default function App() {
     stopsMinutes: preferences.stopsMinutes,
     fitness: preferences.fitness,
     routingOptions: preferences.routingOptions,
+    selectedBikeId: preferences.selectedBikeId,
   }));
   const editor = useRouteEditor(editorInitial);
   const { importFile, importing, cancelImport } = useGpxImport(editor.snapshot);
@@ -222,7 +226,10 @@ export default function App() {
     setRoutingOptions,
     routeStale,
     setRouteStale,
+    selectedBikeId,
+    setSelectedBikeId,
   } = editor;
+  const [garageBikes, setGarageBikes] = useState<Bike[]>([]);
   const [panelHidden, setPanelHidden] = useState(preferences.panelHidden);
   const hidePlannerButton = useRef<HTMLButtonElement>(null);
   const showPlannerButton = useRef<HTMLButtonElement>(null);
@@ -285,12 +292,13 @@ export default function App() {
       setSelectedWaypointId(null);
   }, [waypoints, selectedWaypointId]);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [garageOpen, setGarageOpen] = useState(false);
   const [connectionsOpen, setConnectionsOpen] = useState(() =>
     ['github', 'google-drive', 'google-calendar'].includes(
       new URLSearchParams(window.location.search).get('connectors') || '',
     ),
   );
-  const secondaryScreenOpen = libraryOpen || connectionsOpen;
+  const secondaryScreenOpen = libraryOpen || garageOpen || connectionsOpen;
   const [comparisonRoutes, setComparisonRoutes] = useState<PlannedRoute[]>([]);
   const [climbSegments, setClimbSegments] = useState<Coordinate[][]>([]);
   const mainNavigation = useRef<HTMLElement>(null);
@@ -304,6 +312,22 @@ export default function App() {
   function closeLibrary() {
     setLibraryOpen(false);
   }
+  function openGarage() {
+    libraryReturnFocus.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setGarageOpen(true);
+  }
+  function closeGarage() {
+    setGarageOpen(false);
+    void listBikes()
+      .then(setGarageBikes)
+      .catch(() => undefined);
+  }
+  useEffect(() => {
+    void listBikes()
+      .then(setGarageBikes)
+      .catch(() => undefined);
+  }, []);
   function openConnections() {
     libraryReturnFocus.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -514,6 +538,7 @@ export default function App() {
             'stopsMinutes',
             'fitness',
             'routingOptions',
+            'selectedBikeId',
             'panelHidden',
             'collapsed',
           ].includes(key),
@@ -532,6 +557,7 @@ export default function App() {
         editor.routingAllowed.current = false;
         setActivity(next.activity);
         setRoutingOptions(next.routingOptions);
+        setSelectedBikeId(next.selectedBikeId);
       }
       setSpeeds(next.speeds);
       setStopsMinutes(next.stopsMinutes);
@@ -560,6 +586,7 @@ export default function App() {
     result,
     setActivity,
     setRoutingOptions,
+    setSelectedBikeId,
     setSpeeds,
     setStopsMinutes,
     setFitness,
@@ -569,6 +596,25 @@ export default function App() {
     setAutomaticMode,
     editor.routingAllowed,
   ]);
+  function selectGarageBike(value: string) {
+    if (value === '__none__') {
+      setSelectedBikeId(null);
+      savePreferences({ selectedBikeId: null });
+      return;
+    }
+    const bike = garageBikes.find((item) => item.id === value);
+    if (!bike) return;
+    const patch = bikeEditorPatch(bike, speeds, routingOptions);
+    setSelectedBikeId(patch.selectedBikeId);
+    setSpeeds(patch.speeds);
+    setRoutingOptions(patch.routingOptions);
+    setTimeSyncRevision((revision) => revision + 1);
+    savePreferences({
+      selectedBikeId: patch.selectedBikeId,
+      speeds: patch.speeds,
+      routingOptions: patch.routingOptions,
+    });
+  }
   function travelHistory(direction: 'undo' | 'redo') {
     if (drawingDetour) {
       detour[direction]();
@@ -831,12 +877,18 @@ export default function App() {
     searchInput.current?.clear();
     setSearchTarget(null);
   }
-  function openRoute(route: PlannedRoute) {
+  async function openRoute(route: PlannedRoute) {
     setTimeSyncRevision((revision) => revision + 1);
     request.current?.abort();
     setBusy(false);
     void writer.clear();
     setDraft(null);
+    const bike =
+      route.activity === 'cycling' && route.bikeId ? await getBike(route.bikeId) : undefined;
+    const routeRouting = route.routingOptions ?? DEFAULT_ROUTING_OPTIONS;
+    const bikePatch = bike
+      ? bikeEditorPatch(bike, editor.snapshot.speeds, routeRouting)
+      : null;
     editor.reset({
       ...editor.snapshot,
       surface: route.surface ?? 'unknown',
@@ -846,7 +898,12 @@ export default function App() {
       result: route,
       departureLocal: route.departureLocal,
       routeStale: false,
-      routingOptions: route.routingOptions ?? DEFAULT_ROUTING_OPTIONS,
+      routingOptions: bikePatch?.routingOptions ?? routeRouting,
+      selectedBikeId:
+        route.activity === 'cycling'
+          ? (bikePatch?.selectedBikeId ?? (route.bikeId ? null : loadPreferences().selectedBikeId))
+          : null,
+      speeds: bikePatch?.speeds ?? editor.snapshot.speeds,
       waypoints: route.waypoints,
       name: route.name,
       description: route.description,
@@ -874,6 +931,7 @@ export default function App() {
           description: description.trim(),
           activity,
           surface,
+          ...(activity === 'cycling' && selectedBikeId ? { bikeId: selectedBikeId } : {}),
           updatedAt: new Date().toISOString(),
         }
       : null;
@@ -1288,6 +1346,7 @@ export default function App() {
             <HeaderMenu
               onNewRoute={() => guard(newRoute)}
               onLibrary={openLibrary}
+              onGarage={openGarage}
               onConnections={openConnections}
               onHelp={() => setHelpOpen(true)}
               onPwa={() => setPwaOpen(true)}
@@ -1577,6 +1636,25 @@ export default function App() {
                     <div className="routing-preferences">
                       {activity === 'cycling' && (
                         <div className="routing-profile-field ui-tab-panel">
+                          <span className="personal-time-label">{t('Garage bike')}</span>
+                          <PlannerChoice
+                            label={t('Garage bike')}
+                            value={selectedBikeId ?? '__none__'}
+                            disabled={offlineAutomatic}
+                            options={[
+                              { value: '__none__', label: 'No garage bike' },
+                              ...garageBikes.map((bike) => ({
+                                value: bike.id,
+                                label:
+                                  bike.name.trim() || bikeTypeLabelKey(bike.type),
+                              })),
+                            ]}
+                            action={{
+                              label: 'Open garage',
+                              onSelect: openGarage,
+                            }}
+                            onChange={selectGarageBike}
+                          />
                           <span className="personal-time-label">{t('Cycling route profile')}</span>
                           <PlannerChoice
                             label={t('Cycling route profile')}
@@ -2486,6 +2564,14 @@ export default function App() {
           assistant={
             <AiConnection connection={aiConnection} onChange={setAiConnection} online={online} />
           }
+        />
+      )}
+      {garageOpen && (
+        <Garage
+          onClose={closeGarage}
+          online={online}
+          connection={aiConnection}
+          focusBikeId={selectedBikeId}
         />
       )}
       {libraryOpen && (

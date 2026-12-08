@@ -59,14 +59,18 @@ export function checkBackupBytes(bytes, unencrypted, status = 400) {
   } catch {
     throw new GithubError('invalid-data', status);
   }
-  if (
-    backup?.version !== 1 ||
-    !isBackupTimestamp(backup.exportedAt) ||
-    !Array.isArray(backup.routes) ||
-    backup.routes.length > 1000 ||
-    Object.keys(backup).length !== 3
-  )
-    throw new GithubError('invalid-data', status);
+  const keys = backup && typeof backup === 'object' ? Object.keys(backup) : [];
+  const routesOk =
+    Array.isArray(backup?.routes) && backup.routes.length <= 1000 && isBackupTimestamp(backup.exportedAt);
+  const v1 =
+    backup?.version === 1 && keys.length === 3 && routesOk;
+  const v2 =
+    backup?.version === 2 &&
+    keys.length === 4 &&
+    routesOk &&
+    Array.isArray(backup.bikes) &&
+    backup.bikes.length <= 100;
+  if (!v1 && !v2) throw new GithubError('invalid-data', status);
 }
 
 export function readUnencryptedUpload(params) {
