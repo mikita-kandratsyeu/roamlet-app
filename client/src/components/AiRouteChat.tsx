@@ -838,7 +838,7 @@ export function AiRouteChat({
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
         )}
         {garageBikes ? (
-          <details className="route-chat-context" open>
+          <details className="route-chat-context">
             <summary>
               <span className="route-chat-context-icon" aria-hidden="true">
                 <Route size={16} />

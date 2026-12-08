@@ -119,6 +119,12 @@ describe('Garage', () => {
     expect(garage.getAllByText(/selected garage bikes/).length).toBeGreaterThan(0);
     expect(garage.queryByRole('button', { name: 'Pinned conditions' })).not.toBeInTheDocument();
     expect(garage.queryByText(/pinned conditions/i)).not.toBeInTheDocument();
+    expect(
+      garage.queryByRole('group', {
+        name: 'Choose which bike is included with each message.',
+      }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(garage.getByRole('button', { name: /Garage context/ }));
     const choices = garage.getByRole('group', {
       name: 'Choose which bike is included with each message.',
     });
