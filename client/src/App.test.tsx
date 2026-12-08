@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import type { Coordinate } from './domain/types';
+import type { Coordinate, Waypoint } from './domain/types';
 import { act, fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import App from './App';
 import { version as appVersion } from '../../package.json';
@@ -12,9 +12,10 @@ import { ONBOARDING_KEY } from './hooks/useOnboarding';
 import { initialEditor } from './domain/editorSnapshot';
 import * as drafts from './domain/drafts';
 import { exportGpx, importGpx } from './domain/gpx';
+import { mergeWaypointsAlongTrack } from './domain/routeInsertion';
 import { savePreferences } from './domain/preferences';
 import { checkRoutingConfiguration } from './services/routing';
-import { importGpxFile } from './services/gpxImport';
+import { importGpxFile, orderGpxWaypointsInWorker } from './services/gpxImport';
 import i18n, { detectLanguage, LANGUAGE_KEY } from './i18n';
 vi.mock('./services/connectors/googleCalendar', async (original) => ({
   ...await original<typeof import('./services/connectors/googleCalendar')>(),
@@ -34,7 +35,10 @@ vi.mock('./services/routing', () => ({
   checkRoutingConfiguration: vi.fn().mockResolvedValue(true),
   routingProvider: provider,
 }));
-vi.mock('./services/gpxImport', () => ({ importGpxFile: vi.fn() }));
+vi.mock('./services/gpxImport', () => ({
+  importGpxFile: vi.fn(),
+  orderGpxWaypointsInWorker: vi.fn(),
+}));
 vi.mock('./components/ExportRouteMap', () => ({
   ExportRouteMap: () => <figure aria-label="Route map preview" />,
 }));
@@ -150,6 +154,14 @@ beforeEach(async () => {
   vi.clearAllMocks();
   vi.mocked(checkRoutingConfiguration).mockResolvedValue(true);
   vi.mocked(importGpxFile).mockReset().mockImplementation(async (file) => importGpx(await file.text()));
+  vi.mocked(orderGpxWaypointsInWorker).mockReset().mockImplementation(async (trackPoints, waypoints) => {
+    const track = trackPoints.map((coordinate) => ({
+      id: crypto.randomUUID(),
+      name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
+      coordinate,
+    }));
+    return mergeWaypointsAlongTrack(track, waypoints);
+  });
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
   };
@@ -619,7 +631,8 @@ describe('GPX file selection', () => {
     });
     fireEvent.click(within(reopenedDialog).getByRole('button', { name: 'Keep all GPX points' }));
 
-    await waitFor(() =>
+    await waitFor(() => {
+      expect(map).toHaveAttribute('data-manual', 'true');
       expect(map).toHaveAttribute(
         'data-geometry',
         JSON.stringify([
@@ -629,9 +642,8 @@ describe('GPX file selection', () => {
             [11.01, 47.01],
           ],
         ]),
-      ),
-    );
-    expect(map).toHaveAttribute('data-manual', 'true');
+      );
+    });
     expect(provider.calculateRoute).not.toHaveBeenCalled();
   });
 
@@ -668,6 +680,54 @@ describe('GPX file selection', () => {
     );
     expect(map).toHaveAttribute('data-manual', 'true');
     expect(provider.calculateRoute).not.toHaveBeenCalled();
+  });
+
+  it('shows worker progress and cancels point preparation when the dialog closes', async () => {
+    const xml =
+      '<gpx><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>';
+    const file = Object.assign(new File([xml], 'track.gpx'), { text: async () => xml });
+    let complete!: (points: Waypoint[]) => void;
+    let signal: AbortSignal | undefined;
+    vi.mocked(orderGpxWaypointsInWorker).mockImplementationOnce((_track, _waypoints, current) => {
+      signal = current;
+      return new Promise((resolve) => {
+        complete = resolve;
+      });
+    });
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Import GPX file'), { target: { files: [file] } });
+    const map = screen.getByTestId('map');
+    await waitFor(() =>
+      expect(map).toHaveAttribute('data-geometry', JSON.stringify(importGpx(xml).segments)),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit waypoints' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Convert GPX to an editable route?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep all GPX points' }));
+    const keepPoints = within(dialog).getByRole('button', { name: 'Keep all GPX points' });
+    expect(keepPoints).toBeDisabled();
+    expect(keepPoints.querySelector('.spin')).toBeInTheDocument();
+    expect(keepPoints).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    expect(
+      within(dialog).getByRole('button', { name: 'Route from start and finish' }),
+    ).toBeDisabled();
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Preparing manual route…');
+    expect(signal).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Convert GPX to an editable route?' })).toBeNull(),
+    );
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      complete([
+        { id: 'start', name: 'Start', coordinate: [11, 47] },
+        { id: 'finish', name: 'Finish', coordinate: [11.01, 47.01] },
+      ]);
+    });
+    expect(map).not.toHaveAttribute('data-manual', 'true');
+    expect(map).toHaveAttribute('data-geometry', JSON.stringify(importGpx(xml).segments));
   });
 
   it('disables point-preserving conversion when combined GPX points exceed the manual limit', async () => {

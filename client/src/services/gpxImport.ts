@@ -1,11 +1,31 @@
-import type { PlannedRoute } from '../domain/types';
+import { MANUAL_STOP_LIMIT } from '../domain/manualRoute';
+import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
 import i18n from '../i18n';
-import type { GpxImportRequest } from '../workers/gpxImport.protocol';
+import type { GpxWorkerRequest } from '../workers/gpxImport.protocol';
 
 const FAILURE_MESSAGE = 'Something went wrong. Please try again.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function isCoordinate(value: unknown): value is Coordinate {
+  return (
+    Array.isArray(value) &&
+    (value.length === 2 || value.length === 3) &&
+    value.every((part) => typeof part === 'number' && Number.isFinite(part)) &&
+    Math.abs(value[0]) <= 180 &&
+    Math.abs(value[1]) <= 90
+  );
+}
+
+function isWaypoint(value: unknown): value is Waypoint {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    isCoordinate(value.coordinate)
+  );
 }
 
 function isImportedRoute(value: unknown): value is PlannedRoute {
@@ -34,11 +54,15 @@ function isImportedRoute(value: unknown): value is PlannedRoute {
   );
 }
 
-export function importGpxFile(file: File, signal?: AbortSignal): Promise<PlannedRoute> {
+function runGpxWorker<T>(
+  request: GpxWorkerRequest,
+  parseSuccess: (response: Record<string, unknown>) => T | undefined,
+  signal?: AbortSignal,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     let worker: Worker | undefined;
     let settled = false;
-    const finish = (route?: PlannedRoute, error?: Error) => {
+    const finish = (value?: T, error?: Error) => {
       if (settled) return;
       settled = true;
       signal?.removeEventListener('abort', abort);
@@ -48,8 +72,9 @@ export function importGpxFile(file: File, signal?: AbortSignal): Promise<Planned
         worker.onmessageerror = null;
         worker.terminate();
       }
-      if (route) resolve(route);
-      else reject(error ?? new Error(FAILURE_MESSAGE));
+      if (error) reject(error);
+      else if (value !== undefined) resolve(value);
+      else reject(new Error(FAILURE_MESSAGE));
     };
     const abort = () => finish(undefined, new DOMException('GPX import cancelled.', 'AbortError'));
     if (signal?.aborted) {
@@ -69,12 +94,10 @@ export function importGpxFile(file: File, signal?: AbortSignal): Promise<Planned
       }
       worker.onmessage = (event: MessageEvent<unknown>) => {
         const response = event.data;
-        if (
-          isRecord(response) &&
-          response.status === 'success' &&
-          isImportedRoute(response.route)
-        ) {
-          finish(response.route);
+        if (isRecord(response) && response.status === 'success') {
+          const value = parseSuccess(response);
+          if (value !== undefined) finish(value);
+          else finish(undefined, new Error(FAILURE_MESSAGE));
         } else if (
           isRecord(response) &&
           response.status === 'error' &&
@@ -89,13 +112,36 @@ export function importGpxFile(file: File, signal?: AbortSignal): Promise<Planned
         finish(undefined, new Error(FAILURE_MESSAGE));
       };
       worker.onmessageerror = () => finish(undefined, new Error(FAILURE_MESSAGE));
-      const request: GpxImportRequest = {
-        file,
-        language: i18n.resolvedLanguage === 'ru' ? 'ru' : 'en',
-      };
       worker.postMessage(request);
     } catch {
       finish(undefined, new Error(FAILURE_MESSAGE));
     }
   });
+}
+
+export function importGpxFile(file: File, signal?: AbortSignal): Promise<PlannedRoute> {
+  return runGpxWorker(
+    { file, language: i18n.resolvedLanguage === 'ru' ? 'ru' : 'en' },
+    (response) => (isImportedRoute(response.route) ? response.route : undefined),
+    signal,
+  );
+}
+
+export function orderGpxWaypointsInWorker(
+  trackPoints: Coordinate[],
+  waypoints: Waypoint[],
+  signal?: AbortSignal,
+): Promise<Waypoint[]> {
+  return runGpxWorker(
+    { operation: 'order-waypoints', trackPoints, waypoints },
+    (response) =>
+      response.operation === 'order-waypoints' &&
+      Array.isArray(response.waypoints) &&
+      response.waypoints.length >= 2 &&
+      response.waypoints.length <= MANUAL_STOP_LIMIT &&
+      response.waypoints.every(isWaypoint)
+        ? response.waypoints
+        : undefined,
+    signal,
+  );
 }

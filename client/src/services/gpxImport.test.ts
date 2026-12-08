@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
-import type { PlannedRoute } from '../domain/types';
-import { importGpxFile } from './gpxImport';
+import type { Coordinate, PlannedRoute, Waypoint } from '../domain/types';
+import { importGpxFile, orderGpxWaypointsInWorker } from './gpxImport';
 
 const route: PlannedRoute = {
   id: 'imported',
@@ -76,6 +76,48 @@ describe('GPX worker import boundary', () => {
     expectCleaned(worker);
     expect(removeListener).toHaveBeenCalledWith('abort', expect.any(Function));
     controller.abort();
+    expectCleaned(worker);
+  });
+
+  it('orders track and standalone waypoints in the worker and validates its response', async () => {
+    const track: Waypoint[] = [
+      { id: 'start', name: 'Start', coordinate: [11, 47] },
+      { id: 'finish', name: 'Finish', coordinate: [11.01, 47.01] },
+    ];
+    const standalone: Waypoint[] = [{ id: 'stop', name: 'Stop', coordinate: [11.005, 47.005] }];
+    const signal = new AbortController().signal;
+    const result = orderGpxWaypointsInWorker(
+      track.map((point) => point.coordinate),
+      standalone,
+      signal,
+    );
+    const worker = latest();
+    expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({
+      operation: 'order-waypoints',
+      trackPoints: track.map((point) => point.coordinate),
+      waypoints: standalone,
+    });
+    const ordered = [track[0], standalone[0], track[1]];
+    worker.respond({ status: 'success', operation: 'order-waypoints', waypoints: ordered });
+    expect(await result).toEqual(ordered);
+    expectCleaned(worker);
+  });
+
+  it('rejects malformed waypoint results and terminates the worker when cancelled', async () => {
+    const track: Coordinate[] = [
+      [11, 47],
+      [11.01, 47.01],
+    ];
+    const invalid = orderGpxWaypointsInWorker(track, []);
+    latest().respond({ status: 'success', operation: 'order-waypoints', waypoints: [{}] });
+    await expect(invalid).rejects.toThrow(failure);
+    expectCleaned(latest());
+
+    const controller = new AbortController();
+    const pending = orderGpxWaypointsInWorker(track, [], controller.signal);
+    const worker = latest();
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expectCleaned(worker);
   });
 

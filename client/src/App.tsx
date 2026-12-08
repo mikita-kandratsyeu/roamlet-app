@@ -19,7 +19,7 @@ import { Alert } from './components/ui/alert';
 import { Card } from './components/ui/card';
 import { waypointKind } from './components/waypointStyle';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition, type ComponentProps } from 'react';
 import { useRouteEditor } from './hooks/useRouteEditor';
 import { usePointRouting } from './hooks/usePointRouting';
 import { useRoutingToast } from './hooks/useRoutingToast';
@@ -91,7 +91,7 @@ import {
 } from './domain/waypointLegs';
 import { isRouteResultCurrent, routingCalculationKey } from './domain/editorRouting';
 import { DEFAULT_ROUTING_OPTIONS } from './domain/routingOptions';
-import { mergeWaypointsAlongTrack, routeSectionSegments } from './domain/routeInsertion';
+import { routeSectionSegments } from './domain/routeInsertion';
 type PlanningMode = 'point' | 'loop' | 'manual';
 import {
   bikeEditorPatch,
@@ -210,7 +210,16 @@ export default function App() {
         : preferences.selectedBikeId,
   }));
   const editor = useRouteEditor(editorInitial);
-  const { importFile, importing, cancelImport } = useGpxImport(editor.snapshot);
+  const {
+    importFile,
+    importing,
+    cancelImport,
+    prepareManualRoute,
+    preparingManualRoute,
+    cancelManualRoutePreparation,
+  } = useGpxImport(editor.snapshot);
+  const [applyingManualRoute, startManualRouteTransition] = useTransition();
+  const preparingGpxRoute = preparingManualRoute || applyingManualRoute;
   const {
     activity,
     setActivity,
@@ -1170,6 +1179,23 @@ export default function App() {
       editor.setAutomaticMode('point');
     };
     if (source === 'gpx') {
+      const keepGpxPoints = async () => {
+        if (!canKeepGpxPoints || preparingGpxRoute) return;
+        try {
+          const points = await prepareManualRoute(trackPoints, result.waypoints);
+          if (!points) return;
+          startManualRouteTransition(() => {
+            invalidate();
+            setMode('manual');
+            setWaypoints(points);
+            setPlanningMode('manual');
+            editor.setAutomaticMode('point');
+            setConfirmation(null);
+          });
+        } catch (error) {
+          fail(errorMessage(error));
+        }
+      };
       setConfirmation({
         title: 'Convert GPX to an editable route?',
         text: 'Choose how to edit this GPX. Rebuilding a road/path route from its start and finish replaces the imported track. Keeping the track and GPX waypoints creates a local manual route; separate waypoints are inserted at their nearest positions along the track.',
@@ -1177,20 +1203,7 @@ export default function App() {
         action: editEndpoints,
         secondaryAction: {
           label: 'Keep all GPX points',
-          action: () => {
-            if (!canKeepGpxPoints) return;
-            const trackWaypoints = trackPoints.map((coordinate) => ({
-              id: crypto.randomUUID(),
-              name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
-              coordinate,
-            }));
-            const points = mergeWaypointsAlongTrack(trackWaypoints, result.waypoints);
-            invalidate();
-            setMode('manual');
-            setWaypoints(points);
-            setPlanningMode('manual');
-            editor.setAutomaticMode('point');
-          },
+          action: () => void keepGpxPoints(),
           disabled: !canKeepGpxPoints,
           description:
             'Keeping all GPX points is available for a single GPX segment and up to 2,000 combined track points and waypoints.',
@@ -2856,7 +2869,11 @@ export default function App() {
           title={t(confirmation.title)}
           compact
           initialFocusRef={confirmationCancel}
-          onClose={() => setConfirmation(null)}
+          dismissible={!(confirmation.secondaryAction && applyingManualRoute)}
+          onClose={() => {
+            if (confirmation.secondaryAction) cancelManualRoutePreparation();
+            setConfirmation(null);
+          }}
         >
           {confirmation.secondaryAction ? (
             <div className="confirmation-dialog-copy">
@@ -2864,6 +2881,11 @@ export default function App() {
               <p className="fine-print" id="confirmation-secondary-description">
                 {t(confirmation.secondaryAction.description)}
               </p>
+              {preparingGpxRoute && (
+                <p className="fine-print" role="status">
+                  {t('Preparing manual route…')}
+                </p>
+              )}
             </div>
           ) : (
             <p>{t(confirmation.text)}</p>
@@ -2884,21 +2906,23 @@ export default function App() {
             {confirmation.secondaryAction && (
               <Button
                 variant="outline"
-                disabled={confirmation.secondaryAction.disabled}
+                disabled={confirmation.secondaryAction.disabled || preparingGpxRoute}
+                aria-busy={preparingGpxRoute}
                 aria-describedby="confirmation-secondary-description"
                 onClick={() => {
                   const action = confirmation.secondaryAction?.action;
                   if (!action) return;
-                  setConfirmation(null);
                   action();
                 }}
               >
+                {preparingGpxRoute && <LoaderCircle className="spin" aria-hidden="true" />}
                 {t(confirmation.secondaryAction.label)}
               </Button>
             )}
             <Button
               variant="destructive"
               className="danger"
+              disabled={preparingGpxRoute}
               onClick={() => {
                 const action = confirmation.action;
                 setConfirmation(null);

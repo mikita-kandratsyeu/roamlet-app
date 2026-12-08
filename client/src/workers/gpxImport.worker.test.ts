@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { importGpx } from '../domain/gpx';
-import type { GpxImportResponse } from './gpxImport.protocol';
-import { runGpxImport } from './gpxImport.worker';
+import type { GpxImportResponse, GpxWorkerResponse } from './gpxImport.protocol';
+import { runGpxImport, runGpxWorker } from './gpxImport.worker';
 
 const fixture = `<g:gpx xmlns:g="http://www.topografix.com/GPX/1/1">
 <g:metadata><g:name> Hill &amp; lake 😀 </g:name><g:desc><![CDATA[&literal; <outside>]]></g:desc></g:metadata>
@@ -39,11 +39,45 @@ describe('GPX worker parsing', () => {
       segments: expected.segments,
       stats: expected.stats,
     });
+
     expect(result.waypoints.map(({ name, coordinate }) => ({ name, coordinate }))).toEqual(
       expected.waypoints.map(({ name, coordinate }) => ({ name, coordinate })),
     );
     expect(result.id).not.toBe(expected.id);
     expect(result.createdAt).toBe(result.updatedAt);
+  });
+
+  it('orders standalone waypoints along track points without changing their coordinates', async () => {
+    const response = await runGpxWorker({
+      operation: 'order-waypoints',
+      trackPoints: [
+        [11, 47],
+        [11.01, 47.01],
+      ],
+      waypoints: [{ id: 'stop', name: 'Stop', coordinate: [11.005, 47.005] }],
+    });
+    expect(response.status).toBe('success');
+    if ('operation' in response) {
+      expect(response.waypoints.map(({ name, coordinate }) => ({ name, coordinate }))).toEqual([
+        { name: '47.00000, 11.00000', coordinate: [11, 47] },
+        { name: 'Stop', coordinate: [11.005, 47.005] },
+        { name: '47.01000, 11.01000', coordinate: [11.01, 47.01] },
+      ]);
+    } else {
+      expect.unreachable('Expected ordered waypoints, not an imported route.');
+    }
+  });
+
+  it('rejects point-ordering requests that exceed the manual route limit', async () => {
+    const response = await runGpxWorker({
+      operation: 'order-waypoints',
+      trackPoints: Array.from({ length: 2000 }, (): [number, number] => [11, 47]),
+      waypoints: [{ id: 'extra', name: 'Extra', coordinate: [11, 47] }],
+    });
+    expect(response).toEqual({
+      status: 'error',
+      message: 'Choose between 2 and 2,000 points for a manual route.',
+    });
   });
 
   it.each(['en', 'ru'] as const)(
@@ -135,6 +169,38 @@ describe('GPX worker parsing', () => {
       if (failPost)
         postMessage.mockImplementationOnce(() => {
           throw new Error('DataCloneError');
+
+          it('dispatches waypoint ordering requests through the worker message listener', async () => {
+            const addEventListener =
+              vi.fn<(type: string, listener: (event: MessageEvent) => void) => void>();
+            const postMessage = vi.fn();
+            vi.stubGlobal('window', undefined);
+            vi.stubGlobal('document', undefined);
+            vi.stubGlobal('localStorage', undefined);
+            vi.stubGlobal('self', { addEventListener, postMessage });
+            await import('./gpxImport.worker');
+            const request = {
+              operation: 'order-waypoints' as const,
+              trackPoints: [
+                [11, 47],
+                [11.01, 47.01],
+              ],
+              waypoints: [{ id: 'stop', name: 'Stop', coordinate: [11.005, 47.005] }],
+            };
+            addEventListener.mock.calls[0][1](new MessageEvent('message', { data: request }));
+            await vi.waitFor(() => expect(postMessage).toHaveBeenCalledOnce());
+            const response = postMessage.mock.calls[0][0] as GpxWorkerResponse;
+            expect(response.status).toBe('success');
+            if ('operation' in response) {
+              expect(response.waypoints.map(({ name }) => name)).toEqual([
+                '47.00000, 11.00000',
+                'Stop',
+                '47.01000, 11.01000',
+              ]);
+            } else {
+              expect.unreachable('Expected ordered waypoints, not an imported route.');
+            }
+          });
         });
       vi.stubGlobal('window', undefined);
       vi.stubGlobal('document', undefined);

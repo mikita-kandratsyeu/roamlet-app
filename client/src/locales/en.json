@@ -851,6 +851,7 @@
   "Edit waypoints": "Edit waypoints",
   "Route from start and finish": "Route from start and finish",
   "Keep all GPX points": "Keep all GPX points",
+  "Preparing manual route…": "Preparing manual route…",
   "Choose how to edit this GPX. Rebuilding a road/path route from its start and finish replaces the imported track. Keeping the track and GPX waypoints creates a local manual route; separate waypoints are inserted at their nearest positions along the track.": "Choose how to edit this GPX. Rebuilding a road/path route from its start and finish replaces the imported track. Keeping the track and GPX waypoints creates a local manual route; separate waypoints are inserted at their nearest positions along the track.",
   "Keeping all GPX points is available for a single GPX segment and up to 2,000 combined track points and waypoints.": "Keeping all GPX points is available for a single GPX segment and up to 2,000 combined track points and waypoints.",
   "Calculating a real": "Calculating a",

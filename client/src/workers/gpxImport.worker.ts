@@ -1,5 +1,12 @@
 import { ensureGpxWorkerEnvironment } from './gpxImport.environment';
-import type { GpxImportRequest, GpxImportResponse } from './gpxImport.protocol';
+import { mergeWaypointsAlongTrack } from '../domain/routeInsertion';
+import { MANUAL_STOP_LIMIT } from '../domain/manualRoute';
+import type {
+  GpxImportRequest,
+  GpxImportResponse,
+  GpxWorkerRequest,
+  GpxWorkerResponse,
+} from './gpxImport.protocol';
 
 export async function runGpxImport(request: GpxImportRequest): Promise<GpxImportResponse> {
   try {
@@ -22,9 +29,35 @@ export async function runGpxImport(request: GpxImportRequest): Promise<GpxImport
   }
 }
 
+export async function runGpxWorker(request: GpxWorkerRequest): Promise<GpxWorkerResponse> {
+  if (!('operation' in request)) return runGpxImport(request);
+  try {
+    if (
+      request.trackPoints.length < 2 ||
+      request.trackPoints.length + request.waypoints.length > MANUAL_STOP_LIMIT
+    )
+      throw new Error('Choose between 2 and 2,000 points for a manual route.');
+    const track = request.trackPoints.map((coordinate) => ({
+      id: crypto.randomUUID(),
+      name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
+      coordinate,
+    }));
+    return {
+      status: 'success',
+      operation: 'order-waypoints',
+      waypoints: mergeWaypointsAlongTrack(track, request.waypoints),
+    };
+  } catch (error) {
+    return {
+      status: 'error',
+      message: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+    };
+  }
+}
+
 if (typeof document === 'undefined' && typeof self !== 'undefined') {
-  self.addEventListener('message', (event: MessageEvent<GpxImportRequest>) => {
-    void runGpxImport(event.data).then((response) => {
+  self.addEventListener('message', (event: MessageEvent<GpxWorkerRequest>) => {
+    void runGpxWorker(event.data).then((response) => {
       try {
         self.postMessage(response);
       } catch {

@@ -853,6 +853,7 @@
   "Edit waypoints": "Изменить точки",
   "Route from start and finish": "Маршрут от начала до конца",
   "Keep all GPX points": "Сохранить все точки GPX",
+  "Preparing manual route…": "Подготавливаем ручной маршрут…",
   "Choose how to edit this GPX. Rebuilding a road/path route from its start and finish replaces the imported track. Keeping the track and GPX waypoints creates a local manual route; separate waypoints are inserted at their nearest positions along the track.": "Выберите способ редактирования GPX. Перестроение маршрута по дорогам и тропам между началом и концом заменит импортированный трек. Сохранение трека и отдельных точек GPX создаст локальный ручной маршрут; точки будут вставлены по ближайшему месту вдоль трека.",
   "Keeping all GPX points is available for a single GPX segment and up to 2,000 combined track points and waypoints.": "Сохранить все точки можно для одного сегмента GPX и не более 2 000 точек трека и отдельных точек GPX.",
   "Calculating a real": "Рассчитываем",
