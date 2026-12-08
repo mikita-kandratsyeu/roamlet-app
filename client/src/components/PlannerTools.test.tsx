@@ -46,6 +46,22 @@ function controlledTools() {
     stops: screen.getByLabelText('Stops (minutes)'),
   };
 }
+it('hides cycling speed when a garage bike owns flat-ground speed', () => {
+  render(
+    <PlannerTools
+      speed={24}
+      stops={0}
+      activity="cycling"
+      lockCyclingSpeed
+      onSpeed={vi.fn()}
+      onStops={vi.fn()}
+    />,
+  );
+  expect(screen.queryByLabelText('Personal speed (km/h)')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Stops (minutes)')).toBeInTheDocument();
+  expect(screen.getByText(/garage bike/i)).toBeInTheDocument();
+});
+
 it('groups accessible text controls without duplicate history buttons', () => {
   const { container, speed, stops } = controlledTools();
   expect(container.querySelector('.personal-time-section')).toHaveAttribute('open');

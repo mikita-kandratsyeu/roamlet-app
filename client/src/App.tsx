@@ -93,7 +93,12 @@ import { isRouteResultCurrent, routingCalculationKey } from './domain/editorRout
 import { DEFAULT_ROUTING_OPTIONS } from './domain/routingOptions';
 import { routeSectionSegments } from './domain/routeInsertion';
 type PlanningMode = 'point' | 'loop' | 'manual';
-import { bikeEditorPatch, type Bike } from './domain/bike';
+import {
+  bikeEditorPatch,
+  cyclingProfileForBikeType,
+  cyclingProfileLabelKey,
+  type Bike,
+} from './domain/bike';
 import { getBike, listBikes, saveRoute } from './domain/storage';
 import { bikeTypeLabelKey } from './components/BikeTypeIcon';
 import { Garage } from './components/Garage';
@@ -230,6 +235,11 @@ export default function App() {
     setSelectedBikeId,
   } = editor;
   const [garageBikes, setGarageBikes] = useState<Bike[]>([]);
+  const selectedGarageBike = useMemo(
+    () => (selectedBikeId ? garageBikes.find((bike) => bike.id === selectedBikeId) : undefined),
+    [garageBikes, selectedBikeId],
+  );
+  const garageBikeLocksPlanner = activity === 'cycling' && Boolean(selectedGarageBike);
   const [panelHidden, setPanelHidden] = useState(preferences.panelHidden);
   const hidePlannerButton = useRef<HTMLButtonElement>(null);
   const showPlannerButton = useRef<HTMLButtonElement>(null);
@@ -1655,17 +1665,39 @@ export default function App() {
                             }}
                             onChange={selectGarageBike}
                           />
-                          <span className="personal-time-label">{t('Cycling route profile')}</span>
-                          <PlannerChoice
-                            label={t('Cycling route profile')}
-                            value={routingOptions.cyclingProfile ?? 'cycling-regular'}
-                            options={cyclingChoices}
-                            disabled={offlineAutomatic}
-                            onChange={(cyclingProfile) =>
-                              changeRoutingOptions({ ...routingOptions, cyclingProfile })
-                            }
-                          />
-                          {routingOptions.cyclingProfile === 'cycling-gravel' && (
+                          {garageBikeLocksPlanner && selectedGarageBike ? (
+                            <p className="garage-bike-planner-lock fine-print" role="status">
+                              {t(
+                                'Speed {{speed}} km/h and {{profile}} routing come from this garage bike. Change the bike type in the garage to switch profile.',
+                                {
+                                  speed: formatNumber(selectedGarageBike.speedKmh),
+                                  profile: t(
+                                    cyclingProfileLabelKey(
+                                      cyclingProfileForBikeType(selectedGarageBike.type),
+                                    ),
+                                  ),
+                                },
+                              )}
+                            </p>
+                          ) : (
+                            <>
+                              <span className="personal-time-label">
+                                {t('Cycling route profile')}
+                              </span>
+                              <PlannerChoice
+                                label={t('Cycling route profile')}
+                                value={routingOptions.cyclingProfile ?? 'cycling-regular'}
+                                options={cyclingChoices}
+                                disabled={offlineAutomatic}
+                                onChange={(cyclingProfile) =>
+                                  changeRoutingOptions({ ...routingOptions, cyclingProfile })
+                                }
+                              />
+                            </>
+                          )}
+                          {(garageBikeLocksPlanner
+                            ? cyclingProfileForBikeType(selectedGarageBike!.type)
+                            : routingOptions.cyclingProfile) === 'cycling-gravel' && (
                             <p className="fine-print" role="note">
                               {t(
                                 'Gravel uses the ORS mountain-biking profile. Surface suitability is not verified.',
@@ -2174,6 +2206,7 @@ export default function App() {
                 activity={activity}
                 fitness={fitness}
                 surface={surface}
+                lockCyclingSpeed={garageBikeLocksPlanner}
                 onFitness={(value) => {
                   setFitness(value);
                   if (waypoints.length || result) setDirty(true);

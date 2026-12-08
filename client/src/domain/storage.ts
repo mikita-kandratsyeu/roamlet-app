@@ -64,6 +64,15 @@ export async function countSavedRoutes(): Promise<number> {
   }
 }
 
+export async function countGarageBikes(): Promise<number> {
+  try {
+    const bikes = await routeDb.bikes.toArray();
+    return bikes.filter(isValidStoredBike).length;
+  } catch (cause) {
+    throw failure('load garage', cause);
+  }
+}
+
 export async function listRoutes(onInvalid?: (count: number) => void): Promise<PlannedRoute[]> {
   try {
     const routes = await routeDb.routes.toArray();

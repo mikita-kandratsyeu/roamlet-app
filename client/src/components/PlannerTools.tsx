@@ -61,6 +61,7 @@ export function PlannerTools({
   surface = 'unknown',
   onFitness = () => {},
   onSurface = () => {},
+  lockCyclingSpeed = false,
 }: {
   speed: number;
   stops: number;
@@ -73,10 +74,12 @@ export function PlannerTools({
   surface?: Surface;
   onFitness?: (value: Fitness) => void;
   onSurface?: (value: Surface) => void;
+  lockCyclingSpeed?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(initiallyOpen);
   const hiking = activity === 'hiking';
+  const hideCyclingSpeed = !hiking && lockCyclingSpeed;
   const { invalid: speedInvalid, ...speedField } = useDecimalField(
     hiking ? (speedToPace(speed) ?? speed) : speed,
     (value) => onSpeed(hiking ? paceToSpeed(value)! : value),
@@ -103,34 +106,39 @@ export function PlannerTools({
         </span>
       </summary>
       <div className="personal-time-fields">
-        <div className="personal-time-row" data-errors={speedInvalid || stopsInvalid || undefined}>
-          <div className="personal-time-field">
-            <Label htmlFor="personal-speed">
-              {t(hiking ? 'Walking pace (min/km)' : 'Personal speed (km/h)')}
-            </Label>
-            <Input
-              id="personal-speed"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              aria-invalid={speedInvalid || undefined}
-              aria-describedby={speedInvalid ? 'personal-speed-error' : 'personal-pace-help'}
-              {...speedField}
-            />
-            {speedInvalid && (
-              <p
-                id="personal-speed-error"
-                className="personal-time-error text-xs font-normal leading-[18px] text-destructive"
-                role="alert"
-              >
-                {t(
-                  hiking
-                    ? 'Enter a pace greater than 0.'
-                    : 'Enter a finite speed greater than zero.',
-                )}
-              </p>
-            )}
-          </div>
+        <div
+          className={`personal-time-row${hideCyclingSpeed ? ' personal-time-row--garage-speed-locked' : ''}`}
+          data-errors={speedInvalid || stopsInvalid || undefined}
+        >
+          {!hideCyclingSpeed && (
+            <div className="personal-time-field">
+              <Label htmlFor="personal-speed">
+                {t(hiking ? 'Walking pace (min/km)' : 'Personal speed (km/h)')}
+              </Label>
+              <Input
+                id="personal-speed"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                aria-invalid={speedInvalid || undefined}
+                aria-describedby={speedInvalid ? 'personal-speed-error' : 'personal-pace-help'}
+                {...speedField}
+              />
+              {speedInvalid && (
+                <p
+                  id="personal-speed-error"
+                  className="personal-time-error text-xs font-normal leading-[18px] text-destructive"
+                  role="alert"
+                >
+                  {t(
+                    hiking
+                      ? 'Enter a pace greater than 0.'
+                      : 'Enter a finite speed greater than zero.',
+                  )}
+                </p>
+              )}
+            </div>
+          )}
           <div className="personal-time-field">
             <Label htmlFor="stops-minutes">{t('Stops (minutes)')}</Label>
             <Input
@@ -173,7 +181,11 @@ export function PlannerTools({
         </div>
       </div>
       <p id="personal-pace-help" className="personal-time-help">
-        {t('Use your measured flat-ground average; fitness affects climbing and range.')}
+        {t(
+          hideCyclingSpeed
+            ? 'Flat-ground speed comes from the selected garage bike; fitness affects climbing and range.'
+            : 'Use your measured flat-ground average; fitness affects climbing and range.',
+        )}
       </p>
       <p className="personal-time-help">
         {t(

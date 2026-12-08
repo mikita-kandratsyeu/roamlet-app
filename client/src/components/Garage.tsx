@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ArrowLeft, BotMessageSquare, Pencil, Plus, Trash2, Warehouse } from 'lucide-react';
+import { ArrowLeft, BotMessageSquare, Pencil, Plus, Search, Star, Trash2, Warehouse } from 'lucide-react';
 import type { Bike } from '../domain/bike';
-import { buildAiGarageBikes } from '../domain/bike';
+import { bikeMatchesQuery, buildAiGarageBikes } from '../domain/bike';
 import { deleteBike, listBikes, saveBike } from '../domain/storage';
 import { formatNumber, translateMessage } from '../i18n';
 import type { AiConnectionState } from '../services/connectors/aiAssistant';
@@ -12,6 +12,8 @@ import { BikeEditorDialog } from './BikeEditorDialog';
 import { BikeTypeIcon, bikeTypeLabelKey } from './BikeTypeIcon';
 import { Dialog } from './Dialog';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
 import './Library.css';
 import './Garage.css';
 
@@ -29,6 +31,7 @@ export function Garage({
   const { t } = useTranslation();
   const back = useRef<HTMLButtonElement>(null);
   const chatTrigger = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const [bikes, setBikes] = useState<Bike[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -38,17 +41,44 @@ export function Garage({
   const [deleting, setDeleting] = useState<Bike | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatFocusId, setChatFocusId] = useState<string | null>(focusBikeId ?? null);
+  const [query, setQuery] = useState('');
+  const [favoriteOnly, setFavoriteOnly] = useState(false);
 
   const garageContext = useMemo(
     () => (connection ? buildAiGarageBikes(bikes, chatFocusId) : null),
     [bikes, chatFocusId, connection],
   );
   const showChat = Boolean(garageContext && garageContext.length > 0 && chatOpen);
+  const hasFilters = Boolean(query.trim() || favoriteOnly);
+
+  const filtered = useMemo(
+    () =>
+      bikes.filter((bike) => {
+        const typeLabel = t(bikeTypeLabelKey(bike.type));
+        return (
+          bikeMatchesQuery(bike, query, typeLabel) && (!favoriteOnly || bike.favorite)
+        );
+      }),
+    [bikes, favoriteOnly, query, t],
+  );
+
+  const bikeGroups = useMemo(() => {
+    const favorites = filtered.filter((bike) => bike.favorite);
+    const rest = filtered.filter((bike) => !bike.favorite);
+    return [
+      { label: t('Favorites'), heading: t('Favorites'), bikes: favorites },
+      {
+        label: t('Garage bikes'),
+        heading: favorites.length ? t('Other bikes') : null,
+        bikes: rest,
+      },
+    ].filter((group) => group.bikes.length > 0);
+  }, [filtered, t]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-  setLoadFailed(false);
+    setLoadFailed(false);
     void listBikes()
       .then((items) => {
         if (active) setBikes(items);
@@ -87,19 +117,138 @@ export function Garage({
     }
   }
 
+  async function toggleFavorite(bike: Bike) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await saveBike({ ...bike, favorite: !bike.favorite });
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to update garage.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function closeChat() {
     setChatOpen(false);
     chatTrigger.current?.focus({ preventScroll: true });
   }
 
+  function openEditor(bike: Bike) {
+    setChatFocusId(bike.id);
+    setEditing(bike);
+  }
+
+  function resetFilters() {
+    setQuery('');
+    setFavoriteOnly(false);
+    searchInput.current?.focus();
+  }
+
+  function renderBikeCard(bike: Bike) {
+    const title = bike.name.trim() || t(bikeTypeLabelKey(bike.type));
+    const selected =
+      focusBikeId === bike.id ||
+      chatFocusId === bike.id ||
+      (editing !== null && editing !== 'new' && editing.id === bike.id) ||
+      deleting?.id === bike.id;
+    return (
+      <li key={bike.id} className="library-route" data-selected={selected ? 'true' : undefined}>
+        <div className="library-activity-icon garage-bike-icon" aria-hidden="true">
+          <BikeTypeIcon type={bike.type} size={32} />
+        </div>
+        <Button
+          variant="ghost"
+          className="library-open library-route-body"
+          title={title}
+          disabled={busy}
+          onClick={() => openEditor(bike)}
+        >
+          <strong className="library-route-title" title={title}>
+            {title}
+          </strong>
+          <span className="library-route-facts">
+            <span className="library-route-meta">
+              <span className="library-activity">{t(bikeTypeLabelKey(bike.type))}</span>
+              <span className="library-distance">
+                {t('{{speed}} km/h', { speed: formatNumber(bike.speedKmh) })}
+              </span>
+              <span className="library-updated">
+                {t('{{count}} maintenance entries', {
+                  count: formatNumber(bike.maintenance.length),
+                })}
+              </span>
+            </span>
+          </span>
+          {bike.note.trim() && <span className="route-description">{bike.note.trim()}</span>}
+        </Button>
+        <div
+          className="library-actions"
+          role="group"
+          aria-label={t('Actions for {{name}}', { name: title })}
+        >
+          <Button
+            variant="ghost"
+            className="icon-button library-favorite-action"
+            disabled={busy}
+            title={t(bike.favorite ? 'Remove from favorites' : 'Add to favorites')}
+            aria-label={t(bike.favorite ? 'Remove from favorites' : 'Add to favorites')}
+            aria-pressed={bike.favorite ?? false}
+            onClick={() => void toggleFavorite(bike)}
+          >
+            <Star size={18} aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            className="icon-button"
+            disabled={busy}
+            aria-label={t('Edit bike')}
+            title={t('Edit bike')}
+            onClick={() => openEditor(bike)}
+          >
+            <Pencil size={18} aria-hidden="true" />
+          </Button>
+          {connection && (
+            <Button
+              variant="ghost"
+              className="icon-button"
+              disabled={busy}
+              aria-label={t('Garage chat')}
+              title={t('Garage chat')}
+              onClick={() => {
+                setChatFocusId(bike.id);
+                setChatOpen(true);
+              }}
+            >
+              <BotMessageSquare size={18} aria-hidden="true" />
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            className="icon-button"
+            disabled={busy}
+            data-destructive="true"
+            aria-label={t('Delete bike')}
+            title={t('Delete bike')}
+            onClick={() => setDeleting(bike)}
+          >
+            <Trash2 size={18} aria-hidden="true" />
+          </Button>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <section className="library-screen garage-screen" role="region" aria-label={t('Bicycle garage')}>
-      <header className="library-screen-header">
-        <div className="library-screen-heading">
+      <header className="library-screen-header garage-screen-header">
+        <div className="library-screen-heading garage-screen-heading">
           <Warehouse size={22} aria-hidden="true" />
           <h1>{t('Bicycle garage')}</h1>
         </div>
-        <nav className="comparison-screen-navigation" aria-label={t('Garage navigation')}>
+        <div className="garage-screen-header-actions" role="toolbar" aria-label={t('Garage navigation')}>
           {garageContext && garageContext.length > 0 && (
             <Button
               ref={chatTrigger}
@@ -115,117 +264,117 @@ export function Garage({
               <span>{t('Garage chat')}</span>
             </Button>
           )}
-          <Button
-            ref={back}
-            variant="ghost"
-            className="back-to-map-button"
-            onClick={onClose}
-            aria-label={t('Back to map')}
-            title={t('Back to map')}
-          >
+          <Button ref={back} variant="ghost" className="back-to-map-button" onClick={onClose}>
             <ArrowLeft size={18} aria-hidden="true" />
-            <span>{t('Back to map')}</span>
+            {t('Back to map')}
           </Button>
-        </nav>
+        </div>
       </header>
       <div
         className={`library-screen-scroll garage-screen-workspace${showChat ? ' garage-chat-open' : ''}`}
       >
-        <div>
-          <p className="library-screen-description">
+        <div className="route-library garage-library">
+          <p className="library-screen-description garage-screen-description">
             {t(
               'Store bikes on this device with personal flat-ground speed and maintenance notes. Choosing a bike in the planner fills in cycling speed and route profile.',
             )}
           </p>
-          <div className="library-toolbar">
-            <Button
-              variant="outline"
-              disabled={loading || busy || loadFailed}
-              onClick={() => setEditing('new')}
-            >
-              <Plus size={16} aria-hidden="true" />
-              {t('Add bike')}
-            </Button>
+          <div className="library-toolbar garage-toolbar">
+            {bikes.length > 0 && (
+              <Label className="library-search garage-search">
+                <Search size={18} aria-hidden="true" />
+                <Input
+                  ref={searchInput}
+                  aria-label={t('Search garage bikes')}
+                  placeholder={t('Find a bike in your garage…')}
+                  value={query}
+                  disabled={loading || busy || loadFailed}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </Label>
+            )}
+            <div className="garage-toolbar-actions">
+              {bikes.length > 0 && (
+                <Button
+                  variant="outline"
+                  className="library-favorite-filter"
+                  disabled={loading || busy || loadFailed}
+                  aria-pressed={favoriteOnly}
+                  onClick={() => setFavoriteOnly((value) => !value)}
+                >
+                  <Star size={16} aria-hidden="true" />
+                  {t('Favorites only')}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                className="library-open-action"
+                disabled={loading || busy || loadFailed}
+                onClick={() => setEditing('new')}
+              >
+                <Plus size={18} aria-hidden="true" />
+                {t('Add bike')}
+              </Button>
+            </div>
           </div>
           {error && (
-            <p className="connector-field-hint" role="alert">
+            <p className="error-inline" role="alert">
               {translateMessage(error)}
             </p>
           )}
-          {loading && <p role="status">{t('Loading garage…')}</p>}
-          {loadFailed && (
-            <p role="alert">{t('Unable to load garage bikes. Your saved bikes remain on this device.')}</p>
+          {loading && (
+            <p className="library-progress garage-progress" role="status">
+              {t('Loading garage…')}
+            </p>
           )}
-          {!loading && !loadFailed && bikes.length === 0 && (
-            <div className="garage-empty">
-              <p>{t('No bikes in your garage yet.')}</p>
+          {loading ? null : loadFailed ? (
+            <div className="library-empty library-load-error">
+              <Warehouse size={34} aria-hidden="true" />
+              <h3>{t('Unable to load garage bikes. Your saved bikes remain on this device.')}</h3>
+            </div>
+          ) : !bikes.length ? (
+            <div className="library-empty">
+              <Warehouse size={34} aria-hidden="true" />
+              <h3>{t('No bikes in your garage yet.')}</h3>
+              <p>
+                {t(
+                  'Add a bike with your flat-ground speed. The planner can apply it to new cycling routes.',
+                )}
+              </p>
               <Button variant="outline" onClick={() => setEditing('new')}>
-                <Plus size={16} aria-hidden="true" />
+                <Plus size={18} aria-hidden="true" />
                 {t('Add your first bike')}
               </Button>
             </div>
-          )}
-          {!loading && !loadFailed && bikes.length > 0 && (
-            <ul className="library-route-grid" aria-label={t('Garage bikes')}>
-              {bikes.map((bike) => (
-                <li key={bike.id} className="garage-bike-card">
-                  <div className="garage-bike-card-header">
-                    <BikeTypeIcon type={bike.type} />
-                    <div>
-                      <div className="garage-bike-card-title">
-                        {bike.name.trim() || t(bikeTypeLabelKey(bike.type))}
-                      </div>
-                      <span className="garage-bike-meta">
-                        <span>{t(bikeTypeLabelKey(bike.type))}</span>
-                        <span>{t('{{speed}} km/h', { speed: formatNumber(bike.speedKmh) })}</span>
-                        <span>
-                          {t('{{count}} maintenance entries', {
-                            count: formatNumber(bike.maintenance.length),
-                          })}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-                  <div className="garage-bike-actions">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => {
-                        setChatFocusId(bike.id);
-                        setEditing(bike);
-                      }}
-                    >
-                      <Pencil size={16} aria-hidden="true" />
-                      {t('Edit bike')}
-                    </Button>
-                    {connection && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => {
-                          setChatFocusId(bike.id);
-                          setChatOpen(true);
-                        }}
-                      >
-                        <BotMessageSquare size={16} aria-hidden="true" />
-                        {t('Garage chat')}
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setDeleting(bike)}
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                      {t('Delete bike')}
-                    </Button>
-                  </div>
-                </li>
+          ) : !filtered.length ? (
+            <div className="library-empty library-no-match">
+              <Search size={30} aria-hidden="true" />
+              <h3>{t('No bikes match your search.')}</h3>
+              <p>{t('Try another name or a word from the description.')}</p>
+              <Button variant="outline" disabled={!hasFilters} onClick={resetFilters}>
+                {t('Reset search and filters')}
+              </Button>
+            </div>
+          ) : (
+            <>
+              {hasFilters && (
+                <div className="library-summary" role="status">
+                  <span>{t('{{count}} matching bikes', { count: formatNumber(filtered.length) })}</span>
+                </div>
+              )}
+              {bikeGroups.map(({ label, heading, bikes: groupBikes }) => (
+                <div key={label} className="library-route-group">
+                  {heading && (
+                    <h2 className="library-route-group-heading">
+                      {heading} <span>{formatNumber(groupBikes.length)}</span>
+                    </h2>
+                  )}
+                  <ul className="library-list" aria-label={label} aria-busy={busy}>
+                    {groupBikes.map((bike) => renderBikeCard(bike))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </>
           )}
         </div>
         {showChat && garageContext && (

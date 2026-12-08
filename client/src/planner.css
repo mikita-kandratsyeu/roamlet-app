@@ -939,6 +939,15 @@
 .personal-time-row[data-errors='true'] {
   grid-template-rows: auto auto auto;
 }
+.personal-time-row--garage-speed-locked {
+  grid-template-columns: minmax(0, 1fr);
+}
+.personal-time-row--garage-speed-locked > .personal-time-field {
+  grid-row: span 2;
+}
+.personal-time-row--garage-speed-locked[data-errors='true'] > .personal-time-field {
+  grid-row: span 3;
+}
 .personal-time-field {
   display: grid;
   min-width: 0;

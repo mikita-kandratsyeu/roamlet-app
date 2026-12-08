@@ -24,6 +24,7 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 import { useActiveConnectionCount } from '../hooks/useActiveConnectionCount';
+import { useGarageBikeCount } from '../hooks/useGarageBikeCount';
 import { useSavedRouteCount } from '../hooks/useSavedRouteCount';
 import { formatNumber } from '../i18n';
 import {
@@ -72,7 +73,9 @@ export function HeaderMenu({
   const { theme, look, setTheme, setLook } = useTheme();
   const [open, setOpen] = useState(false);
   const savedRoutes = useSavedRouteCount(open);
+  const garageBikes = useGarageBikeCount(open);
   const savedRoutesId = useId();
+  const garageBikesId = useId();
   const routesCount =
     savedRoutes.status === 'ready' && savedRoutes.count > 0
       ? formatNumber(savedRoutes.count)
@@ -82,6 +85,16 @@ export function HeaderMenu({
       ? t('Saved routes: {{total}}', { total: routesCount })
       : savedRoutes.status === 'unavailable'
         ? t('Saved route count unavailable')
+        : null;
+  const bikesCount =
+    garageBikes.status === 'ready' && garageBikes.count > 0
+      ? formatNumber(garageBikes.count)
+      : null;
+  const bikesCountLabel =
+    bikesCount !== null
+      ? t('Garage bikes: {{total}}', { total: bikesCount })
+      : garageBikes.status === 'unavailable'
+        ? t('Garage bike count unavailable')
         : null;
   const connectionCount = useActiveConnectionCount(open && connectionStatus?.online === true);
   const countId = useId();
@@ -308,9 +321,28 @@ export function HeaderMenu({
               </>
             )}
           </DropdownMenuItem>
-          <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onGarage)}>
+          <DropdownMenuItem
+            className="header-menu-item"
+            aria-describedby={bikesCountLabel ? garageBikesId : undefined}
+            onSelect={() => activate(onGarage)}
+          >
             <Warehouse size={18} aria-hidden="true" />
             <span>{t('Bicycle garage')}</span>
+            {bikesCountLabel && (
+              <>
+                <Badge
+                  className="header-menu-count"
+                  variant="secondary"
+                  aria-hidden="true"
+                  title={bikesCountLabel}
+                >
+                  {bikesCount ?? '—'}
+                </Badge>
+                <span hidden id={garageBikesId}>
+                  {bikesCountLabel}
+                </span>
+              </>
+            )}
           </DropdownMenuItem>
           <DropdownMenuItem
             className="header-menu-item"

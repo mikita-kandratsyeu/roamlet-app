@@ -29,6 +29,7 @@ export interface Bike {
   speedKmh: number;
   note: string;
   maintenance: BikeMaintenanceEntry[];
+  favorite?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -117,6 +118,7 @@ export function validateBike(value: unknown): asserts value is Bike {
     bike.note.length > BIKE_LIMITS.noteLength ||
     !Array.isArray(bike.maintenance) ||
     bike.maintenance.length > BIKE_LIMITS.maintenancePerBike ||
+    (bike.favorite !== undefined && typeof bike.favorite !== 'boolean') ||
     typeof bike.createdAt !== 'string' ||
     !Number.isFinite(Date.parse(bike.createdAt)) ||
     typeof bike.updatedAt !== 'string' ||
@@ -136,7 +138,22 @@ export function withBikeDefaults(bike: Bike): Bike {
     ...bike,
     note: bike.note ?? '',
     maintenance: bike.maintenance ?? [],
+    favorite: bike.favorite ?? false,
   };
+}
+
+export function bikeMatchesQuery(bike: Bike, query: string, typeLabel: string): boolean {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return true;
+  const haystack = [
+    bike.name,
+    bike.note,
+    typeLabel,
+    ...bike.maintenance.flatMap((entry) => [entry.note, entry.kind, entry.date]),
+  ]
+    .join(' ')
+    .toLocaleLowerCase();
+  return haystack.includes(needle);
 }
 
 export function cyclingProfileForBikeType(type: BikeType): CyclingProfile {
@@ -150,6 +167,17 @@ export function cyclingProfileForBikeType(type: BikeType): CyclingProfile {
     default:
       return 'cycling-regular';
   }
+}
+
+const CYCLING_PROFILE_LABELS: Record<CyclingProfile, string> = {
+  'cycling-regular': 'Regular cycling',
+  'cycling-road': 'Road cycling',
+  'cycling-mountain': 'Mountain biking',
+  'cycling-gravel': 'Gravel cycling',
+};
+
+export function cyclingProfileLabelKey(profile: CyclingProfile): string {
+  return CYCLING_PROFILE_LABELS[profile];
 }
 
 export function newBike(partial?: Partial<Pick<Bike, 'name' | 'type' | 'speedKmh'>>): Bike {

@@ -7,7 +7,8 @@ import { LOOK_STORAGE_KEY, ThemeProvider, THEME_STORAGE_KEY } from '../theme';
 import { useRef, useState, type ComponentProps } from 'react';
 import { Dialog } from './Dialog';
 import { savePreferences, loadPreferences, PREFERENCES_KEY } from '../domain/preferences';
-import { deleteRoute, saveRoute } from '../domain/storage';
+import { newBike } from '../domain/bike';
+import { deleteBike, deleteRoute, saveBike, saveRoute } from '../domain/storage';
 
 beforeEach(() => {
   render(<Toaster />);
@@ -146,6 +147,22 @@ it('updates the local saved route count while open and hides it for an empty lib
     expect(screen.getByTitle('Saved routes: 1')).toHaveTextContent('1');
   } finally {
     await deleteRoute(id);
+  }
+  await waitFor(() => expect(item.querySelector('[data-slot="badge"]')).toBeNull());
+});
+
+it('updates the local garage bike count while open and hides it for an empty garage', async () => {
+  const bike = newBike({ name: 'Gravel rig', type: 'gravel', speedKmh: 23 });
+  const { user, trigger } = setup();
+  await user.click(trigger);
+  const item = screen.getByRole('menuitem', { name: /^Bicycle garage$/ });
+  expect(item.querySelector('[data-slot="badge"]')).toBeNull();
+  try {
+    await saveBike(bike);
+    await waitFor(() => expect(item).toHaveAccessibleDescription('Garage bikes: 1'));
+    expect(screen.getByTitle('Garage bikes: 1')).toHaveTextContent('1');
+  } finally {
+    await deleteBike(bike.id);
   }
   await waitFor(() => expect(item.querySelector('[data-slot="badge"]')).toBeNull());
 });

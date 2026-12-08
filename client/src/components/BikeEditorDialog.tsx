@@ -97,8 +97,19 @@ export function BikeEditorDialog({
   }
 
   return (
-    <Dialog title={t(initial ? 'Edit bike' : 'Add bike')} onClose={() => !busy && onClose()}>
-      <div className="garage-dialog-content library-dialog-content">
+    <Dialog
+      wide
+      title={t(initial ? 'Edit bike' : 'Add bike')}
+      onClose={() => !busy && onClose()}
+      footer={
+        <div className="button-row dialog-actions garage-dialog-footer">
+          <Button disabled={busy} onClick={() => void submit()}>
+            {t('Save bike')}
+          </Button>
+        </div>
+      }
+    >
+      <div className="route-library garage-dialog-content library-dialog-content">
         {error && (
           <p className="connector-field-hint" role="alert">
             {translateMessage(error)}
@@ -115,7 +126,7 @@ export function BikeEditorDialog({
             />
           </div>
           <div className="garage-editor-field">
-            <span className="personal-time-label">{t('Bike type')}</span>
+            <Label>{t('Bike type')}</Label>
             <PlannerChoice
               label={t('Bike type')}
               value={bike.type}
@@ -153,8 +164,14 @@ export function BikeEditorDialog({
         <section className="garage-maintenance" aria-label={t('Maintenance history')}>
           <div className="garage-maintenance-header">
             <h2>{t('Maintenance history')}</h2>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={addMaintenance}>
-              <Plus size={16} aria-hidden="true" />
+            <Button
+              type="button"
+              variant="outline"
+              className="library-open-action"
+              disabled={busy}
+              onClick={addMaintenance}
+            >
+              <Plus size={18} aria-hidden="true" />
               {t('Add maintenance entry')}
             </Button>
           </div>
@@ -175,7 +192,7 @@ export function BikeEditorDialog({
                     />
                   </div>
                   <div>
-                    <span className="personal-time-label">{t('Service type')}</span>
+                    <Label>{t('Service type')}</Label>
                     <PlannerChoice
                       label={t('Service type')}
                       value={entry.kind}
@@ -229,14 +246,6 @@ export function BikeEditorDialog({
             ))}
           </ul>
         </section>
-        <div className="button-row dialog-actions">
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-          <Button disabled={busy} onClick={() => void submit()}>
-            {t('Save bike')}
-          </Button>
-        </div>
       </div>
     </Dialog>
   );

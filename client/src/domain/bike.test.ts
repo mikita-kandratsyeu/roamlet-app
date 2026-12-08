@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAiGarageBikes,
+  bikeMatchesQuery,
   cyclingProfileForBikeType,
+  cyclingProfileLabelKey,
   newBike,
   validateBike,
   type Bike,
@@ -18,6 +20,7 @@ describe('bike model', () => {
     expect(cyclingProfileForBikeType('gravel')).toBe('cycling-gravel');
     expect(cyclingProfileForBikeType('mountain')).toBe('cycling-mountain');
     expect(cyclingProfileForBikeType('city')).toBe('cycling-regular');
+    expect(cyclingProfileLabelKey('cycling-road')).toBe('Road cycling');
   });
 
   it('rejects invalid maintenance dates and duplicate maintenance ids', () => {
@@ -43,6 +46,14 @@ describe('bike model', () => {
         ],
       }),
     ).toThrow();
+  });
+
+  it('defaults missing favorite flags and validates search matching', () => {
+    const item = newBike({ name: 'Weekend gravel', type: 'gravel' });
+    expect(item.favorite).toBe(false);
+    expect(bikeMatchesQuery({ ...item, note: 'Fast rollers' }, 'gravel', 'Gravel bike')).toBe(true);
+    expect(bikeMatchesQuery(item, 'mountain', 'Gravel bike')).toBe(false);
+    expect(() => validateBike({ ...item, favorite: 'yes' as unknown as boolean })).toThrow();
   });
 
   it('builds anonymous garage chat context from names and maintenance', () => {
