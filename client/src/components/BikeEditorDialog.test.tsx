@@ -50,9 +50,7 @@ describe('BikeEditorDialog', () => {
 
     await user.click(screen.getByLabelText('Service date'));
     const calendar = await screen.findByRole('grid');
-    await user.click(
-      within(calendar).getByRole('button', { name: 'Wednesday, June 3rd, 2026' }),
-    );
+    await user.click(within(calendar).getByRole('button', { name: 'Wednesday, June 3rd, 2026' }));
     await user.click(screen.getByRole('button', { name: 'Save bike' }));
 
     expect(onSave).toHaveBeenCalledWith(
