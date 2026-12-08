@@ -60,4 +60,21 @@ describe('Garage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop using Road fast for new routes' }));
     expect(screen.queryByText('Default for new routes')).not.toBeInTheDocument();
   });
+
+  it('opens a resizable garage chat beside the bike list', async () => {
+    listBikes.mockResolvedValue([newBike({ name: 'Road fast', type: 'road' })]);
+    render(
+      <Garage
+        onClose={vi.fn()}
+        online
+        connection={{ provider: 'openai', model: 'gpt-6-luna', key: 'test-key' }}
+      />,
+    );
+    await screen.findByText('Road fast');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Garage chat' })[0]);
+    const resize = screen.getByRole('separator', { name: 'Resize route chat' });
+    expect(resize).toHaveAttribute('aria-controls', 'ai-garage-chat');
+    expect(resize.parentElement).toHaveClass('garage-chat-open');
+    expect(resize.parentElement).toHaveStyle({ '--route-chat-extra-width': '0px' });
+  });
 });

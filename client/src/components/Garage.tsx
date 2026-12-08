@@ -16,6 +16,7 @@ import type { Bike } from '../domain/bike';
 import { bikeMatchesQuery, buildAiGarageBikes } from '../domain/bike';
 import { loadPreferences, PREFERENCES_CHANGE_EVENT, savePreferences } from '../domain/preferences';
 import { deleteBike, listBikes, saveBike } from '../domain/storage';
+import { useRouteChatResize } from '../hooks/useRouteChatResize';
 import { formatNumber, translateMessage } from '../i18n';
 import type { AiConnectionState } from '../services/connectors/aiAssistant';
 import { AiRouteChat } from './AiRouteChat';
@@ -55,6 +56,7 @@ export function Garage({
   const [query, setQuery] = useState('');
   const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [defaultBikeId, setDefaultBikeId] = useState(() => loadPreferences().defaultBikeId);
+  const chatResize = useRouteChatResize();
 
   const garageContext = useMemo(
     () => (connection ? buildAiGarageBikes(bikes, chatFocusId) : null),
@@ -290,9 +292,10 @@ export function Garage({
 
   return (
     <section
-      className="library-screen garage-screen"
+      className={`library-screen garage-screen${showChat ? ' garage-chat-open' : ''}`}
       role="region"
       aria-label={t('Bicycle garage')}
+      style={showChat ? chatResize.style : undefined}
     >
       <header className="library-screen-header garage-screen-header">
         <div className="library-screen-heading garage-screen-heading">
@@ -452,6 +455,15 @@ export function Garage({
           />
         )}
       </div>
+      {showChat && (
+        <div
+          {...chatResize.handle}
+          className="route-chat-resize"
+          aria-controls="ai-garage-chat"
+          aria-label={t('Resize route chat')}
+          title={t('Resize route chat')}
+        />
+      )}
       {editing && (
         <BikeEditorDialog
           bike={editing === 'new' ? undefined : editing}
