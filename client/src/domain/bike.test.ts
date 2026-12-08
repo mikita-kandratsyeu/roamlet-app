@@ -81,6 +81,7 @@ describe('bike model', () => {
       bike({
         name: 'Gravel rig',
         type: 'gravel',
+        note: '  38 mm tires  ',
         maintenance: [
           { id: '1', date: '2026-01-10', kind: 'chain', note: 'Waxed' },
           { id: '2', date: '2026-01-01', kind: 'brakes', note: 'Pads' },
@@ -91,6 +92,7 @@ describe('bike model', () => {
       expect.objectContaining({
         name: 'Gravel rig',
         type: 'gravel',
+        note: '38 mm tires',
         maintenanceCount: 2,
         recentMaintenance: [
           expect.objectContaining({ date: '2026-01-10', kind: 'chain' }),

@@ -215,6 +215,7 @@ export type AiGarageBike = {
   name: string;
   type: BikeType;
   speedKmh: number;
+  note?: string;
   maintenanceCount: number;
   recentMaintenance?: { date: string; kind: MaintenanceKind; note: string; odometerKm?: number }[];
 };
@@ -244,10 +245,12 @@ export function buildAiGarageBikes(
       : bikes;
   return selected.map((bike) => {
     const sorted = [...bike.maintenance].sort((a, b) => b.date.localeCompare(a.date));
+    const note = bike.note.trim();
     return {
       name: bike.name.trim() || bike.type,
       type: bike.type,
       speedKmh: Math.round(bike.speedKmh * 10) / 10,
+      ...(note && { note }),
       maintenanceCount: bike.maintenance.length,
       ...(sorted.length > 0 && {
         recentMaintenance: sorted.slice(0, 5).map((entry) => ({

@@ -74,7 +74,7 @@ describe('Garage', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Garage chat' })[0]);
     const resize = screen.getByRole('separator', { name: 'Resize route chat' });
     expect(resize).toHaveAttribute('aria-controls', 'ai-garage-chat');
-    expect(resize.parentElement).toHaveClass('garage-chat-open');
-    expect(resize.parentElement).toHaveStyle({ '--route-chat-extra-width': '0px' });
+    expect(resize.parentElement).toHaveClass('garage-screen-body', 'garage-chat-open');
+    expect(resize.closest('.garage-screen')).toHaveStyle({ '--route-chat-extra-width': '0px' });
   });
 });

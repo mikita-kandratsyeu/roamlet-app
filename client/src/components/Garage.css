@@ -8,6 +8,16 @@
   justify-content: flex-end;
   gap: 8px;
   flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.garage-screen-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 .garage-library .garage-screen-description {
@@ -27,13 +37,8 @@
   --route-chat-width: calc(clamp(310px, 29vw, 420px) + var(--route-chat-extra-width, 0px));
 }
 
-.garage-screen.garage-chat-open > .garage-screen-header,
-.garage-screen.garage-chat-open > .garage-screen-workspace {
+.garage-screen.garage-chat-open > .garage-screen-body > .garage-screen-workspace {
   margin-inline-end: var(--route-chat-width);
-}
-
-.garage-screen-workspace.garage-chat-open {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .garage-screen .garage-screen-workspace > .route-library.garage-library {
@@ -115,6 +120,28 @@
   flex-shrink: 0;
 }
 
+.route-library.garage-library .library-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  max-width: none;
+}
+
+.route-library.garage-library .library-actions .icon-button {
+  flex: 0 1 44px;
+  width: 44px;
+  min-width: 28px;
+  max-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
 .garage-default-badge {
   display: inline-flex;
   align-items: center;
@@ -143,7 +170,7 @@
   fill: currentColor;
 }
 
-.garage-screen-workspace.garage-chat-open > .route-library.garage-library {
+.garage-screen-body.garage-chat-open > .garage-screen-workspace > .route-library.garage-library {
   max-width: none;
   margin: 0;
 }
@@ -153,27 +180,14 @@
     --route-chat-width: max(360px, 34vw);
   }
 
-  .garage-screen.garage-chat-open > .route-chat-resize {
+  .garage-screen.garage-chat-open > .garage-screen-body > .route-chat-resize {
     display: none;
   }
 }
 
 @media (max-width: 700px) {
-  .garage-screen.garage-chat-open > .garage-screen-header,
-  .garage-screen.garage-chat-open > .garage-screen-workspace {
+  .garage-screen.garage-chat-open > .garage-screen-body > .garage-screen-workspace {
     margin-inline-end: 0;
-  }
-}
-
-@media (max-width: 700px) {
-  .garage-screen-header-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    max-width: 52%;
-  }
-
-  .garage-screen-header-actions .header-chat-trigger span {
-    display: none;
   }
 
   .garage-library .garage-toolbar {

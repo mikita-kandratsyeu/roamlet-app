@@ -345,41 +345,70 @@ export function AiRouteChat({
   const showSuggestions =
     hasContext && !turns.length && !pending && !chat.stale && !error && !reversedPreview;
   const suggestions = garageBikes
-    ? [
-        { Icon: CircleHelp, question: t('What maintenance should I plan next?') },
-        { Icon: Route, question: t('How does this bike type affect pacing?') },
-      ]
-    : comparisonRoutes
-    ? [
-        { Icon: Route, question: t('What are the main trade-offs between these routes?') },
-        { Icon: Mountain, question: t('Which route is a better fit if I want less climbing?') },
-      ]
-    : summary
+    ? garageBikes.length === 1
       ? [
           {
-            Icon: Clock3,
-            question: summary.details.totalRange
-              ? t('How much extra time should I allow?')
-              : t('What do the available time estimates cover?'),
+            Icon: CircleHelp,
+            question: t("Walk through this bike's service log and say what to check next."),
           },
-          summary.details.climbs?.largest
-            ? { Icon: Mountain, question: t('Where is the largest sustained climb?') }
-            : summary.details.stages && summary.details.stages.count > 1
-              ? { Icon: Route, question: t('Which stage is the longest?') }
-              : {
-                  Icon: CircleHelp,
-                  question: t('What information is missing from this route estimate?'),
-                },
+          {
+            Icon: Route,
+            question: t(
+              "Explain how this bike's type and flat-ground speed should change a planned ride.",
+            ),
+          },
+          {
+            Icon: Shield,
+            question: t('What is missing from this bike before I trust it for a long ride?'),
+          },
         ]
       : [
           {
-            Icon: MapPin,
-            question:
-              stopCount === 0
-                ? t('How do I set a start and finish?')
-                : t('How do I add a stop by coordinates?'),
+            Icon: CircleHelp,
+            question: t('Compare the service logs and say which bike needs attention first.'),
           },
-        ];
+          {
+            Icon: Route,
+            question: t(
+              "Explain how each bike's type and flat-ground speed should change a planned ride.",
+            ),
+          },
+          {
+            Icon: Shield,
+            question: t('What is missing from these bikes before I plan a long ride?'),
+          },
+        ]
+    : comparisonRoutes
+      ? [
+          { Icon: Route, question: t('What are the main trade-offs between these routes?') },
+          { Icon: Mountain, question: t('Which route is a better fit if I want less climbing?') },
+        ]
+      : summary
+        ? [
+            {
+              Icon: Clock3,
+              question: summary.details.totalRange
+                ? t('How much extra time should I allow?')
+                : t('What do the available time estimates cover?'),
+            },
+            summary.details.climbs?.largest
+              ? { Icon: Mountain, question: t('Where is the largest sustained climb?') }
+              : summary.details.stages && summary.details.stages.count > 1
+                ? { Icon: Route, question: t('Which stage is the longest?') }
+                : {
+                    Icon: CircleHelp,
+                    question: t('What information is missing from this route estimate?'),
+                  },
+          ]
+        : [
+            {
+              Icon: MapPin,
+              question:
+                stopCount === 0
+                  ? t('How do I set a start and finish?')
+                  : t('How do I add a stop by coordinates?'),
+            },
+          ];
   const disclosure = comparisonRoutes
     ? t(
         'Sending shares numbered route statistics, your message, pinned conditions and up to two recent exchanges with {{provider}}. Route names and coordinates are not included unless you type them. Verify AI advice independently.',
@@ -552,18 +581,29 @@ export function AiRouteChat({
           {showSuggestions && (
             <div className="route-chat-suggestions">
               <h3>
-                {comparisonRoutes
-                  ? t('What would you like to compare?')
-                  : summary
-                    ? t('What would you like to know about this route?')
-                    : t('Where should we start?')}
+                {garageBikes
+                  ? t('What should we look at in the garage?')
+                  : comparisonRoutes
+                    ? t('What would you like to compare?')
+                    : summary
+                      ? t('What would you like to know about this route?')
+                      : t('Where should we start?')}
               </h3>
-              {!summary && !comparisonRoutes && (
+              {garageBikes ? (
                 <p>
                   {t(
-                    'Choose stops on the map or type decimal coordinates as latitude, longitude (for example: 52.5200, 13.4050).',
+                    'Answers use the type, flat-ground speed and service log of the bikes shown here. They do not change a bike or a route.',
                   )}
                 </p>
+              ) : (
+                !summary &&
+                !comparisonRoutes && (
+                  <p>
+                    {t(
+                      'Choose stops on the map or type decimal coordinates as latitude, longitude (for example: 52.5200, 13.4050).',
+                    )}
+                  </p>
+                )
               )}
               {suggestions.map(({ question, Icon }) => (
                 <Button
@@ -794,6 +834,7 @@ export function AiRouteChat({
                     {t('{{count}} maintenance entries', {
                       count: formatNumber(bike.maintenanceCount),
                     })}
+                    {bike.note ? ` · ${bike.note}` : ''}
                   </li>
                 ))}
               </ul>

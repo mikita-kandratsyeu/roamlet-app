@@ -488,6 +488,8 @@ test('garage chat sends only allowlisted bike facts and rejects mixed contexts',
   });
   const [system, ...dialogue] = upstream[0];
   assert.match(system.content, /bicycle garage assistant/);
+  assert.match(system.content, /enough detail to act on it/);
+  assert.doesNotMatch(system.content, /one or two sentences/);
   assert.deepEqual(JSON.parse(system.content.split('Garage facts: ')[1]), garageBikes);
   assert.deepEqual(dialogue, messages);
   for (const body of [
@@ -497,6 +499,7 @@ test('garage chat sends only allowlisted bike facts and rejects mixed contexts',
     { ...chat, garageBikes: [] },
     { ...chat, garageBikes: [{ ...garageBikes[0], type: 'unicycle' }] },
     { ...chat, garageBikes: [{ ...garageBikes[0], name: '' }] },
+    { ...chat, garageBikes: [{ ...garageBikes[0], note: '   ' }] },
   ]) {
     assert.equal((await request(handler, body)).status, 400);
   }

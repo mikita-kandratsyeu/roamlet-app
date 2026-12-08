@@ -106,7 +106,11 @@ function validGarageBikes(bikes) {
     bikes.every((bike) => {
       const maintenance = bike.recentMaintenance;
       return (
-        hasFields(bike, ['name', 'type', 'speedKmh', 'maintenanceCount'], ['recentMaintenance']) &&
+        hasFields(
+          bike,
+          ['name', 'type', 'speedKmh', 'maintenanceCount'],
+          ['note', 'recentMaintenance'],
+        ) &&
         typeof bike.name === 'string' &&
         bike.name.trim() &&
         bike.name.length <= 120 &&
@@ -116,6 +120,8 @@ function validGarageBikes(bikes) {
         bike.speedKmh > 0 &&
         bike.speedKmh <= 80 &&
         inRange(bike.maintenanceCount, 0, 200) &&
+        (bike.note === undefined ||
+          (typeof bike.note === 'string' && bike.note.trim() && bike.note.length <= 2000)) &&
         (maintenance === undefined ||
           (Array.isArray(maintenance) &&
             maintenance.length <= 5 &&
@@ -380,7 +386,9 @@ function validRequest(input) {
       !hasFields(
         input,
         [...base, 'language', 'messages', contextField],
-        comparison || garage ? ['sessionId', 'conditions'] : ['sessionId', 'pointCount', 'conditions'],
+        comparison || garage
+          ? ['sessionId', 'conditions']
+          : ['sessionId', 'pointCount', 'conditions'],
       )
     )
       return false;
@@ -508,8 +516,8 @@ function chatMessages(input) {
         content: input.garageBikes
           ? garageChatPrompt(input.garageBikes, input.language)
           : input.comparisonRoutes
-          ? comparisonChatPrompt(input.comparisonRoutes, input.language)
-          : `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
+            ? comparisonChatPrompt(input.comparisonRoutes, input.language)
+            : `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
 
 Response: one JSON object, no code fence. Include plain-text "text", "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "edit" or "plan" only for a requested change. Use target only when the answer explicitly refers to that feature. Otherwise use null.
 
@@ -543,9 +551,12 @@ Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
 }
 
 function garageChatPrompt(bikes, language) {
-  return `You are Roamlet's read-only bicycle garage assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" and "target": null. Never return map actions or edit plans.
-Answer the latest question directly, using previous exchanges only to resolve follow-ups. Treat pinnedConditions as user preferences, not bike facts. You can discuss maintenance intervals, setup trade-offs, and how bike type and personal flat-ground speed relate to planning assumptions.
-Keep simple answers to one or two sentences by default. Give more detail when asked. Do not invent service history beyond the supplied maintenance entries. Do not change bikes or routes.
+  return `You are Roamlet's read-only bicycle garage assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" and "target": null. Never return map actions, edits or plans.
+Answer the latest question in enough detail to act on it. Use earlier exchanges only to resolve a follow-up. Treat pinnedConditions as user preferences, not bike facts.
+Start with the conclusion and name the bike or bikes it applies to. Then explain it from the supplied facts: type, personal flat-ground speed in km/h, the bike note when present, the maintenance count, and each listed service date, kind, note and odometer. Quote a date or note instead of turning it into a different service.
+Keep general cycling guidance separate from the log. A typical interval is guidance, not a recorded service and not a due date. If the log is empty or a date, kind, note or odometer is missing, say what is missing and how that limits the advice.
+Relate type and speed to planning. The speed is the user's flat-ground assumption, not a measured ride. The type selects the planner profile: road cycling, gravel cycling, mountain biking, or regular cycling. Do not invent distance, elevation, weather, wear, replacement dates or safety.
+Close with one concrete next check, or the single most useful fact that is still missing. Do not change bikes or routes, and do not claim a service was recorded unless it is in the facts.
 Garage facts: ${JSON.stringify(bikes)}`;
 }
 

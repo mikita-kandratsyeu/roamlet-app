@@ -328,121 +328,125 @@ export function Garage({
           </Button>
         </div>
       </header>
-      <div
-        className={`library-screen-scroll garage-screen-workspace${showChat ? ' garage-chat-open' : ''}`}
-      >
-        <div className="route-library garage-library">
-          <p className="library-screen-description garage-screen-description">
-            {t(
-              'Store bikes on this device with personal flat-ground speed and maintenance notes. Choosing a bike in the planner fills in cycling speed and route profile.',
-            )}
-          </p>
-          <div className="library-toolbar garage-toolbar">
-            {bikes.length > 0 && (
-              <Label className="library-search garage-search">
-                <Search size={18} aria-hidden="true" />
-                <Input
-                  ref={searchInput}
-                  aria-label={t('Search garage bikes')}
-                  placeholder={t('Find a bike in your garage…')}
-                  value={query}
-                  disabled={loading || busy || loadFailed}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </Label>
-            )}
-            <div className="garage-toolbar-actions">
+      <div className={`garage-screen-body${showChat ? ' garage-chat-open' : ''}`}>
+        <div className="library-screen-scroll garage-screen-workspace">
+          <div className="route-library garage-library">
+            <p className="library-screen-description garage-screen-description">
+              {t(
+                'Store bikes on this device with personal flat-ground speed and maintenance notes. Choosing a bike in the planner fills in cycling speed and route profile.',
+              )}
+            </p>
+            <div className="library-toolbar garage-toolbar">
               {bikes.length > 0 && (
+                <Label className="library-search garage-search">
+                  <Search size={18} aria-hidden="true" />
+                  <Input
+                    ref={searchInput}
+                    aria-label={t('Search garage bikes')}
+                    placeholder={t('Find a bike in your garage…')}
+                    value={query}
+                    disabled={loading || busy || loadFailed}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </Label>
+              )}
+              <div className="garage-toolbar-actions">
+                {bikes.length > 0 && (
+                  <Button
+                    variant="outline"
+                    className="library-favorite-filter"
+                    disabled={loading || busy || loadFailed}
+                    aria-pressed={favoriteOnly}
+                    onClick={() => setFavoriteOnly((value) => !value)}
+                  >
+                    <Star size={16} aria-hidden="true" />
+                    {t('Favorites only')}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
-                  className="library-favorite-filter"
+                  className="library-open-action"
                   disabled={loading || busy || loadFailed}
-                  aria-pressed={favoriteOnly}
-                  onClick={() => setFavoriteOnly((value) => !value)}
+                  onClick={() => setEditing('new')}
                 >
-                  <Star size={16} aria-hidden="true" />
-                  {t('Favorites only')}
+                  <Plus size={18} aria-hidden="true" />
+                  {t('Add bike')}
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                className="library-open-action"
-                disabled={loading || busy || loadFailed}
-                onClick={() => setEditing('new')}
-              >
-                <Plus size={18} aria-hidden="true" />
-                {t('Add bike')}
-              </Button>
+              </div>
             </div>
-          </div>
-          {defaultBike && (
-            <p className="garage-default-note" role="status">
-              {t('New cycling routes start with {{name}}.', {
-                name: defaultBike.name.trim() || t(bikeTypeLabelKey(defaultBike.type)),
-              })}
-            </p>
-          )}
-          {error && (
-            <p className="error-inline" role="alert">
-              {translateMessage(error)}
-            </p>
-          )}
-          {loading && (
-            <p className="library-progress garage-progress" role="status">
-              {t('Loading garage…')}
-            </p>
-          )}
-          {loading ? null : loadFailed ? (
-            <div className="library-empty library-load-error">
-              <Warehouse size={34} aria-hidden="true" />
-              <h3>{t('Unable to load garage bikes. Your saved bikes remain on this device.')}</h3>
-            </div>
-          ) : !bikes.length ? (
-            <div className="library-empty">
-              <Warehouse size={34} aria-hidden="true" />
-              <h3>{t('No bikes in your garage yet.')}</h3>
-              <p>
-                {t(
-                  'Add a bike with your flat-ground speed. The planner can apply it to new cycling routes.',
-                )}
+            {defaultBike && (
+              <p className="garage-default-note" role="status">
+                {t('New cycling routes start with {{name}}.', {
+                  name: defaultBike.name.trim() || t(bikeTypeLabelKey(defaultBike.type)),
+                })}
               </p>
-              <Button variant="outline" onClick={() => setEditing('new')}>
-                <Plus size={18} aria-hidden="true" />
-                {t('Add your first bike')}
-              </Button>
-            </div>
-          ) : !filtered.length ? (
-            <div className="library-empty library-no-match">
-              <Search size={30} aria-hidden="true" />
-              <h3>{t('No bikes match your search.')}</h3>
-              <p>{t('Try another name or a word from the description.')}</p>
-              <Button variant="outline" disabled={!hasFilters} onClick={resetFilters}>
-                {t('Reset search and filters')}
-              </Button>
-            </div>
-          ) : (
-            <>
-              {hasFilters && (
-                <div className="library-summary" role="status">
-                  <span>
-                    {t('{{count}} matching bikes', { count: formatNumber(filtered.length) })}
-                  </span>
-                </div>
-              )}
-              {bikeGroups.map(({ label, heading, bikes: groupBikes }) => (
-                <div key={label} className="library-route-group">
-                  {heading && (
-                    <h2 className="library-route-group-heading">
-                      {heading} <span>{formatNumber(groupBikes.length)}</span>
-                    </h2>
+            )}
+            {error && (
+              <p className="error-inline" role="alert">
+                {translateMessage(error)}
+              </p>
+            )}
+            {loading && (
+              <p className="library-progress garage-progress" role="status">
+                {t('Loading garage…')}
+              </p>
+            )}
+            {loading ? null : loadFailed ? (
+              <div className="library-empty library-load-error">
+                <Warehouse size={34} aria-hidden="true" />
+                <h3>{t('Unable to load garage bikes. Your saved bikes remain on this device.')}</h3>
+              </div>
+            ) : !bikes.length ? (
+              <div className="library-empty">
+                <Warehouse size={34} aria-hidden="true" />
+                <h3>{t('No bikes in your garage yet.')}</h3>
+                <p>
+                  {t(
+                    'Add a bike with your flat-ground speed. The planner can apply it to new cycling routes.',
                   )}
-                  <ul className="library-list garage-bike-list" aria-label={label} aria-busy={busy}>
-                    {groupBikes.map((bike) => renderBikeCard(bike))}
-                  </ul>
-                </div>
-              ))}
-            </>
-          )}
+                </p>
+                <Button variant="outline" onClick={() => setEditing('new')}>
+                  <Plus size={18} aria-hidden="true" />
+                  {t('Add your first bike')}
+                </Button>
+              </div>
+            ) : !filtered.length ? (
+              <div className="library-empty library-no-match">
+                <Search size={30} aria-hidden="true" />
+                <h3>{t('No bikes match your search.')}</h3>
+                <p>{t('Try another name or a word from the description.')}</p>
+                <Button variant="outline" disabled={!hasFilters} onClick={resetFilters}>
+                  {t('Reset search and filters')}
+                </Button>
+              </div>
+            ) : (
+              <>
+                {hasFilters && (
+                  <div className="library-summary" role="status">
+                    <span>
+                      {t('{{count}} matching bikes', { count: formatNumber(filtered.length) })}
+                    </span>
+                  </div>
+                )}
+                {bikeGroups.map(({ label, heading, bikes: groupBikes }) => (
+                  <div key={label} className="library-route-group">
+                    {heading && (
+                      <h2 className="library-route-group-heading">
+                        {heading} <span>{formatNumber(groupBikes.length)}</span>
+                      </h2>
+                    )}
+                    <ul
+                      className="library-list garage-bike-list"
+                      aria-label={label}
+                      aria-busy={busy}
+                    >
+                      {groupBikes.map((bike) => renderBikeCard(bike))}
+                    </ul>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
         </div>
         {showChat && garageContext && (
           <AiRouteChat
@@ -454,16 +458,16 @@ export function Garage({
             onClose={closeChat}
           />
         )}
+        {showChat && (
+          <div
+            {...chatResize.handle}
+            className="route-chat-resize"
+            aria-controls="ai-garage-chat"
+            aria-label={t('Resize route chat')}
+            title={t('Resize route chat')}
+          />
+        )}
       </div>
-      {showChat && (
-        <div
-          {...chatResize.handle}
-          className="route-chat-resize"
-          aria-controls="ai-garage-chat"
-          aria-label={t('Resize route chat')}
-          title={t('Resize route chat')}
-        />
-      )}
       {editing && (
         <BikeEditorDialog
           bike={editing === 'new' ? undefined : editing}
