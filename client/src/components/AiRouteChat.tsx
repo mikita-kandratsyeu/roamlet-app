@@ -25,7 +25,16 @@ import {
 import { toast } from 'sonner';
 import { CHAT_CONDITION_LENGTH, CHAT_QUESTION_LIMIT } from '../../../shared/ai-chat.mjs';
 import { buildAiRouteContext, type AiReviewTiming } from '../domain/aiReview';
-import type { AiGarageBike } from '../domain/bike';
+import type { AiGarageBike, BikeType } from '../domain/bike';
+
+type GarageChatChoice = {
+  id: string;
+  name: string;
+  type: BikeType;
+  speedKmh: number;
+  maintenanceCount: number;
+  note?: string;
+};
 import { bikeTypeLabelKey } from './BikeTypeIcon';
 import type { AiComparisonRoute } from '../domain/comparison';
 import { formatDistance, formatDuration } from '../domain/format';
@@ -155,6 +164,9 @@ export function AiRouteChat({
   planning,
   comparisonRoutes,
   garageBikes,
+  garageChoices = [],
+  garageFocusId = null,
+  onGarageFocus,
   id = 'ai-route-chat',
 }: {
   connection: AiConnectionState;
@@ -166,6 +178,9 @@ export function AiRouteChat({
   | {
       comparisonRoutes?: never;
       garageBikes?: never;
+      garageChoices?: never;
+      garageFocusId?: never;
+      onGarageFocus?: never;
       route: PlannedRoute | null;
       waypoints: readonly Waypoint[];
       timing: AiReviewTiming | null;
@@ -184,6 +199,9 @@ export function AiRouteChat({
   | {
       comparisonRoutes: readonly AiComparisonRoute[];
       garageBikes?: never;
+      garageChoices?: never;
+      garageFocusId?: never;
+      onGarageFocus?: never;
       route?: never;
       waypoints?: never;
       timing?: never;
@@ -194,6 +212,9 @@ export function AiRouteChat({
     }
   | {
       garageBikes: readonly AiGarageBike[];
+      garageChoices: readonly GarageChatChoice[];
+      garageFocusId: string | null;
+      onGarageFocus: (id: string | null) => void;
       comparisonRoutes?: never;
       route?: never;
       waypoints?: never;
@@ -810,34 +831,56 @@ export function AiRouteChat({
           <p role="status">{t('An internet connection is required to use the AI assistant.')}</p>
         )}
         {garageBikes ? (
-          <details className="route-chat-context">
+          <details className="route-chat-context" open>
             <summary>
               <span className="route-chat-context-icon" aria-hidden="true">
                 <Route size={16} />
               </span>
               <span className="route-chat-context-label">{t('Garage context')}</span>
+              <span className="garage-chat-context-choice">
+                {garageChoices.find((choice) => choice.id === garageFocusId)?.name ??
+                  t('All bikes')}
+              </span>
               <ChevronDown className="route-chat-context-chevron" size={16} aria-hidden="true" />
             </summary>
             <div className="route-chat-context-body">
-              <p className="route-chat-context-note">
-                {t('This summary is included with each message.')}
-              </p>
-              <ul className="comparison-chat-facts">
-                {garageBikes.map((bike) => (
-                  <li key={`${bike.name}:${bike.type}`}>
-                    <strong>{bike.name}</strong>
-                    {' · '}
-                    {t(bikeTypeLabelKey(bike.type))}
-                    {' · '}
-                    {t('{{speed}} km/h', { speed: formatNumber(bike.speedKmh) })}
-                    {' · '}
-                    {t('{{count}} maintenance entries', {
-                      count: formatNumber(bike.maintenanceCount),
-                    })}
-                    {bike.note ? ` · ${bike.note}` : ''}
-                  </li>
-                ))}
-              </ul>
+              <fieldset className="garage-chat-choices">
+                <legend>{t('Choose which bike is included with each message.')}</legend>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="garage-chat-choice"
+                  aria-pressed={garageFocusId === null}
+                  onClick={() => onGarageFocus?.(null)}
+                >
+                  {t('All bikes')}
+                </Button>
+                {garageChoices.map((choice) => {
+                  const typeLabel = t(bikeTypeLabelKey(choice.type));
+                  return (
+                    <Button
+                      key={choice.id}
+                      type="button"
+                      variant="ghost"
+                      className="garage-chat-choice"
+                      aria-pressed={garageFocusId === choice.id}
+                      onClick={() => onGarageFocus?.(choice.id)}
+                    >
+                      <span>
+                        <strong>{choice.name}</strong>
+                        {choice.name === typeLabel ? '' : ` · ${typeLabel}`}
+                        {' · '}
+                        {t('{{speed}} km/h', { speed: formatNumber(choice.speedKmh) })}
+                        {' · '}
+                        {t('{{count}} maintenance entries', {
+                          count: formatNumber(choice.maintenanceCount),
+                        })}
+                        {choice.note ? ` · ${choice.note}` : ''}
+                      </span>
+                    </Button>
+                  );
+                })}
+              </fieldset>
             </div>
           </details>
         ) : comparisonRoutes ? (

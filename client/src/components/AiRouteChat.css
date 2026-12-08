@@ -246,6 +246,54 @@
   font-size: var(--font-size-helper);
 }
 
+.route-chat-context summary:has(.garage-chat-context-choice) .route-chat-context-label {
+  flex: none;
+}
+
+.garage-chat-context-choice {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-chat-context:has(.garage-chat-choices) .route-chat-context-body {
+  max-height: min(36vh, 320px);
+}
+
+.garage-chat-choices {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.garage-chat-choices legend {
+  margin: 0 0 2px;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+}
+
+.garage-chat-choice {
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 10px;
+  white-space: normal;
+  text-align: start;
+}
+
+.garage-chat-choice[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
 .route-chat-log {
   display: grid;
   gap: 16px;

@@ -1556,6 +1556,8 @@
   "Unable to load garage bikes. Your saved bikes remain on this device.": "Unable to load garage bikes. Your saved bikes remain on this device.",
   "This removes the bike from your garage. Saved routes stay on this device.": "This removes the bike from your garage. Saved routes stay on this device.",
   "Garage bikes": "Garage bikes",
+  "All bikes": "All bikes",
+  "Choose which bike is included with each message.": "Choose which bike is included with each message.",
   "What should we look at in the garage?": "What should we look at in the garage?",
   "Answers use the type, flat-ground speed and service log of the bikes shown here. They do not change a bike or a route.": "Answers use the type, flat-ground speed and service log of the bikes shown here. They do not change a bike or a route.",
   "Walk through this bike's service log and say what to check next.": "Walk through this bike's service log and say what to check next.",

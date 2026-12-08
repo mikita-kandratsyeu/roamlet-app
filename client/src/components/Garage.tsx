@@ -52,15 +52,28 @@ export function Garage({
   const [editing, setEditing] = useState<Bike | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Bike | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatFocusId, setChatFocusId] = useState<string | null>(focusBikeId ?? null);
+  const [chatFocusId, setChatFocusId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [favoriteOnly, setFavoriteOnly] = useState(false);
   const [defaultBikeId, setDefaultBikeId] = useState(() => loadPreferences().defaultBikeId);
   const chatResize = useRouteChatResize();
 
+  const includedBikeId = bikes.some((bike) => bike.id === chatFocusId) ? chatFocusId : null;
   const garageContext = useMemo(
-    () => (connection ? buildAiGarageBikes(bikes, chatFocusId) : null),
-    [bikes, chatFocusId, connection],
+    () => (connection ? buildAiGarageBikes(bikes, includedBikeId) : null),
+    [bikes, includedBikeId, connection],
+  );
+  const garageChoices = useMemo(
+    () =>
+      bikes.map((bike) => ({
+        id: bike.id,
+        name: bike.name.trim() || t(bikeTypeLabelKey(bike.type)),
+        type: bike.type,
+        speedKmh: bike.speedKmh,
+        maintenanceCount: bike.maintenance.length,
+        ...(bike.note.trim() && { note: bike.note.trim() }),
+      })),
+    [bikes, t],
   );
   const showChat = Boolean(garageContext && garageContext.length > 0 && chatOpen);
   const hasFilters = Boolean(query.trim() || favoriteOnly);
@@ -455,6 +468,9 @@ export function Garage({
             online={online}
             open
             garageBikes={garageContext}
+            garageChoices={garageChoices}
+            garageFocusId={includedBikeId}
+            onGarageFocus={setChatFocusId}
             onClose={closeChat}
           />
         )}

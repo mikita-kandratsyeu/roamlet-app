@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newBike } from '../domain/bike';
@@ -76,5 +76,38 @@ describe('Garage', () => {
     expect(resize).toHaveAttribute('aria-controls', 'ai-garage-chat');
     expect(resize.parentElement).toHaveClass('garage-screen-body', 'garage-chat-open');
     expect(resize.closest('.garage-screen')).toHaveStyle({ '--route-chat-extra-width': '0px' });
+  });
+
+  it('lets the garage chat switch between all bikes and one bike', async () => {
+    listBikes.mockResolvedValue([
+      newBike({ name: 'Road fast', type: 'road' }),
+      newBike({ name: 'Trail buddy', type: 'mountain' }),
+    ]);
+    const view = render(
+      <Garage
+        onClose={vi.fn()}
+        online
+        connection={{ provider: 'openai', model: 'gpt-6-luna', key: 'test-key' }}
+      />,
+    );
+    const garage = within(view.container);
+    await garage.findByRole('button', { name: 'Add bike' });
+    fireEvent.click(garage.getAllByRole('button', { name: 'Garage chat' })[0]);
+    const choices = garage.getByRole('group', {
+      name: 'Choose which bike is included with each message.',
+    });
+    expect(within(choices).getByRole('button', { name: 'All bikes' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(within(choices).getByRole('button', { name: /Trail buddy/ }));
+    expect(within(choices).getByRole('button', { name: /Trail buddy/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(choices).getByRole('button', { name: 'All bikes' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   });
 });
