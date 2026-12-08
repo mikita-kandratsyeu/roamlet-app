@@ -1497,7 +1497,7 @@
   "Distances are metres, durations are seconds, grades are percentages and coordinates are [longitude, latitude, elevation?]. Null means unavailable, not zero. Climb gain is filtered net gain, not maximum slope. Time ranges are planning heuristics, not confidence intervals. Schedule offsets are rounded minutes since local departure, without timezone or DST conversion; schedule pauses replace aggregate stops, not add to them. Track gaps are not connected. ORS heights are estimates. This summary does not establish route safety.": "Distances are metres, durations are seconds, grades are percentages and coordinates are [longitude, latitude, elevation?]. Null means unavailable, not zero. Climb gain is filtered net gain, not maximum slope. Time ranges are planning heuristics, not confidence intervals. Schedule offsets are rounded minutes since local departure, without timezone or DST conversion. Schedule pauses replace aggregate stops, not add to them. Track gaps are not connected. ORS heights are estimates. This summary does not establish route safety.",
   "Open My routes": "Open My routes",
   "The browser did not grant protection. Routes can still be saved, but keep a separate backup.": "The browser did not grant protection. Routes can still be saved, but keep a separate backup.",
-  "Bicycle garage": "Bicycle garage",
+  "Garage": "Garage",
   "Open garage": "Open garage",
   "Garage bike": "Garage bike",
   "No garage bike": "No garage bike",

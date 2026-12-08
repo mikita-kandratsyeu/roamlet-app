@@ -155,7 +155,7 @@ it('updates the local garage bike count while open and hides it for an empty gar
   const bike = newBike({ name: 'Gravel rig', type: 'gravel', speedKmh: 23 });
   const { user, trigger } = setup();
   await user.click(trigger);
-  const item = screen.getByRole('menuitem', { name: /^Bicycle garage$/ });
+  const item = screen.getByRole('menuitem', { name: /^Garage$/ });
   expect(item.querySelector('[data-slot="badge"]')).toBeNull();
   try {
     await saveBike(bike);
@@ -196,7 +196,7 @@ it('groups the direct route action and menu trigger, and focuses the first menu 
   expect(screen.getByRole('menu')).toHaveAttribute('data-keyboard-navigation', 'false');
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
     'My routes',
-    'Bicycle garage',
+    'Garage',
     'Connections',
     'Settings',
     'App on this device',

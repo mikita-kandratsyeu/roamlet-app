@@ -307,13 +307,13 @@ export function Garage({
     <section
       className={`library-screen garage-screen${showChat ? ' garage-chat-open' : ''}`}
       role="region"
-      aria-label={t('Bicycle garage')}
+      aria-label={t('Garage')}
       style={showChat ? chatResize.style : undefined}
     >
       <header className="library-screen-header garage-screen-header">
         <div className="library-screen-heading garage-screen-heading">
           <Warehouse size={22} aria-hidden="true" />
-          <h1>{t('Bicycle garage')}</h1>
+          <h1>{t('Garage')}</h1>
         </div>
         <div
           className="garage-screen-header-actions"

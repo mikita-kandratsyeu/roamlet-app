@@ -327,7 +327,7 @@ export function HeaderMenu({
             onSelect={() => activate(onGarage)}
           >
             <Warehouse size={18} aria-hidden="true" />
-            <span>{t('Bicycle garage')}</span>
+            <span>{t('Garage')}</span>
             {bikesCountLabel && (
               <>
                 <Badge

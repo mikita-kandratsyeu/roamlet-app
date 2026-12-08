@@ -28,6 +28,6 @@ The menu badge next to **My routes** counts valid saved routes on this device, e
 
 **Restore from backup** validates the document and previews its route and bike counts before confirmation. Conflicting route IDs and conflicting bike IDs each have separate skip, replace, or copy choices (copy remains the default for both). Copies receive fresh route, waypoint and bike identifiers. Import is one IndexedDB transaction: invalid data or a storage failure must not leave partial records. Importing the library does not change the open editor.
 
-The **Bicycle garage** is a separate IndexedDB collection on this device. It is available offline, survives **Reset all settings**, and syncs only through the same JSON backup or an explicit GitHub/Google Drive copy.
+The **Garage** is a separate IndexedDB collection on this device. It is available offline, survives **Reset all settings**, and syncs only through the same JSON backup or an explicit GitHub/Google Drive copy.
 
 Backup bounds: **20 MiB per file**, **1,000 routes**, **100,000 points per route**, and **500,000 points overall**. Coordinates, dates, route statistics and the format version are validated. Unsupported versions are rejected. GPX keeps its separate 10 MiB/100,000-point limits.

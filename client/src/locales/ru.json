@@ -1497,7 +1497,7 @@
   "Distances are metres, durations are seconds, grades are percentages and coordinates are [longitude, latitude, elevation?]. Null means unavailable, not zero. Climb gain is filtered net gain, not maximum slope. Time ranges are planning heuristics, not confidence intervals. Schedule offsets are rounded minutes since local departure, without timezone or DST conversion; schedule pauses replace aggregate stops, not add to them. Track gaps are not connected. ORS heights are estimates. This summary does not establish route safety.": "Расстояния — в метрах, время — в секундах, уклоны — в процентах, координаты — [долгота, широта, высота?]. Null означает отсутствие данных, не ноль. Набор на подъёме — отфильтрованный чистый прирост высоты, не максимальный уклон. Диапазоны времени — ориентиры для планирования, не доверительные интервалы. Расписание показывает округлённые минуты от местного старта без преобразования часовых поясов и летнего времени. Паузы расписания заменяют общие остановки, а не прибавляются к ним. Разрывы трека не соединены. Высоты ORS приблизительные. Эти данные не подтверждают безопасность маршрута.",
   "Open My routes": "Открыть мои маршруты",
   "The browser did not grant protection. Routes can still be saved, but keep a separate backup.": "Браузер не разрешил защиту. Маршруты по-прежнему можно сохранять, но храните отдельную резервную копию.",
-  "Bicycle garage": "Гараж велосипедов",
+  "Garage": "Гараж",
   "Open garage": "Открыть гараж",
   "Garage bike": "Велосипед из гаража",
   "No garage bike": "Без велосипеда из гаража",
