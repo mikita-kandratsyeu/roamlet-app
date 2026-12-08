@@ -39,7 +39,6 @@ describe('GPX worker parsing', () => {
       segments: expected.segments,
       stats: expected.stats,
     });
-
     expect(result.waypoints.map(({ name, coordinate }) => ({ name, coordinate }))).toEqual(
       expected.waypoints.map(({ name, coordinate }) => ({ name, coordinate })),
     );
@@ -169,38 +168,6 @@ describe('GPX worker parsing', () => {
       if (failPost)
         postMessage.mockImplementationOnce(() => {
           throw new Error('DataCloneError');
-
-          it('dispatches waypoint ordering requests through the worker message listener', async () => {
-            const addEventListener =
-              vi.fn<(type: string, listener: (event: MessageEvent) => void) => void>();
-            const postMessage = vi.fn();
-            vi.stubGlobal('window', undefined);
-            vi.stubGlobal('document', undefined);
-            vi.stubGlobal('localStorage', undefined);
-            vi.stubGlobal('self', { addEventListener, postMessage });
-            await import('./gpxImport.worker');
-            const request = {
-              operation: 'order-waypoints' as const,
-              trackPoints: [
-                [11, 47],
-                [11.01, 47.01],
-              ],
-              waypoints: [{ id: 'stop', name: 'Stop', coordinate: [11.005, 47.005] }],
-            };
-            addEventListener.mock.calls[0][1](new MessageEvent('message', { data: request }));
-            await vi.waitFor(() => expect(postMessage).toHaveBeenCalledOnce());
-            const response = postMessage.mock.calls[0][0] as GpxWorkerResponse;
-            expect(response.status).toBe('success');
-            if ('operation' in response) {
-              expect(response.waypoints.map(({ name }) => name)).toEqual([
-                '47.00000, 11.00000',
-                'Stop',
-                '47.01000, 11.01000',
-              ]);
-            } else {
-              expect.unreachable('Expected ordered waypoints, not an imported route.');
-            }
-          });
         });
       vi.stubGlobal('window', undefined);
       vi.stubGlobal('document', undefined);
@@ -240,5 +207,37 @@ describe('GPX worker parsing', () => {
       status: 'error',
       message: 'Unable to read GPX.',
     });
+  });
+
+  it('dispatches waypoint ordering requests through the worker message listener', async () => {
+    const addEventListener =
+      vi.fn<(type: string, listener: (event: MessageEvent) => void) => void>();
+    const postMessage = vi.fn();
+    vi.stubGlobal('window', undefined);
+    vi.stubGlobal('document', undefined);
+    vi.stubGlobal('localStorage', undefined);
+    vi.stubGlobal('self', { addEventListener, postMessage });
+    await import('./gpxImport.worker');
+    const request = {
+      operation: 'order-waypoints' as const,
+      trackPoints: [
+        [11, 47],
+        [11.01, 47.01],
+      ],
+      waypoints: [{ id: 'stop', name: 'Stop', coordinate: [11.005, 47.005] }],
+    };
+    addEventListener.mock.calls[0][1](new MessageEvent('message', { data: request }));
+    await vi.waitFor(() => expect(postMessage).toHaveBeenCalledOnce());
+    const response = postMessage.mock.calls[0][0] as GpxWorkerResponse;
+    expect(response.status).toBe('success');
+    if ('operation' in response) {
+      expect(response.waypoints.map(({ name }) => name)).toEqual([
+        '47.00000, 11.00000',
+        'Stop',
+        '47.01000, 11.01000',
+      ]);
+    } else {
+      expect.unreachable('Expected ordered waypoints, not an imported route.');
+    }
   });
 });
