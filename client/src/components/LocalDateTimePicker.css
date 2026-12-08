@@ -1,4 +1,4 @@
-.local-date-time-picker {
+.local-date-picker {
   width: 100%;
   min-height: 44px;
   height: auto;
@@ -9,22 +9,22 @@
   text-align: left;
   white-space: nowrap;
 }
-.local-date-time-picker-value,
-.local-date-time-picker-placeholder {
+.local-date-picker-value,
+.local-date-picker-placeholder {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.local-date-time-picker-placeholder {
+.local-date-picker-placeholder {
   color: var(--muted-foreground);
   font-weight: 400;
 }
-.local-date-time-picker-chevron {
+.local-date-picker-chevron {
   margin-left: auto;
   color: var(--muted-foreground);
 }
-.local-date-time-picker-popover {
+.local-date-picker-popover {
   width: max-content;
   max-width: calc(100vw - 24px);
   max-height: var(--radix-popover-content-available-height);
@@ -53,7 +53,7 @@
   padding-inline: 8px;
 }
 @media (pointer: coarse) {
-  .local-date-time-picker,
+  .local-date-picker,
   .local-date-time-picker-time {
     font-size: 16px;
   }

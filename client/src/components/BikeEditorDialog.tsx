@@ -22,6 +22,7 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { PlannerChoice } from './PlannerChoice';
 import { bikeTypeLabelKey } from './BikeTypeIcon';
+import { LocalDatePicker } from './LocalDatePicker';
 
 export function BikeEditorDialog({
   bike: initial,
@@ -247,16 +248,11 @@ export function BikeEditorDialog({
                       <div id={panelId} className="garage-maintenance-panel">
                         <div className="garage-maintenance-grid">
                           <div>
-                            <Label htmlFor={`${formId}-${entry.id}-date`}>
-                              {t('Service date')}
-                            </Label>
-                            <Input
-                              id={`${formId}-${entry.id}-date`}
-                              type="date"
+                            <LocalDatePicker
+                              label={t('Service date')}
                               value={entry.date}
-                              onChange={(event) =>
-                                updateMaintenance(entry.id, { date: event.target.value })
-                              }
+                              disabled={busy}
+                              onChange={(date) => updateMaintenance(entry.id, { date })}
                             />
                           </div>
                           <div>

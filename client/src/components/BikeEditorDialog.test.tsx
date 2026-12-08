@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newBike } from '../domain/bike';
@@ -37,6 +37,29 @@ describe('BikeEditorDialog', () => {
     const summaries = screen.getAllByRole('button', { expanded: true });
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toHaveAccessibleName(/Hide General service from/);
+  });
+
+  it('uses the in-app calendar to change a maintenance date', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const bike = {
+      ...newBike({ name: 'Road fast', type: 'road' }),
+      maintenance: [{ id: 'service', date: '2026-06-01', kind: 'chain' as const, note: '' }],
+    };
+    render(<BikeEditorDialog bike={bike} onClose={vi.fn()} onSave={onSave} />);
+
+    await user.click(screen.getByLabelText('Service date'));
+    const calendar = await screen.findByRole('grid');
+    await user.click(
+      within(calendar).getByRole('button', { name: 'Wednesday, June 3rd, 2026' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Save bike' }));
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        maintenance: [expect.objectContaining({ id: 'service', date: '2026-06-03' })],
+      }),
+    );
   });
 
   it('asks for a name instead of saving the bike type', async () => {

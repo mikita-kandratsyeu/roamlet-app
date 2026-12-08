@@ -78,7 +78,7 @@ export function LocalDateTimePicker({
             id={id}
             type="button"
             variant="outline"
-            className="local-date-time-picker"
+            className="local-date-picker"
             aria-labelledby={`${id}-label`}
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy ? `${id}-value ${describedBy}` : `${id}-value`}
@@ -87,19 +87,17 @@ export function LocalDateTimePicker({
           >
             <CalendarDays size={16} aria-hidden="true" />
             <span
-              className={
-                formatted ? 'local-date-time-picker-value' : 'local-date-time-picker-placeholder'
-              }
+              className={formatted ? 'local-date-picker-value' : 'local-date-picker-placeholder'}
               id={`${id}-value`}
             >
               {formatted || t('Choose a date and time')}
             </span>
-            <ChevronDown size={16} aria-hidden="true" className="local-date-time-picker-chevron" />
+            <ChevronDown size={16} aria-hidden="true" className="local-date-picker-chevron" />
           </Button>
         </PopoverTrigger>
         <PopoverContent
           aria-label={label}
-          className="local-date-time-picker-popover w-auto p-0"
+          className="local-date-picker-popover w-auto p-0"
           align="start"
           sideOffset={6}
         >
