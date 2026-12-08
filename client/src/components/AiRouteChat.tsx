@@ -432,7 +432,7 @@ export function AiRouteChat({
           ];
   const disclosure = garageBikes
     ? t(
-        'Sending shares the selected garage bikes, your message, pinned conditions and up to two recent exchanges with {{provider}}. Routes and map coordinates are not included. Verify AI advice independently.',
+        'Sending shares the selected garage bikes, your message and up to two recent exchanges with {{provider}}. Routes and map coordinates are not included. Verify AI advice independently.',
         { provider },
       )
     : comparisonRoutes
@@ -536,28 +536,30 @@ export function AiRouteChat({
         >
           {expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
         </Button>
-        <Button
-          ref={conditionsButton}
-          className="route-chat-header-action route-chat-pin mobile-sheet-resize relative"
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label={t('Pinned conditions')}
-          title={t('Pinned conditions')}
-          aria-haspopup="dialog"
-          onClick={() => setEditConditions(true)}
-        >
-          <Pin aria-hidden="true" />
-          <span className="route-chat-pin-label">{t('Conditions')}</span>
-          {conditionCount > 0 && (
-            <span
-              className="route-chat-pin-count absolute end-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-[10px] leading-none text-primary-foreground"
-              aria-hidden="true"
-            >
-              {conditionCount}
-            </span>
-          )}
-        </Button>
+        {!garageBikes && (
+          <Button
+            ref={conditionsButton}
+            className="route-chat-header-action route-chat-pin mobile-sheet-resize relative"
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={t('Pinned conditions')}
+            title={t('Pinned conditions')}
+            aria-haspopup="dialog"
+            onClick={() => setEditConditions(true)}
+          >
+            <Pin aria-hidden="true" />
+            <span className="route-chat-pin-label">{t('Conditions')}</span>
+            {conditionCount > 0 && (
+              <span
+                className="route-chat-pin-count absolute end-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-[10px] leading-none text-primary-foreground"
+                aria-hidden="true"
+              >
+                {conditionCount}
+              </span>
+            )}
+          </Button>
+        )}
         <Button
           className="route-chat-header-action mobile-sheet-resize"
           type="button"
@@ -1124,7 +1126,7 @@ export function AiRouteChat({
           {disclosure} {privacyWarning}
         </span>
       </form>
-      {open && editConditions && (
+      {open && editConditions && !garageBikes && (
         <Dialog
           title={t('Pinned conditions')}
           description={t(
@@ -1173,7 +1175,9 @@ export function AiRouteChat({
         <Dialog
           title={t('Clear chat?')}
           description={t(
-            'This removes the conversation, draft and pinned conditions from this tab. The route will not change.',
+            garageBikes
+              ? 'This removes the conversation and unsent message from this tab. Bikes in the garage will not change.'
+              : 'This removes the conversation, draft and pinned conditions from this tab. The route will not change.',
           )}
           compact
           initialFocusRef={cancelClear}

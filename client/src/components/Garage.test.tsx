@@ -117,6 +117,8 @@ describe('Garage', () => {
     await garage.findByRole('button', { name: 'Add bike' });
     fireEvent.click(garage.getAllByRole('button', { name: 'Garage chat' })[0]);
     expect(garage.getAllByText(/selected garage bikes/).length).toBeGreaterThan(0);
+    expect(garage.queryByRole('button', { name: 'Pinned conditions' })).not.toBeInTheDocument();
+    expect(garage.queryByText(/pinned conditions/i)).not.toBeInTheDocument();
     const choices = garage.getByRole('group', {
       name: 'Choose which bike is included with each message.',
     });

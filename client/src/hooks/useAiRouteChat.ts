@@ -149,7 +149,7 @@ export function useAiRouteChat(
             action: 'chat',
             language,
             messages,
-            ...(pinned.length && { conditions: pinned }),
+            ...(pinned.length && !garageBikes && { conditions: pinned }),
             ...(garageBikes
               ? { garageBikes }
               : comparisonRoutes
