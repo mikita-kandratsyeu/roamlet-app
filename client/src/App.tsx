@@ -91,7 +91,7 @@ import {
 } from './domain/waypointLegs';
 import { isRouteResultCurrent, routingCalculationKey } from './domain/editorRouting';
 import { DEFAULT_ROUTING_OPTIONS } from './domain/routingOptions';
-import { routeSectionSegments } from './domain/routeInsertion';
+import { mergeWaypointsAlongTrack, routeSectionSegments } from './domain/routeInsertion';
 type PlanningMode = 'point' | 'loop' | 'manual';
 import {
   bikeEditorPatch,
@@ -913,7 +913,7 @@ export default function App() {
     else {
       fail(
         planningMode === 'manual'
-          ? 'A manual route supports up to 1,000 points. Remove a point before adding another.'
+          ? 'A manual route supports up to 2,000 points. Remove a point before adding another.'
           : 'A route supports up to 50 stops. Remove a stop before adding another.',
       );
       return;
@@ -1151,9 +1151,8 @@ export default function App() {
     const canKeepGpxPoints =
       source === 'gpx' &&
       result.segments.length === 1 &&
-      result.waypoints.length === 0 &&
       trackPoints.length >= 2 &&
-      trackPoints.length <= MANUAL_STOP_LIMIT;
+      trackPoints.length + result.waypoints.length <= MANUAL_STOP_LIMIT;
     const editEndpoints = () => {
       let next = result.waypoints;
       if (source === 'gpx' || next.length < 2) {
@@ -1173,18 +1172,19 @@ export default function App() {
     if (source === 'gpx') {
       setConfirmation({
         title: 'Convert GPX to an editable route?',
-        text: 'Choose how to edit this GPX. Rebuilding a road/path route from its start and finish replaces the imported track. Keeping all GPX points creates a local manual route.',
+        text: 'Choose how to edit this GPX. Rebuilding a road/path route from its start and finish replaces the imported track. Keeping the track and GPX waypoints creates a local manual route; separate waypoints are inserted at their nearest positions along the track.',
         label: 'Route from start and finish',
         action: editEndpoints,
         secondaryAction: {
           label: 'Keep all GPX points',
           action: () => {
             if (!canKeepGpxPoints) return;
-            const points = trackPoints.map((coordinate) => ({
+            const trackWaypoints = trackPoints.map((coordinate) => ({
               id: crypto.randomUUID(),
               name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
               coordinate,
             }));
+            const points = mergeWaypointsAlongTrack(trackWaypoints, result.waypoints);
             invalidate();
             setMode('manual');
             setWaypoints(points);
@@ -1193,7 +1193,7 @@ export default function App() {
           },
           disabled: !canKeepGpxPoints,
           description:
-            'Keeping all GPX points is available for a single GPX segment with no separate GPX waypoints and up to 1,000 track points.',
+            'Keeping all GPX points is available for a single GPX segment and up to 2,000 combined track points and waypoints.',
         },
       });
       return;
@@ -2595,7 +2595,7 @@ export default function App() {
                       if (waypoints.length >= stopLimit) {
                         fail(
                           planningMode === 'manual'
-                            ? 'A manual route supports up to 1,000 points. Remove a point before adding another.'
+                            ? 'A manual route supports up to 2,000 points. Remove a point before adding another.'
                             : 'A route supports up to 50 stops. Remove a stop before adding another.',
                         );
                         return;

@@ -46,9 +46,43 @@ function nearest(coordinate: Coordinate, segments: Coordinate[][], minimum = 0):
   return best;
 }
 
+export function mergeWaypointsAlongTrack(track: Waypoint[], waypoints: Waypoint[]): Waypoint[] {
+  if (track.length < 2) throw new Error('A track needs at least two points.');
+  const coordinates = track.map(({ coordinate }) => coordinate);
+  const scale = Math.cos((coordinates[0][1] * Math.PI) / 180);
+  const ordered: { waypoint: Waypoint; along: number; isTrack: boolean; index: number }[] = [];
+  let along = 0;
+  for (const [index, waypoint] of track.entries()) {
+    if (index > 0) {
+      const previous = coordinates[index - 1];
+      const current = coordinates[index];
+      along += Math.hypot((current[0] - previous[0]) * scale, current[1] - previous[1]);
+    }
+    ordered.push({ waypoint, along, isTrack: true, index });
+  }
+  const trackLength = along;
+  for (const [index, waypoint] of waypoints.entries()) {
+    const position = nearest(waypoint.coordinate, [coordinates]);
+    if (!position) throw new Error('A track needs at least two points.');
+    ordered.push({ waypoint, along: position.along, isTrack: false, index: track.length + index });
+  }
+  return ordered
+    .sort((a, b) => {
+      if (a.along !== b.along) return a.along - b.along;
+      const atFinish = a.along === trackLength;
+      // Keep the track's original endpoints when a waypoint projects onto one.
+      if (atFinish && a.isTrack !== b.isTrack) return Number(a.isTrack) - Number(b.isTrack);
+      if (a.isTrack !== b.isTrack) return Number(b.isTrack) - Number(a.isTrack);
+      return a.index - b.index;
+    })
+    .map(({ waypoint }) => waypoint);
+}
+
 /** Include the routed bends of a selected leg without joining disconnected geometry. */
 export function routeSectionSegments(
-  segments: Coordinate[][], waypoints: Waypoint[], index: number,
+  segments: Coordinate[][],
+  waypoints: Waypoint[],
+  index: number,
 ): Coordinate[][] {
   if (!Number.isInteger(index) || index < 0 || index >= waypoints.length - 1) return [];
   let start = nearest(waypoints[0].coordinate, segments);

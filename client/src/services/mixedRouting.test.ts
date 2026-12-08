@@ -122,9 +122,9 @@ describe('mixed direct and automatic routing', () => {
     expect(result.elevationSource).toBeUndefined();
     expect(result.surfaceBreakdown).toBeUndefined();
   });
-  it('allows up to1000 direct points and only50 automatic participants', async () => {
+  it('allows up to 2,000 direct points and only 50 automatic participants', async () => {
     const fetcher = mockProvider();
-    const many = Array.from({ length: 1000 }, (_, index): Waypoint => ({
+    const many = Array.from({ length: 2000 }, (_, index): Waypoint => ({
       id: String(index),
       name: '',
       coordinate: [11 + index / 10000, 47],
@@ -134,7 +134,7 @@ describe('mixed direct and automatic routing', () => {
     const provider = new OpenRouteServiceRoutingService();
     expect((await provider.calculateRoute(many, 'cycling')).segments).toHaveLength(2);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    await expect(provider.calculateRoute([...many, many[0]], 'cycling')).rejects.toThrow('1,000');
+    await expect(provider.calculateRoute([...many, many[0]], 'cycling')).rejects.toThrow('2,000');
     await expect(
       provider.calculateRoute(
         many.slice(0, 51).map((point) => ({ ...point, legMode: 'automatic' })),

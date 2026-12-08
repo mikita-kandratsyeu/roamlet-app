@@ -313,7 +313,7 @@ test('GPX confirmation separates its paragraphs and aligns both edit choices', a
             <div class="dialog-body">
               <div class="confirmation-dialog-copy">
                 <p>Choose how to edit this GPX. Rebuilding a road/path route replaces the imported track.</p>
-                <p class="fine-print">Keeping all GPX points is available for a single GPX segment without separate waypoints.</p>
+                <p class="fine-print">Keeping all GPX points is available for a single GPX segment and up to 2,000 combined track points and waypoints.</p>
               </div>
               <div class="button-row confirmation-actions">
                 <button>Keep all GPX points</button>

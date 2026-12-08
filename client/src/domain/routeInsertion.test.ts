@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { routeInsertion, routeSectionSegments } from './routeInsertion';
+import { mergeWaypointsAlongTrack, routeInsertion, routeSectionSegments } from './routeInsertion';
 import type { Coordinate, Waypoint } from './types';
 const points = (...coordinates: Coordinate[]): Waypoint[] =>
   coordinates.map((coordinate, index) => ({ id: String(index), name: String(index), coordinate }));
@@ -51,6 +51,25 @@ it('projects onto the line and interpolates elevation without modifying the snap
   const result = routeInsertion([11, 41], geometry, points([10, 40], [12, 42]));
   expect(result).toEqual({ index: 1, coordinate: [11, 41, 150] });
   expect(geometry).toEqual(snapshot);
+});
+it('inserts standalone waypoints along the track and keeps its start and finish', () => {
+  const track = points([0, 0], [1, 0], [2, 0]);
+  const waypoints: Waypoint[] = [
+    { id: 'finish-stop', name: 'Finish stop', coordinate: [2, -1] },
+    { id: 'middle-stop', name: 'Middle stop', coordinate: [1.5, 0.1] },
+    { id: 'start-stop', name: 'Start stop', coordinate: [0, 1] },
+  ];
+  const ordered = mergeWaypointsAlongTrack(track, waypoints);
+  expect(ordered.map(({ id }) => id)).toEqual([
+    '0',
+    'start-stop',
+    '1',
+    'middle-stop',
+    'finish-stop',
+    '2',
+  ]);
+  expect(ordered[1].coordinate).toEqual([0, 1]);
+  expect(ordered[4].coordinate).toEqual([2, -1]);
 });
 it('uses a consistent route distance scale across changing latitudes', () => {
   const geometry: Coordinate[][] = [

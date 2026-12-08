@@ -17,4 +17,4 @@ Synced with `.github/instructions/frontend.instructions.md`.
 - Use semantic elements, accessible names, keyboard operation, visible focus, and the existing dialog focus management. Do not replace a button with a clickable `div`.
 - Check the states the change can reach: mobile and desktop, light and dark, English and Russian, long copy, loading, empty, error, success, and disabled. Do not hide an essential action or map attribution to fix layout.
 - Treat MapLibre as an external resource with its own lifecycle. Do not recreate the map on each render. Keep the existing worker setup, layer cleanup, and WebGL or network failure handling.
-- Manual drawing must not call online routing. Imported and saved routes are snapshots. Replacing their geometry requires the existing confirmation flow. Automatic routes allow 50 stops; manual drawing allows 1,000 points.
+- Manual drawing must not call online routing. Imported and saved routes are snapshots. Replacing their geometry requires the existing confirmation flow. Automatic routes allow 50 stops; manual drawing allows 2,000 points.

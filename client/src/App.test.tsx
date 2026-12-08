@@ -635,6 +635,63 @@ describe('GPX file selection', () => {
     expect(provider.calculateRoute).not.toHaveBeenCalled();
   });
 
+  it('inserts standalone GPX waypoints along the track when keeping all points', async () => {
+    const xml =
+      '<gpx><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.005" lon="11.005"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk><wpt lat="47.008" lon="11.008"><name>Later</name></wpt><wpt lat="47.002" lon="11.002"><name>Earlier</name></wpt></gpx>';
+    const file = Object.assign(new File([xml], 'track-with-waypoints.gpx'), {
+      text: async () => xml,
+    });
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Import GPX file'), { target: { files: [file] } });
+    const map = screen.getByTestId('map');
+    await waitFor(() =>
+      expect(map).toHaveAttribute('data-geometry', JSON.stringify(importGpx(xml).segments)),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit waypoints' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Convert GPX to an editable route?' });
+    expect(within(dialog).getByRole('button', { name: 'Keep all GPX points' })).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep all GPX points' }));
+
+    await waitFor(() =>
+      expect(map).toHaveAttribute(
+        'data-geometry',
+        JSON.stringify([
+          [
+            [11, 47],
+            [11.002, 47.002],
+            [11.005, 47.005],
+            [11.008, 47.008],
+            [11.01, 47.01],
+          ],
+        ]),
+      ),
+    );
+    expect(map).toHaveAttribute('data-manual', 'true');
+    expect(provider.calculateRoute).not.toHaveBeenCalled();
+  });
+
+  it('disables point-preserving conversion when combined GPX points exceed the manual limit', async () => {
+    const trackPoints = '<trkpt lat="47" lon="11"/>'.repeat(2000);
+    const xml = `<gpx><trk><trkseg>${trackPoints}</trkseg></trk><wpt lat="47" lon="11"/></gpx>`;
+    const file = Object.assign(new File([xml], 'over-limit.gpx'), { text: async () => xml });
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Import GPX file'), { target: { files: [file] } });
+    await waitFor(() =>
+      expect(screen.getByTestId('map')).toHaveAttribute(
+        'data-geometry',
+        JSON.stringify(importGpx(xml).segments),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit waypoints' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Convert GPX to an editable route?' });
+    expect(within(dialog).getByRole('button', { name: 'Keep all GPX points' })).toBeDisabled();
+    expect(
+      within(dialog).getByText(
+        'Keeping all GPX points is available for a single GPX segment and up to 2,000 combined track points and waypoints.',
+      ),
+    ).toBeVisible();
+  });
+
   it('keeps the GPX point-preserving option unavailable for multiple segments', async () => {
     const xml =
       '<gpx><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.005" lon="11.005"/></trkseg><trkseg><trkpt lat="47.01" lon="11.01"/><trkpt lat="47.015" lon="11.015"/></trkseg></trk></gpx>';
@@ -656,7 +713,7 @@ describe('GPX file selection', () => {
     expect(within(dialog).getByRole('button', { name: 'Keep all GPX points' })).toBeDisabled();
     expect(
       within(dialog).getByText(
-        'Keeping all GPX points is available for a single GPX segment with no separate GPX waypoints and up to 1,000 track points.',
+        'Keeping all GPX points is available for a single GPX segment and up to 2,000 combined track points and waypoints.',
       ),
     ).toBeVisible();
   });

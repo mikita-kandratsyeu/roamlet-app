@@ -360,7 +360,7 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
     if (waypoints.length < 2 || automaticPointCount(waypoints) > AUTOMATIC_POINT_LIMIT)
       throw new Error('Choose between 2 and 50 route points.');
     if (waypoints.length > MANUAL_STOP_LIMIT)
-      throw new Error('Choose between 2 and 1,000 points for a manual route.');
+      throw new Error('Choose between 2 and 2,000 points for a manual route.');
     if (
       !waypoints.every((point) => validCoordinate(point.coordinate) && validLegMode(point.legMode))
     )

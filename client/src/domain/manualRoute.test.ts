@@ -28,12 +28,17 @@ describe('manual routes', () => {
     expect(bike.stats.duration).toBeCloseTo(bike.stats.distance / 5);
     expect(walk.stats.duration / bike.stats.duration).toBeCloseTo(18 / 5);
   });
-  it('supports more points than Directions and validates the local limit', () => {
+  it('supports up to 2,000 local points and validates the limit', () => {
     const many = Array.from({ length: 26 }, (_, i) => ({ ...points[0], id: String(i) }));
     expect(manualRoute(many, 'cycling').segments[0]).toHaveLength(26);
-    expect(() => manualRoute([], 'cycling')).toThrow('2 and 1,000');
-    expect(() => manualRoute(Array(MANUAL_STOP_LIMIT + 1).fill(points[0]), 'cycling')).toThrow(
-      '2 and 1,000',
+    expect(() => manualRoute([], 'cycling')).toThrow('2 and 2,000');
+    const maximum = Array.from({ length: MANUAL_STOP_LIMIT }, (_, i) => ({
+      ...points[0],
+      id: String(i),
+    }));
+    expect(manualRoute(maximum, 'cycling').segments[0]).toHaveLength(MANUAL_STOP_LIMIT);
+    expect(() => manualRoute([...maximum, points[0]], 'cycling')).toThrow(
+      '2 and 2,000',
     );
     expect(() =>
       manualRoute([{ ...points[0], coordinate: [999, 47] }, points[1]], 'cycling'),
