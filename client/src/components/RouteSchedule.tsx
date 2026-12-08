@@ -93,6 +93,7 @@ function DepartureField({
     <div className="route-schedule-departure personal-time-field">
       <input
         data-testid="departure-local"
+        autoComplete="off"
         tabIndex={-1}
         aria-hidden="true"
         className="route-schedule-departure-input"
@@ -155,6 +156,7 @@ function PauseField({
         id={id}
         type="text"
         inputMode="numeric"
+        autoComplete="off"
         {...field}
         aria-label={`${t('Pause (minutes)')}: ${pointLabel}`}
         aria-invalid={invalid || undefined}

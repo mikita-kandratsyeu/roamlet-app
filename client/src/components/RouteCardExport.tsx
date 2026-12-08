@@ -302,6 +302,7 @@ export function RouteCardExport({
           <Label htmlFor="route-card-title">{t('Image title')}</Label>
           <Input
             id="route-card-title"
+            autoComplete="off"
             value={title}
             maxLength={SOCIAL_TITLE_LIMIT}
             onChange={(event) => setTitle(event.target.value)}
@@ -526,6 +527,7 @@ export function RouteCardExport({
           <Input
             id="route-card-privacy"
             type="number"
+            autoComplete="off"
             inputMode="numeric"
             min={0}
             max={10000}
@@ -645,6 +647,7 @@ export function RouteCardExport({
           <Label htmlFor="route-card-caption">{t('Publication caption')}</Label>
           <Textarea
             id="route-card-caption"
+            autoComplete="off"
             value={captionDraft}
             spellCheck={false}
             aria-describedby="route-card-caption-hint"

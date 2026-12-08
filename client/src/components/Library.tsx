@@ -528,6 +528,7 @@ export function Library({
               <Search size={18} aria-hidden="true" />
               <Input
                 ref={searchInput}
+                autoComplete="off"
                 aria-label={t('Search saved routes')}
                 placeholder={t('Find a saved route…')}
                 value={query}
@@ -639,6 +640,7 @@ export function Library({
                           <div className="library-length-range">
                             <Input
                               type="number"
+                              autoComplete="off"
                               min="0"
                               step="any"
                               placeholder={t('Min')}
@@ -650,6 +652,7 @@ export function Library({
                             <span aria-hidden="true">–</span>
                             <Input
                               type="number"
+                              autoComplete="off"
                               min="0"
                               step="any"
                               placeholder={t('Max')}

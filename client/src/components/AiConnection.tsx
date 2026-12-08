@@ -251,6 +251,7 @@ function AiSettingsDialog({
           <form
             id={formId}
             method="post"
+            autoComplete="off"
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
@@ -324,8 +325,11 @@ function AiSettingsDialog({
                 <Input
                   id={`${formId}-key`}
                   name="key"
-                  type={keyVisible ? 'text' : 'password'}
+                  type="text"
+                  data-masked={!keyVisible}
                   autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   spellCheck={false}
                   maxLength={512}
                   required={!reusableConnection}

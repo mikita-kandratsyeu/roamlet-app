@@ -835,6 +835,7 @@ export function AiRouteChat({
       </div>
       <form
         className="route-chat-compose"
+        autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault();
           if (!canCompose || !chat.draft.trim()) return;
@@ -1052,6 +1053,8 @@ export function AiRouteChat({
             <Textarea
               ref={input}
               rows={1}
+              autoComplete="off"
+              spellCheck={true}
               aria-label={t('Your question')}
               aria-describedby={`${id}-disclosure`}
               placeholder={t(
@@ -1150,6 +1153,7 @@ export function AiRouteChat({
                 {t('Condition {{number}}', { number: index + 1 })}
                 <Textarea
                   rows={1}
+                  autoComplete="off"
                   value={value}
                   placeholder={t(
                     index === 0

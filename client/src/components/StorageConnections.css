@@ -339,6 +339,9 @@
 .connector-password-input input {
   padding-inline-end: 52px;
 }
+.connector-password-input input[data-masked='true'] {
+  -webkit-text-security: disc;
+}
 .storage-connections .connector-password-toggle {
   position: absolute;
   top: 0;

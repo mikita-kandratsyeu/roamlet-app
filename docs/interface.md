@@ -38,6 +38,8 @@ On mobile, location, fit route and “More map tools” share the basemap switch
 
 Keyboard focus on buttons, links, dropdown triggers, checkboxes and sliders uses a clear 2 px theme-aware outline. Text, number, date/time and multiline fields retain an accented border and a soft 3 px halo while editing, including after touch input; invalid fields keep their error color. Search highlights its whole container without a second ring on the inner field. Pointer taps do not force keyboard-only outlines on buttons. Modal button outlines sit inside the button to avoid clipping in scrollable content; filled actions use their contrasting text color. Forced-color mode uses system outlines instead of relying on shadows.
 
+Search, route-chat, route and bike details, and provider API-key fields opt out of browser autofill. Spellchecking remains enabled in the chat composer. API keys stay visually masked while being treated as text rather than login passwords; backup passwords retain password-field behavior.
+
 Date-only and date/time fields share the same localized in-app calendar, including its month navigation, selected-day styling, keyboard operation, and light/dark appearance.
 
 On desktop, the map's Undo and Redo tooltips show the keyboard shortcuts for your operating system. Route chat shows an Enter keycap for sending messages. Touch layouts omit these visual keyboard hints.

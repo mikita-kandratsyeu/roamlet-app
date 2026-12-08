@@ -385,6 +385,7 @@ export function Garage({
                   <Search size={18} aria-hidden="true" />
                   <Input
                     ref={searchInput}
+                    autoComplete="off"
                     aria-label={t('Search garage bikes')}
                     placeholder={t('Find a bike in your garage…')}
                     value={query}

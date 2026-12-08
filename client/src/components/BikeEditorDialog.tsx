@@ -136,6 +136,7 @@ export function BikeEditorDialog({
             <Label htmlFor={`${formId}-name`}>{t('Bike name')}</Label>
             <Input
               id={`${formId}-name`}
+              autoComplete="off"
               value={bike.name}
               maxLength={120}
               required
@@ -164,6 +165,7 @@ export function BikeEditorDialog({
             <Input
               id={`${formId}-speed`}
               type="number"
+              autoComplete="off"
               inputMode="decimal"
               min={1}
               max={80}
@@ -176,6 +178,7 @@ export function BikeEditorDialog({
             <Label htmlFor={`${formId}-note`}>{t('Bike notes')}</Label>
             <Textarea
               id={`${formId}-note`}
+              autoComplete="off"
               value={bike.note}
               maxLength={2000}
               onChange={(event) => update('note', event.target.value)}
@@ -281,6 +284,7 @@ export function BikeEditorDialog({
                             <Input
                               id={`${formId}-${entry.id}-odometer`}
                               type="number"
+                              autoComplete="off"
                               inputMode="decimal"
                               min={0}
                               value={entry.odometerKm === undefined ? '' : String(entry.odometerKm)}
@@ -299,6 +303,7 @@ export function BikeEditorDialog({
                           <Label htmlFor={`${formId}-${entry.id}-note`}>{t('Service notes')}</Label>
                           <Textarea
                             id={`${formId}-${entry.id}-note`}
+                            autoComplete="off"
                             value={entry.note}
                             maxLength={500}
                             onChange={(event) =>

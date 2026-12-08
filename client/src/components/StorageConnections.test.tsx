@@ -339,6 +339,19 @@ it('shows the expiry of active session cards and distinguishes tab-only AI acces
   expect(githubCard().queryByText(expiryLabel)).not.toBeInTheDocument();
 });
 
+it('keeps the API key out of password autofill while allowing it to be masked', async () => {
+  const user = userEvent.setup();
+  render(<AiConnection connection={null} online={false} onChange={vi.fn()} />);
+  await user.click(screen.getByRole('button', { name: 'Set up connection' }));
+
+  const key = screen.getByLabelText('API key');
+  expect(key).toHaveAttribute('type', 'text');
+  expect(key).toHaveAttribute('autocomplete', 'off');
+  expect(key).toHaveAttribute('data-masked', 'true');
+  await user.click(screen.getByRole('button', { name: 'Show API key' }));
+  expect(key).toHaveAttribute('data-masked', 'false');
+});
+
 it('keeps Calendar in its own group and closes its dialog without leaving connections', async () => {
   vi.mocked(getGoogleCalendarSession).mockResolvedValue({
     available: true,

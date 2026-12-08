@@ -1,13 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Bike,
-  ChevronDown,
-  Download,
-  ExternalLink,
-  Footprints,
-  Printer,
-} from 'lucide-react';
+import { Bike, ChevronDown, Download, ExternalLink, Footprints, Printer } from 'lucide-react';
 import { Dialog } from './Dialog';
 import { PlannerChoice } from './PlannerChoice';
 import { ExportRouteMap } from './ExportRouteMap';
@@ -55,8 +48,14 @@ function useRouteExportFacts(route: PlannedRoute) {
       [t('Original time estimate'), formatDuration(route.stats.duration)],
       ...(measuredElevation
         ? [
-            [t('Elevation gain'), `${formatNumber(Math.round(measuredElevation.ascent))} ${t('m')}`],
-            [t('Elevation loss'), `${formatNumber(Math.round(measuredElevation.descent))} ${t('m')}`],
+            [
+              t('Elevation gain'),
+              `${formatNumber(Math.round(measuredElevation.ascent))} ${t('m')}`,
+            ],
+            [
+              t('Elevation loss'),
+              `${formatNumber(Math.round(measuredElevation.descent))} ${t('m')}`,
+            ],
           ]
         : []),
     ],
@@ -101,7 +100,8 @@ export function ExportDialog({
   const [error, setError] = useState<string | null>(null);
   const filenameInput = useRef<HTMLInputElement>(null);
   const shell = useRef<HTMLDivElement>(null);
-  const { showElevation, heroDetails, technicalDetails, elevationGain } = useRouteExportFacts(route);
+  const { showElevation, heroDetails, technicalDetails, elevationGain } =
+    useRouteExportFacts(route);
 
   useEffect(() => {
     if (mode !== 'roadbook') return;
@@ -115,13 +115,12 @@ export function ExportDialog({
   }, [mode, actionsContainer]);
 
   const modes = useMemo(
-    () =>
-      [
-        { value: 'gpx' as const, label: 'GPX' },
-        { value: 'roadbook' as const, label: 'Roadbook' },
-        { value: 'image' as const, label: 'For social media' },
-        { value: 'ai' as const, label: 'For AI' },
-      ],
+    () => [
+      { value: 'gpx' as const, label: 'GPX' },
+      { value: 'roadbook' as const, label: 'Roadbook' },
+      { value: 'image' as const, label: 'For social media' },
+      { value: 'ai' as const, label: 'For AI' },
+    ],
     [],
   );
 
@@ -246,6 +245,7 @@ export function ExportDialog({
                   <form
                     id="export-gpx-form"
                     className="export-gpx-form"
+                    autoComplete="off"
                     onSubmit={(event) => {
                       event.preventDefault();
                       if (!filename.trim()) return;
@@ -301,7 +301,9 @@ export function ExportDialog({
                         <ChevronDown size={18} aria-hidden="true" />
                       </summary>
                       <p className="muted export-copy">
-                        {t('Import the downloaded file yourself. Roamlet does not send routes to Komoot.')}
+                        {t(
+                          'Import the downloaded file yourself. Roamlet does not send routes to Komoot.',
+                        )}
                       </p>
                       <ol>
                         <li>{t('Download the GPX file above.')}</li>
@@ -325,15 +327,21 @@ export function ExportDialog({
                         <ChevronDown size={18} aria-hidden="true" />
                       </summary>
                       <p className="muted export-copy">
-                        {t('Import the downloaded file yourself. Roamlet does not send routes to Strava.')}
+                        {t(
+                          'Import the downloaded file yourself. Roamlet does not send routes to Strava.',
+                        )}
                       </p>
                       <ol>
                         <li>{t('Download the GPX file above.')}</li>
                         <li>
-                          {t('On the Strava website, open Dashboard → My Routes → Create New Route.')}
+                          {t(
+                            'On the Strava website, open Dashboard → My Routes → Create New Route.',
+                          )}
                         </li>
                         <li>
-                          {t('Use the upload button to choose the GPX file, review the route, and save.')}
+                          {t(
+                            'Use the upload button to choose the GPX file, review the route, and save.',
+                          )}
                         </li>
                       </ol>
                       <p className="muted export-copy">

@@ -53,6 +53,7 @@ export function RouteDetailsDialog({
       <form
         aria-label={title}
         aria-busy={busy}
+        autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault();
           if (canSave) onSave();

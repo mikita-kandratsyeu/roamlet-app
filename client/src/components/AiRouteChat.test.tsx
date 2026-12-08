@@ -69,6 +69,20 @@ it('shows the selected model name in the heading area and keeps the provider on 
   expect(within(header).queryByText('Gemini 3.1 Flash-Lite')).not.toBeInTheDocument();
 });
 
+it('opts the chat composer out of browser autofill', async () => {
+  await i18n.changeLanguage('en');
+  render(<AiRouteChat {...props} />);
+
+  expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveAttribute(
+    'autocomplete',
+    'off',
+  );
+  expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveAttribute(
+    'spellcheck',
+    'true',
+  );
+});
+
 it('renders assistant Markdown safely with headings, lists, tables, and links', async () => {
   await i18n.changeLanguage('en');
   const text = [

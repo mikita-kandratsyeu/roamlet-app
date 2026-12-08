@@ -127,6 +127,7 @@ export function LocalDateTimePicker({
               id={`${id}-time`}
               className="local-date-time-picker-time"
               type="time"
+              autoComplete="off"
               step={60}
               value={time}
               onChange={(event) => {
