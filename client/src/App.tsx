@@ -850,6 +850,11 @@ export default function App() {
     invalidate(planningMode === 'point' && waypoints.length >= 2);
     setRoutingOptions(next);
   }
+  function revealPlanner() {
+    plannerFocusRequested.current = true;
+    setPanelHidden(false);
+    setCollapsed(false);
+  }
   function changePlanningMode(next: PlanningMode) {
     if (next === planningMode || (!online && next !== 'manual')) return;
     const points =
@@ -1484,6 +1489,7 @@ export default function App() {
                         newRoute();
                         setPlanningMode('manual');
                       });
+                    if (mode === 'manual' || result?.source === 'manual' || !dirty) revealPlanner();
                   }}
                 >
                   {t(
