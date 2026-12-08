@@ -32,6 +32,7 @@ export interface Preferences {
   fitness: Fitness;
   routingOptions: RoutingOptions;
   selectedBikeId: string | null;
+  defaultBikeId: string | null;
   socialExport: SocialExportPreferences;
   panelHidden: boolean;
   collapsed: boolean;
@@ -62,6 +63,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   fitness: 'regular',
   routingOptions: { ...DEFAULT_ROUTING_OPTIONS },
   selectedBikeId: null,
+  defaultBikeId: null,
   socialExport: { ...DEFAULT_SOCIAL_EXPORT },
   panelHidden: false,
   collapsed: false,
@@ -90,6 +92,7 @@ const fields = [
   'fitness',
   'routingOptions',
   'selectedBikeId',
+  'defaultBikeId',
   'socialExport',
   'panelHidden',
   'collapsed',
@@ -130,6 +133,8 @@ function valid(value: Preferences): boolean {
     validRoutingOptions(value.routingOptions) &&
     (value.selectedBikeId === null ||
       (typeof value.selectedBikeId === 'string' && value.selectedBikeId.trim() !== '')) &&
+    (value.defaultBikeId === null ||
+      (typeof value.defaultBikeId === 'string' && value.defaultBikeId.trim() !== '')) &&
     validSocialExport(value.socialExport) &&
     typeof value.panelHidden === 'boolean' &&
     typeof value.collapsed === 'boolean' &&
@@ -243,8 +248,7 @@ export function savePreferences(patch: Partial<Preferences>): boolean {
       );
       if (patch.theme !== undefined && !saveTheme(theme))
         throw new Error('Theme storage unavailable');
-      if (patch.look !== undefined && !saveLook(look))
-        throw new Error('Look storage unavailable');
+      if (patch.look !== undefined && !saveLook(look)) throw new Error('Look storage unavailable');
       if (patch.language !== undefined && !saveLanguage(language))
         throw new Error('Language storage unavailable');
       if (patch.camera !== undefined && !saveMapView(camera))

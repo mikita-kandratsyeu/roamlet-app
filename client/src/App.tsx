@@ -95,12 +95,13 @@ import { routeSectionSegments } from './domain/routeInsertion';
 type PlanningMode = 'point' | 'loop' | 'manual';
 import {
   bikeEditorPatch,
+  bikeForNewRoute,
   cyclingProfileForBikeType,
   cyclingProfileLabelKey,
   type Bike,
 } from './domain/bike';
 import { getBike, listBikes, saveRoute } from './domain/storage';
-import { bikeTypeLabelKey } from './components/BikeTypeIcon';
+import { BikeTypeIcon, bikeTypeLabelKey } from './components/BikeTypeIcon';
 import { Garage } from './components/Garage';
 import { checkRoutingConfiguration, routingProvider } from './services/routing';
 import { RouteMap } from './components/RouteMap';
@@ -197,7 +198,10 @@ export default function App() {
     stopsMinutes: preferences.stopsMinutes,
     fitness: preferences.fitness,
     routingOptions: preferences.routingOptions,
-    selectedBikeId: preferences.selectedBikeId,
+    selectedBikeId:
+      preferences.activity === 'cycling' && preferences.defaultBikeId
+        ? preferences.defaultBikeId
+        : preferences.selectedBikeId,
   }));
   const editor = useRouteEditor(editorInitial);
   const { importFile, importing, cancelImport } = useGpxImport(editor.snapshot);
@@ -334,10 +338,65 @@ export default function App() {
       .catch(() => undefined);
   }
   useEffect(() => {
+    let active = true;
     void listBikes()
-      .then(setGarageBikes)
+      .then((bikes) => {
+        if (!active) return;
+        setGarageBikes(bikes);
+        const defaults = loadPreferences();
+        if (defaults.defaultBikeId && !bikes.some((bike) => bike.id === defaults.defaultBikeId))
+          savePreferences({ defaultBikeId: null });
+      })
       .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, []);
+  useEffect(() => {
+    if (seededDefaultBike.current || garageBikes.length === 0) return;
+    const defaults = loadPreferences();
+    if (defaults.activity !== 'cycling' || !defaults.defaultBikeId) {
+      seededDefaultBike.current = true;
+      return;
+    }
+    const bike = bikeForNewRoute(garageBikes, defaults.defaultBikeId);
+    seededDefaultBike.current = true;
+    if (!bike) {
+      if (
+        selectedBikeId === defaults.defaultBikeId &&
+        !dirty &&
+        !result &&
+        waypoints.length === 0 &&
+        mode !== 'snapshot'
+      )
+        setSelectedBikeId(null);
+      return;
+    }
+    if (dirty || result || waypoints.length > 0 || mode === 'snapshot') return;
+    const patch = bikeEditorPatch(bike, speeds, routingOptions);
+    if (
+      selectedBikeId === patch.selectedBikeId &&
+      speeds.cycling === patch.speeds.cycling &&
+      routingOptions.cyclingProfile === patch.routingOptions.cyclingProfile
+    )
+      return;
+    setSelectedBikeId(patch.selectedBikeId);
+    setSpeeds(patch.speeds);
+    setRoutingOptions(patch.routingOptions);
+    setTimeSyncRevision((revision) => revision + 1);
+  }, [
+    garageBikes,
+    dirty,
+    result,
+    waypoints.length,
+    mode,
+    selectedBikeId,
+    speeds,
+    routingOptions,
+    setSelectedBikeId,
+    setSpeeds,
+    setRoutingOptions,
+  ]);
   function openConnections() {
     libraryReturnFocus.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -388,6 +447,8 @@ export default function App() {
   const confirmationCancel = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<CoordinateInputHandle>(null);
   const request = useRef<AbortController | null>(null);
+  const defaultRouteToken = useRef(0);
+  const seededDefaultBike = useRef(false);
   const fail = (text: string, kind?: 'routing' | 'map') => setNotice({ text, error: true, kind });
   const [draft, setDraft] = useState<DraftRecord | null>(null);
   const [draftChecked, setDraftChecked] = useState(false);
@@ -607,6 +668,7 @@ export default function App() {
     editor.routingAllowed,
   ]);
   function selectGarageBike(value: string) {
+    defaultRouteToken.current += 1;
     if (value === '__none__') {
       setSelectedBikeId(null);
       savePreferences({ selectedBikeId: null });
@@ -859,24 +921,43 @@ export default function App() {
     else action();
   }
   function newRoute() {
+    const generation = ++defaultRouteToken.current;
     setTimeSyncRevision((revision) => revision + 1);
     request.current?.abort();
     setBusy(false);
     void writer.clear();
     setDraft(null);
     const defaults = loadPreferences();
+    const identity = newIdentity();
+    const defaultBike =
+      defaults.activity === 'cycling' ? bikeForNewRoute(garageBikes, defaults.defaultBikeId) : null;
+    const patch = defaultBike
+      ? bikeEditorPatch(defaultBike, defaults.speeds, defaults.routingOptions)
+      : null;
     editor.reset({
       ...initialEditor(),
-      identity: newIdentity(),
+      identity,
       name: i18n.t(routeNameSuggestionKey()),
       activity: defaults.activity,
       planningMode: defaults.planningMode,
       targetKm: defaults.targetKm,
-      speeds: defaults.speeds,
+      speeds: patch?.speeds ?? defaults.speeds,
       stopsMinutes: defaults.stopsMinutes,
       fitness: defaults.fitness,
-      routingOptions: defaults.routingOptions,
+      routingOptions: patch?.routingOptions ?? defaults.routingOptions,
+      selectedBikeId: patch?.selectedBikeId ?? null,
     });
+    if (!patch && defaults.activity === 'cycling' && defaults.defaultBikeId) {
+      const bikeId = defaults.defaultBikeId;
+      void getBike(bikeId).then((loaded) => {
+        if (!loaded || defaultRouteToken.current !== generation) return;
+        const late = bikeEditorPatch(loaded, defaults.speeds, defaults.routingOptions);
+        setSelectedBikeId(late.selectedBikeId);
+        setSpeeds(late.speeds);
+        setRoutingOptions(late.routingOptions);
+        setTimeSyncRevision((revision) => revision + 1);
+      });
+    }
     setAlternatives([]);
     setSelectedAlternative(-1);
     setNotice(null);
@@ -888,6 +969,7 @@ export default function App() {
     setSearchTarget(null);
   }
   async function openRoute(route: PlannedRoute) {
+    defaultRouteToken.current += 1;
     setTimeSyncRevision((revision) => revision + 1);
     request.current?.abort();
     setBusy(false);
@@ -896,9 +978,7 @@ export default function App() {
     const bike =
       route.activity === 'cycling' && route.bikeId ? await getBike(route.bikeId) : undefined;
     const routeRouting = route.routingOptions ?? DEFAULT_ROUTING_OPTIONS;
-    const bikePatch = bike
-      ? bikeEditorPatch(bike, editor.snapshot.speeds, routeRouting)
-      : null;
+    const bikePatch = bike ? bikeEditorPatch(bike, editor.snapshot.speeds, routeRouting) : null;
     editor.reset({
       ...editor.snapshot,
       surface: route.surface ?? 'unknown',
@@ -1655,8 +1735,8 @@ export default function App() {
                               { value: '__none__', label: 'No garage bike' },
                               ...garageBikes.map((bike) => ({
                                 value: bike.id,
-                                label:
-                                  bike.name.trim() || bikeTypeLabelKey(bike.type),
+                                label: bike.name.trim() || bikeTypeLabelKey(bike.type),
+                                icon: <BikeTypeIcon type={bike.type} size={18} />,
                               })),
                             ]}
                             action={{

@@ -142,6 +142,20 @@ export function withBikeDefaults(bike: Bike): Bike {
   };
 }
 
+export function newestMaintenanceId(entries: readonly BikeMaintenanceEntry[]): string | null {
+  return (
+    entries.reduce<BikeMaintenanceEntry | null>((best, entry) => {
+      if (!best || entry.date >= best.date) return entry;
+      return best;
+    }, null)?.id ?? null
+  );
+}
+
+export function bikeForNewRoute(bikes: readonly Bike[], defaultBikeId: string | null): Bike | null {
+  if (!defaultBikeId) return null;
+  return bikes.find((bike) => bike.id === defaultBikeId) ?? null;
+}
+
 export function bikeMatchesQuery(bike: Bike, query: string, typeLabel: string): boolean {
   const needle = query.trim().toLocaleLowerCase();
   if (!needle) return true;
@@ -187,7 +201,10 @@ export function newBike(partial?: Partial<Pick<Bike, 'name' | 'type' | 'speedKmh
     id: crypto.randomUUID(),
     name: partial?.name?.trim() || '',
     type,
-    speedKmh: partial?.speedKmh && positiveSpeed(partial.speedKmh) ? partial.speedKmh : DEFAULT_BIKE_SPEED_KMH[type],
+    speedKmh:
+      partial?.speedKmh && positiveSpeed(partial.speedKmh)
+        ? partial.speedKmh
+        : DEFAULT_BIKE_SPEED_KMH[type],
     note: '',
     maintenance: [],
     createdAt: now,
@@ -218,7 +235,10 @@ export function bikeEditorPatch(
   };
 }
 
-export function buildAiGarageBikes(bikes: readonly Bike[], focusId?: string | null): AiGarageBike[] {
+export function buildAiGarageBikes(
+  bikes: readonly Bike[],
+  focusId?: string | null,
+): AiGarageBike[] {
   const selected =
     focusId && bikes.some((bike) => bike.id === focusId)
       ? bikes.filter((bike) => bike.id === focusId)

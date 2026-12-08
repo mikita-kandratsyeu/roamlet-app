@@ -1,10 +1,11 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import {
   BIKE_TYPES,
   DEFAULT_BIKE_SPEED_KMH,
   MAINTENANCE_KINDS,
+  newestMaintenanceId,
   newBike,
   validateBike,
   type Bike,
@@ -12,7 +13,7 @@ import {
   type BikeType,
   type MaintenanceKind,
 } from '../domain/bike';
-import { translateMessage } from '../i18n';
+import { formatNumber, locale, translateMessage } from '../i18n';
 import { Dialog } from './Dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -43,6 +44,10 @@ export function BikeEditorDialog({
   const [bike, setBike] = useState(() => initial ?? newBike());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [expandedMaintenance, setExpandedMaintenance] = useState<ReadonlySet<string>>(() => {
+    const newest = newestMaintenanceId((initial ?? newBike()).maintenance);
+    return new Set(newest ? [newest] : []);
+  });
 
   function update<Type extends keyof Bike>(key: Type, value: Bike[Type]) {
     setBike((current) => ({ ...current, [key]: value }));
@@ -64,6 +69,16 @@ export function BikeEditorDialog({
       note: '',
     };
     update('maintenance', [...bike.maintenance, entry]);
+    setExpandedMaintenance(new Set([entry.id]));
+  }
+
+  function toggleMaintenance(id: string) {
+    setExpandedMaintenance((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   function updateMaintenance(id: string, patch: Partial<BikeMaintenanceEntry>) {
@@ -167,7 +182,7 @@ export function BikeEditorDialog({
             <Button
               type="button"
               variant="outline"
-              className="library-open-action"
+              className="garage-maintenance-add"
               disabled={busy}
               onClick={addMaintenance}
             >
@@ -179,71 +194,132 @@ export function BikeEditorDialog({
             <p className="connector-note">{t('No maintenance entries yet.')}</p>
           )}
           <ul className="garage-maintenance-list">
-            {bike.maintenance.map((entry) => (
-              <li key={entry.id} className="garage-maintenance-item">
-                <div className="garage-maintenance-grid">
-                  <div>
-                    <Label htmlFor={`${formId}-${entry.id}-date`}>{t('Service date')}</Label>
-                    <Input
-                      id={`${formId}-${entry.id}-date`}
-                      type="date"
-                      value={entry.date}
-                      onChange={(event) => updateMaintenance(entry.id, { date: event.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label>{t('Service type')}</Label>
-                    <PlannerChoice
-                      label={t('Service type')}
-                      value={entry.kind}
-                      options={MAINTENANCE_KINDS.map((kind) => ({
-                        value: kind,
-                        label: t(maintenanceLabelKey[kind]),
-                      }))}
-                      onChange={(kind) =>
-                        updateMaintenance(entry.id, { kind: kind as MaintenanceKind })
-                      }
-                      disabled={busy}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor={`${formId}-${entry.id}-odometer`}>{t('Odometer (km)')}</Label>
-                    <Input
-                      id={`${formId}-${entry.id}-odometer`}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      value={entry.odometerKm === undefined ? '' : String(entry.odometerKm)}
-                      onChange={(event) =>
-                        updateMaintenance(entry.id, {
-                          odometerKm:
-                            event.target.value === '' ? undefined : Number(event.target.value),
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor={`${formId}-${entry.id}-note`}>{t('Service notes')}</Label>
-                  <Textarea
-                    id={`${formId}-${entry.id}-note`}
-                    value={entry.note}
-                    maxLength={500}
-                    onChange={(event) => updateMaintenance(entry.id, { note: event.target.value })}
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="garage-maintenance-remove"
-                  disabled={busy}
-                  onClick={() => removeMaintenance(entry.id)}
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                  {t('Remove maintenance entry')}
-                </Button>
-              </li>
-            ))}
+            {[...bike.maintenance]
+              .sort((left, right) => {
+                const byDate = right.date.localeCompare(left.date);
+                if (byDate !== 0) return byDate;
+                return bike.maintenance.indexOf(right) - bike.maintenance.indexOf(left);
+              })
+              .map((entry) => {
+                const open = expandedMaintenance.has(entry.id);
+                const panelId = `${formId}-${entry.id}-panel`;
+                const service = t(maintenanceLabelKey[entry.kind]);
+                const date = new Date(
+                  Number(entry.date.slice(0, 4)),
+                  Number(entry.date.slice(5, 7)) - 1,
+                  Number(entry.date.slice(8, 10)),
+                ).toLocaleDateString(locale(), {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                });
+                return (
+                  <li
+                    key={entry.id}
+                    className="garage-maintenance-item"
+                    data-open={open ? 'true' : 'false'}
+                  >
+                    <button
+                      type="button"
+                      className="garage-maintenance-summary"
+                      aria-expanded={open}
+                      aria-controls={panelId}
+                      aria-label={t(
+                        open ? 'Hide {{service}} from {{date}}' : 'Show {{service}} from {{date}}',
+                        { service, date },
+                      )}
+                      onClick={() => toggleMaintenance(entry.id)}
+                    >
+                      <ChevronDown size={16} aria-hidden="true" />
+                      <span className="garage-maintenance-summary-date">{date}</span>
+                      <span className="garage-maintenance-summary-service">{service}</span>
+                      {entry.odometerKm !== undefined && (
+                        <span className="garage-maintenance-summary-odometer">
+                          {t('{{odometer}} km', { odometer: formatNumber(entry.odometerKm) })}
+                        </span>
+                      )}
+                      {entry.note.trim() && (
+                        <span className="garage-maintenance-summary-note">{entry.note.trim()}</span>
+                      )}
+                    </button>
+                    {open && (
+                      <div id={panelId} className="garage-maintenance-panel">
+                        <div className="garage-maintenance-grid">
+                          <div>
+                            <Label htmlFor={`${formId}-${entry.id}-date`}>
+                              {t('Service date')}
+                            </Label>
+                            <Input
+                              id={`${formId}-${entry.id}-date`}
+                              type="date"
+                              value={entry.date}
+                              onChange={(event) =>
+                                updateMaintenance(entry.id, { date: event.target.value })
+                              }
+                            />
+                          </div>
+                          <div>
+                            <Label>{t('Service type')}</Label>
+                            <PlannerChoice
+                              label={t('Service type')}
+                              value={entry.kind}
+                              options={MAINTENANCE_KINDS.map((kind) => ({
+                                value: kind,
+                                label: t(maintenanceLabelKey[kind]),
+                              }))}
+                              onChange={(kind) =>
+                                updateMaintenance(entry.id, { kind: kind as MaintenanceKind })
+                              }
+                              disabled={busy}
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor={`${formId}-${entry.id}-odometer`}>
+                              {t('Odometer (km)')}
+                            </Label>
+                            <Input
+                              id={`${formId}-${entry.id}-odometer`}
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              value={entry.odometerKm === undefined ? '' : String(entry.odometerKm)}
+                              onChange={(event) =>
+                                updateMaintenance(entry.id, {
+                                  odometerKm:
+                                    event.target.value === ''
+                                      ? undefined
+                                      : Number(event.target.value),
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <Label htmlFor={`${formId}-${entry.id}-note`}>{t('Service notes')}</Label>
+                          <Textarea
+                            id={`${formId}-${entry.id}-note`}
+                            value={entry.note}
+                            maxLength={500}
+                            onChange={(event) =>
+                              updateMaintenance(entry.id, { note: event.target.value })
+                            }
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="garage-maintenance-remove"
+                          disabled={busy}
+                          onClick={() => removeMaintenance(entry.id)}
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                          {t('Remove maintenance entry')}
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
           </ul>
         </section>
       </div>

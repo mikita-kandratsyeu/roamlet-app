@@ -213,3 +213,12 @@ it('defaults unsupported stored fitness without losing existing valid custom spe
   });
   expect(failed).toHaveBeenCalled();
 });
+
+it('keeps a default bike id and fills it in for older saved preferences', () => {
+  expect(loadPreferences().defaultBikeId).toBeNull();
+  expect(savePreferences({ defaultBikeId: 'bike-1' })).toBe(true);
+  expect(loadPreferences().defaultBikeId).toBe('bike-1');
+  storage.set(PREFERENCES_KEY, JSON.stringify({ version: 1, preferences: { targetKm: 22 } }));
+  expect(loadPreferences().defaultBikeId).toBeNull();
+  expect(savePreferences({ defaultBikeId: '  ' })).toBe(false);
+});

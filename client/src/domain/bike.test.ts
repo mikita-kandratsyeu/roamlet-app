@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAiGarageBikes,
+  bikeForNewRoute,
   bikeMatchesQuery,
   cyclingProfileForBikeType,
   cyclingProfileLabelKey,
+  newestMaintenanceId,
   newBike,
   validateBike,
   type Bike,
@@ -54,6 +56,19 @@ describe('bike model', () => {
     expect(bikeMatchesQuery({ ...item, note: 'Fast rollers' }, 'gravel', 'Gravel bike')).toBe(true);
     expect(bikeMatchesQuery(item, 'mountain', 'Gravel bike')).toBe(false);
     expect(() => validateBike({ ...item, favorite: 'yes' as unknown as boolean })).toThrow();
+  });
+
+  it('picks the newest maintenance entry and the default bike for a new route', () => {
+    const older = { id: 'old', date: '2026-01-01', kind: 'chain' as const, note: '' };
+    const newer = { id: 'new', date: '2026-03-01', kind: 'brakes' as const, note: '' };
+    const sameDay = { id: 'later', date: '2026-03-01', kind: 'tires' as const, note: '' };
+    expect(newestMaintenanceId([older, newer, sameDay])).toBe('later');
+    expect(newestMaintenanceId([])).toBeNull();
+    const road = bike({ name: 'Roadster' });
+    const gravel = bike({ name: 'Gravel' });
+    expect(bikeForNewRoute([road, gravel], gravel.id)).toBe(gravel);
+    expect(bikeForNewRoute([road], 'missing')).toBeNull();
+    expect(bikeForNewRoute([road], null)).toBeNull();
   });
 
   it('builds anonymous garage chat context from names and maintenance', () => {

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newBike } from '../domain/bike';
+import { resetPreferences } from '../domain/preferences';
 import { Garage } from './Garage';
 
 const listBikes = vi.fn();
@@ -15,6 +16,7 @@ vi.mock('../domain/storage', () => ({
 describe('Garage', () => {
   beforeEach(() => {
     listBikes.mockReset();
+    resetPreferences();
   });
 
   it('does not show garage chat without an AI connection', async () => {
@@ -41,5 +43,21 @@ describe('Garage', () => {
     expect(screen.queryByText('Road fast')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Favorites only' }));
     expect(screen.getByText('No bikes match your search.')).toBeInTheDocument();
+  });
+
+  it('marks one bike as the default for new routes', async () => {
+    const road = { ...newBike({ name: 'Road fast', type: 'road' }), favorite: false };
+    listBikes.mockResolvedValue([road]);
+    render(<Garage onClose={vi.fn()} online />);
+    const choose = await screen.findByRole('button', { name: 'Use Road fast for new routes' });
+    expect(choose).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(choose);
+    expect(
+      screen.getByRole('button', { name: 'Stop using Road fast for new routes' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Default for new routes')).toBeInTheDocument();
+    expect(screen.getByText('New cycling routes start with Road fast.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop using Road fast for new routes' }));
+    expect(screen.queryByText('Default for new routes')).not.toBeInTheDocument();
   });
 });

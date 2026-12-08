@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from './ui/button';
@@ -24,7 +25,7 @@ export function PlannerChoice<Value extends string>({
 }: {
   label: string;
   value: Value;
-  options: ReadonlyArray<{ value: Value; label: string }>;
+  options: ReadonlyArray<{ value: Value; label: string; icon?: ReactNode }>;
   onChange: (value: Value) => void;
   disabled?: boolean;
   className?: string;
@@ -43,7 +44,10 @@ export function PlannerChoice<Value extends string>({
           aria-label={label}
           disabled={disabled}
         >
-          <span>{selectedLabel ? t(selectedLabel) : selected ? t(selected.label) : value}</span>
+          <span className="planner-choice-value">
+            {selected?.icon}
+            <span>{selectedLabel ? t(selectedLabel) : selected ? t(selected.label) : value}</span>
+          </span>
           <ChevronDown size={14} aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -61,16 +65,19 @@ export function PlannerChoice<Value extends string>({
         >
           {options.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value}>
-              {t(option.label)}
+              {option.icon}
+              <span>{t(option.label)}</span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        {action && <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={action.disabled} onSelect={action.onSelect}>
-            {t(action.label)}
-          </DropdownMenuItem>
-        </>}
+        {action && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={action.disabled} onSelect={action.onSelect}>
+              {t(action.label)}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

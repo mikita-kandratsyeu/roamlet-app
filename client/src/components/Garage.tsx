@@ -1,9 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ArrowLeft, BotMessageSquare, Pencil, Plus, Search, Star, Trash2, Warehouse } from 'lucide-react';
+import {
+  ArrowLeft,
+  BotMessageSquare,
+  Pencil,
+  Pin,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  Warehouse,
+} from 'lucide-react';
 import type { Bike } from '../domain/bike';
 import { bikeMatchesQuery, buildAiGarageBikes } from '../domain/bike';
+import { loadPreferences, PREFERENCES_CHANGE_EVENT, savePreferences } from '../domain/preferences';
 import { deleteBike, listBikes, saveBike } from '../domain/storage';
 import { formatNumber, translateMessage } from '../i18n';
 import type { AiConnectionState } from '../services/connectors/aiAssistant';
@@ -43,6 +54,7 @@ export function Garage({
   const [chatFocusId, setChatFocusId] = useState<string | null>(focusBikeId ?? null);
   const [query, setQuery] = useState('');
   const [favoriteOnly, setFavoriteOnly] = useState(false);
+  const [defaultBikeId, setDefaultBikeId] = useState(() => loadPreferences().defaultBikeId);
 
   const garageContext = useMemo(
     () => (connection ? buildAiGarageBikes(bikes, chatFocusId) : null),
@@ -50,14 +62,13 @@ export function Garage({
   );
   const showChat = Boolean(garageContext && garageContext.length > 0 && chatOpen);
   const hasFilters = Boolean(query.trim() || favoriteOnly);
+  const defaultBike = bikes.find((bike) => bike.id === defaultBikeId);
 
   const filtered = useMemo(
     () =>
       bikes.filter((bike) => {
         const typeLabel = t(bikeTypeLabelKey(bike.type));
-        return (
-          bikeMatchesQuery(bike, query, typeLabel) && (!favoriteOnly || bike.favorite)
-        );
+        return bikeMatchesQuery(bike, query, typeLabel) && (!favoriteOnly || bike.favorite);
       }),
     [bikes, favoriteOnly, query, t],
   );
@@ -74,6 +85,12 @@ export function Garage({
       },
     ].filter((group) => group.bikes.length > 0);
   }, [filtered, t]);
+
+  useEffect(() => {
+    const syncDefault = () => setDefaultBikeId(loadPreferences().defaultBikeId);
+    window.addEventListener(PREFERENCES_CHANGE_EVENT, syncDefault);
+    return () => window.removeEventListener(PREFERENCES_CHANGE_EVENT, syncDefault);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -117,6 +134,15 @@ export function Garage({
     }
   }
 
+  function toggleDefault(bike: Bike) {
+    const next = defaultBikeId === bike.id ? null : bike.id;
+    if (!savePreferences({ defaultBikeId: next })) {
+      setError('Unable to update garage.');
+      return;
+    }
+    setDefaultBikeId(next);
+  }
+
   async function toggleFavorite(bike: Bike) {
     if (busy) return;
     setBusy(true);
@@ -149,6 +175,7 @@ export function Garage({
 
   function renderBikeCard(bike: Bike) {
     const title = bike.name.trim() || t(bikeTypeLabelKey(bike.type));
+    const isDefault = defaultBikeId === bike.id;
     const selected =
       focusBikeId === bike.id ||
       chatFocusId === bike.id ||
@@ -171,6 +198,9 @@ export function Garage({
           </strong>
           <span className="library-route-facts">
             <span className="library-route-meta">
+              {isDefault && (
+                <span className="garage-default-badge">{t('Default for new routes')}</span>
+              )}
               <span className="library-activity">{t(bikeTypeLabelKey(bike.type))}</span>
               <span className="library-distance">
                 {t('{{speed}} km/h', { speed: formatNumber(bike.speedKmh) })}
@@ -199,6 +229,23 @@ export function Garage({
             onClick={() => void toggleFavorite(bike)}
           >
             <Star size={18} aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            className="icon-button garage-default-action"
+            disabled={busy}
+            title={t(
+              isDefault ? 'Stop using {{name}} for new routes' : 'Use {{name}} for new routes',
+              { name: title },
+            )}
+            aria-label={t(
+              isDefault ? 'Stop using {{name}} for new routes' : 'Use {{name}} for new routes',
+              { name: title },
+            )}
+            aria-pressed={isDefault}
+            onClick={() => toggleDefault(bike)}
+          >
+            <Pin size={18} aria-hidden="true" />
           </Button>
           <Button
             variant="ghost"
@@ -242,13 +289,21 @@ export function Garage({
   }
 
   return (
-    <section className="library-screen garage-screen" role="region" aria-label={t('Bicycle garage')}>
+    <section
+      className="library-screen garage-screen"
+      role="region"
+      aria-label={t('Bicycle garage')}
+    >
       <header className="library-screen-header garage-screen-header">
         <div className="library-screen-heading garage-screen-heading">
           <Warehouse size={22} aria-hidden="true" />
           <h1>{t('Bicycle garage')}</h1>
         </div>
-        <div className="garage-screen-header-actions" role="toolbar" aria-label={t('Garage navigation')}>
+        <div
+          className="garage-screen-header-actions"
+          role="toolbar"
+          aria-label={t('Garage navigation')}
+        >
           {garageContext && garageContext.length > 0 && (
             <Button
               ref={chatTrigger}
@@ -317,6 +372,13 @@ export function Garage({
               </Button>
             </div>
           </div>
+          {defaultBike && (
+            <p className="garage-default-note" role="status">
+              {t('New cycling routes start with {{name}}.', {
+                name: defaultBike.name.trim() || t(bikeTypeLabelKey(defaultBike.type)),
+              })}
+            </p>
+          )}
           {error && (
             <p className="error-inline" role="alert">
               {translateMessage(error)}
@@ -359,7 +421,9 @@ export function Garage({
             <>
               {hasFilters && (
                 <div className="library-summary" role="status">
-                  <span>{t('{{count}} matching bikes', { count: formatNumber(filtered.length) })}</span>
+                  <span>
+                    {t('{{count}} matching bikes', { count: formatNumber(filtered.length) })}
+                  </span>
                 </div>
               )}
               {bikeGroups.map(({ label, heading, bikes: groupBikes }) => (
@@ -369,7 +433,7 @@ export function Garage({
                       {heading} <span>{formatNumber(groupBikes.length)}</span>
                     </h2>
                   )}
-                  <ul className="library-list" aria-label={label} aria-busy={busy}>
+                  <ul className="library-list garage-bike-list" aria-label={label} aria-busy={busy}>
                     {groupBikes.map((bike) => renderBikeCard(bike))}
                   </ul>
                 </div>
@@ -411,6 +475,8 @@ export function Garage({
                   void mutate(async () => {
                     await deleteBike(deleting.id);
                     if (chatFocusId === deleting.id) setChatFocusId(null);
+                    if (loadPreferences().defaultBikeId === deleting.id)
+                      savePreferences({ defaultBikeId: null });
                     setDeleting(null);
                   }, t('Bike deleted.'))
                 }
@@ -420,9 +486,7 @@ export function Garage({
             </div>
           }
         >
-          <p>
-            {t('This removes the bike from your garage. Saved routes stay on this device.')}
-          </p>
+          <p>{t('This removes the bike from your garage. Saved routes stay on this device.')}</p>
         </Dialog>
       )}
     </section>
