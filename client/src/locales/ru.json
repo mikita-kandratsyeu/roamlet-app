@@ -813,7 +813,7 @@
   "Or enter coordinates": "Или введите координаты",
   "City, address or landmark": "Город, адрес или место",
   "Places found: {{count}}": "Найдено мест: {{count}}",
-  "Only the text you search for is sent to OpenRouteService.": "В OpenRouteService отправляется только текст вашего запроса.",
+  "Only your search text is sent to HeiGIT Pelias.": "В HeiGIT Pelias отправляется только текст поискового запроса.",
   "Enter a place name with at least two characters.": "Введите название места: не менее двух символов, включая букву.",
   "Place matches": "Результаты поиска мест",
   "Add {{place}} as a stop": "Добавить точку: {{place}}",

@@ -1141,7 +1141,7 @@ test('explicit place lookup forwards names only and keeps the AI key separate', 
       assert.equal(url.origin + url.pathname, 'https://api.heigit.org/pelias/v1/search');
       assert.deepEqual(Object.fromEntries(url.searchParams), {
         text: 'Brandenburg Gate, Berlin',
-        size: '4',
+        size: '10',
       });
       assert.deepEqual(options.headers, { Authorization: 'synthetic-geocoding-key' });
       return Response.json({

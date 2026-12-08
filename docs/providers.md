@@ -4,7 +4,7 @@
 
 ## Routing overview
 
-Automatic routing uses hosted OpenRouteService (ORS) through a same-origin server proxy at `/api/route`. Explicit place searches use the same key through `/api/place-search` and HeiGIT Pelias; no AI setup is required. The browser never receives the provider API key. MapLibre GL JS renders the OpenStreetMap and OpenFreeMap basemaps. Manual straight-line planning stays local and independent of ORS and its API key. No application database or offline basemap downloads are needed. See [service-dependent limitations](planning.md#known-limitations).
+Automatic routing uses hosted OpenRouteService (ORS) through a same-origin server proxy at `/api/route`. Explicit place searches use the same key through `/api/place-search` and HeiGIT Pelias; queries containing digits prioritize address-layer matches from a larger candidate set without discarding non-address fallbacks. Only the query text is sent; map/device location is not included. No AI setup is required. The browser never receives the provider API key. MapLibre GL JS renders the OpenStreetMap and OpenFreeMap basemaps. Manual straight-line planning stays local and independent of ORS and its API key. No application database or offline basemap downloads are needed. See [service-dependent limitations](planning.md#known-limitations).
 
 ## Configuration and providers
 

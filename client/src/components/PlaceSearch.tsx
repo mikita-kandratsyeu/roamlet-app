@@ -137,7 +137,7 @@ export function PlaceSearch({
       )}
       <p id={`${id}-help`} className="place-search-provider fine-print">
         <Info size={14} aria-hidden="true" />
-        {t('Only the text you search for is sent to OpenRouteService.')}
+        {t('Only your search text is sent to HeiGIT Pelias.')}
       </p>
     </form>
   );

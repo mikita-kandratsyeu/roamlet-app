@@ -11,7 +11,7 @@ const MAX_RESPONSE = 32 * 1024;
 export async function searchPlace(name, key, fetcher, signal) {
   const endpoint = new URL(PLACE_ENDPOINT);
   endpoint.searchParams.set('text', name);
-  endpoint.searchParams.set('size', '4');
+  endpoint.searchParams.set('size', '10');
   const response = await fetcher(endpoint, {
     headers: { Authorization: key },
     redirect: 'error',
@@ -23,7 +23,8 @@ export async function searchPlace(name, key, fetcher, signal) {
   }
   const data = await readProviderJson(response, signal);
   if (!Array.isArray(data?.features)) throw new Error('Place provider returned an invalid result.');
-  const matches = data.features.slice(0, 4).flatMap((feature) => {
+  const hasNumber = /\d/.test(name);
+  const matches = data.features.slice(0, 10).flatMap((feature, index) => {
     const label = feature?.properties?.label;
     const coordinates = feature?.geometry?.coordinates;
     if (
@@ -39,11 +40,23 @@ export async function searchPlace(name, key, fetcher, signal) {
       Math.abs(coordinates[1]) > 90
     )
       return [];
-    return [{ label: label.trim(), coordinate: coordinates }];
+    return [
+      {
+        label: label.trim(),
+        coordinate: coordinates,
+        isAddress: feature.properties.layer === 'address',
+        index,
+      },
+    ];
   });
   if (data.features.length && !matches.length)
     throw new Error('Place provider returned no valid match data.');
-  return matches;
+  if (hasNumber)
+    matches.sort(
+      (first, second) =>
+        Number(second.isAddress) - Number(first.isAddress) || first.index - second.index,
+    );
+  return matches.slice(0, 4).map(({ label, coordinate }) => ({ label, coordinate }));
 }
 
 export async function readProviderJson(response, signal) {

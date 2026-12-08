@@ -38,7 +38,7 @@ test('planner place search needs no AI session and only sends the query to HeiGI
         [...url.searchParams],
         [
           ['text', 'Central Park, New York'],
-          ['size', '4'],
+          ['size', '10'],
         ],
       );
       assert.deepEqual(options.headers, { Authorization: 'synthetic-ors-key' });
@@ -60,6 +60,72 @@ test('planner place search needs no AI session and only sends the query to HeiGI
   assert.deepEqual(response.result, {
     matches: [{ label: 'Central Park, New York', coordinate: [-73.96, 40.78] }],
   });
+});
+
+test('prioritizes address matches for numbered queries while keeping place fallbacks', async () => {
+  const features = [
+    {
+      properties: { label: 'Springfield' },
+      geometry: { type: 'Point', coordinates: [-89.64, 39.78] },
+    },
+    {
+      properties: { label: 'Main Street, Springfield', layer: 'street' },
+      geometry: { type: 'Point', coordinates: [-89.65, 39.79] },
+    },
+    {
+      properties: { label: 'Springfield County' },
+      geometry: { type: 'Point', coordinates: [-89.67, 39.81] },
+    },
+    {
+      properties: { label: 'Springfield region' },
+      geometry: { type: 'Point', coordinates: [-89.68, 39.82] },
+    },
+    {
+      properties: { label: '12 Main Street, Springfield', layer: 'address' },
+      geometry: { type: 'Point', coordinates: [-89.66, 39.8] },
+    },
+  ];
+  const handler = createPlaceSearchHandler({
+    getApiKey: () => 'synthetic-ors-key',
+    fetcher: async () => Response.json({ features }),
+  });
+
+  const response = await request(handler, { query: '12 Main Street, Springfield' });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.result.matches, [
+    { label: '12 Main Street, Springfield', coordinate: [-89.66, 39.8] },
+    { label: 'Springfield', coordinate: [-89.64, 39.78] },
+    { label: 'Main Street, Springfield', coordinate: [-89.65, 39.79] },
+    { label: 'Springfield County', coordinate: [-89.67, 39.81] },
+  ]);
+});
+
+test('keeps provider ranking for queries without digits', async () => {
+  const handler = createPlaceSearchHandler({
+    getApiKey: () => 'synthetic-ors-key',
+    fetcher: async () =>
+      Response.json({
+        features: [
+          {
+            properties: { label: 'Main Street, Springfield', layer: 'street' },
+            geometry: { type: 'Point', coordinates: [-89.65, 39.79] },
+          },
+          {
+            properties: { label: '12 Main Street, Springfield', layer: 'address' },
+            geometry: { type: 'Point', coordinates: [-89.66, 39.8] },
+          },
+        ],
+      }),
+  });
+
+  const response = await request(handler, { query: 'Main Street, Springfield' });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.result.matches, [
+    { label: 'Main Street, Springfield', coordinate: [-89.65, 39.79] },
+    { label: '12 Main Street, Springfield', coordinate: [-89.66, 39.8] },
+  ]);
 });
 
 test('rejects foreign origins and extra route data before reaching the provider', async () => {
