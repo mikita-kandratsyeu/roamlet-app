@@ -141,6 +141,18 @@ export function withBikeDefaults(bike: Bike): Bike {
   };
 }
 
+const MAINTENANCE_LABELS = {
+  chain: 'Chain service',
+  brakes: 'Brake service',
+  tires: 'Tire service',
+  drivetrain: 'Drivetrain service',
+  general: 'General service',
+} as const satisfies Record<MaintenanceKind, string>;
+
+export function maintenanceLabelKey(kind: MaintenanceKind): string {
+  return MAINTENANCE_LABELS[kind];
+}
+
 export function newestMaintenanceId(entries: readonly BikeMaintenanceEntry[]): string | null {
   return (
     entries.reduce<BikeMaintenanceEntry | null>((best, entry) => {

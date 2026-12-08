@@ -1,10 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newBike } from '../domain/bike';
 import { BikeEditorDialog } from './BikeEditorDialog';
 
 describe('BikeEditorDialog', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   it('keeps older maintenance collapsed and opens a new entry', async () => {
     const user = userEvent.setup();
     const bike = {
@@ -33,5 +37,15 @@ describe('BikeEditorDialog', () => {
     const summaries = screen.getAllByRole('button', { expanded: true });
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toHaveAccessibleName(/Hide General service from/);
+  });
+
+  it('asks for a name instead of saving the bike type', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<BikeEditorDialog onClose={vi.fn()} onSave={onSave} />);
+    await user.click(screen.getByRole('button', { name: 'Save bike' }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a bike name.');
+    expect(screen.getByLabelText('Bike name')).toHaveAttribute('aria-invalid', 'true');
   });
 });

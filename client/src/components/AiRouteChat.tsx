@@ -430,15 +430,20 @@ export function AiRouteChat({
                   : t('How do I add a stop by coordinates?'),
             },
           ];
-  const disclosure = comparisonRoutes
+  const disclosure = garageBikes
     ? t(
-        'Sending shares numbered route statistics, your message, pinned conditions and up to two recent exchanges with {{provider}}. Route names and coordinates are not included unless you type them. Verify AI advice independently.',
+        'Sending shares the selected garage bikes, your message, pinned conditions and up to two recent exchanges with {{provider}}. Routes and map coordinates are not included. Verify AI advice independently.',
         { provider },
       )
-    : t(
-        'Sending shares your message, pinned conditions, up to two exchanges about this route version and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
-        { provider },
-      );
+    : comparisonRoutes
+      ? t(
+          'Sending shares numbered route statistics, your message, pinned conditions and up to two recent exchanges with {{provider}}. Route names and coordinates are not included unless you type them. Verify AI advice independently.',
+          { provider },
+        )
+      : t(
+          'Sending shares your message, pinned conditions, up to two exchanges about this route version and available route facts with {{provider}}. Map coordinates stay private unless you type them. Verify AI advice independently.',
+          { provider },
+        );
   const privacyWarning = t('Do not include personal information.');
   function send(text?: string) {
     scrollToLatest();

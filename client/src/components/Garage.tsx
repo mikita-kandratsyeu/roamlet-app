@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft,
   BotMessageSquare,
+  MoreHorizontal,
   Pencil,
   Pin,
   Plus,
@@ -13,17 +14,28 @@ import {
   Warehouse,
 } from 'lucide-react';
 import type { Bike } from '../domain/bike';
-import { bikeMatchesQuery, buildAiGarageBikes } from '../domain/bike';
+import {
+  bikeMatchesQuery,
+  buildAiGarageBikes,
+  maintenanceLabelKey,
+  newestMaintenanceId,
+} from '../domain/bike';
 import { loadPreferences, PREFERENCES_CHANGE_EVENT, savePreferences } from '../domain/preferences';
 import { deleteBike, listBikes, saveBike } from '../domain/storage';
 import { useRouteChatResize } from '../hooks/useRouteChatResize';
-import { formatNumber, translateMessage } from '../i18n';
+import { formatNumber, locale, translateMessage } from '../i18n';
 import type { AiConnectionState } from '../services/connectors/aiAssistant';
 import { AiRouteChat } from './AiRouteChat';
 import { BikeEditorDialog } from './BikeEditorDialog';
 import { BikeTypeIcon, bikeTypeLabelKey } from './BikeTypeIcon';
 import { Dialog } from './Dialog';
 import { Button } from './ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import './Library.css';
@@ -67,7 +79,7 @@ export function Garage({
     () =>
       bikes.map((bike) => ({
         id: bike.id,
-        name: bike.name.trim() || t(bikeTypeLabelKey(bike.type)),
+        name: bike.name.trim() || t('Unnamed bike'),
         type: bike.type,
         speedKmh: bike.speedKmh,
         maintenanceCount: bike.maintenance.length,
@@ -189,8 +201,18 @@ export function Garage({
   }
 
   function renderBikeCard(bike: Bike) {
-    const title = bike.name.trim() || t(bikeTypeLabelKey(bike.type));
+    const typeLabel = t(bikeTypeLabelKey(bike.type));
+    const title = bike.name.trim() || t('Unnamed bike');
     const isDefault = defaultBikeId === bike.id;
+    const latestId = newestMaintenanceId(bike.maintenance);
+    const latest = bike.maintenance.find((entry) => entry.id === latestId);
+    const latestDate =
+      latest &&
+      new Date(
+        Number(latest.date.slice(0, 4)),
+        Number(latest.date.slice(5, 7)) - 1,
+        Number(latest.date.slice(8, 10)),
+      ).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
     const selected =
       focusBikeId === bike.id ||
       chatFocusId === bike.id ||
@@ -216,14 +238,19 @@ export function Garage({
               {isDefault && (
                 <span className="garage-default-badge">{t('Default for new routes')}</span>
               )}
-              <span className="library-activity">{t(bikeTypeLabelKey(bike.type))}</span>
+              {title !== typeLabel && <span className="library-activity">{typeLabel}</span>}
               <span className="library-distance">
                 {t('{{speed}} km/h', { speed: formatNumber(bike.speedKmh) })}
               </span>
               <span className="library-updated">
-                {t('{{count}} maintenance entries', {
-                  count: formatNumber(bike.maintenance.length),
-                })}
+                {latest && latestDate
+                  ? t('{{service}} · {{date}}', {
+                      service: t(maintenanceLabelKey(latest.kind)),
+                      date: latestDate,
+                    })
+                  : t('{{count}} maintenance entries', {
+                      count: formatNumber(bike.maintenance.length),
+                    })}
               </span>
             </span>
           </span>
@@ -262,42 +289,45 @@ export function Garage({
           >
             <Pin size={18} aria-hidden="true" />
           </Button>
-          <Button
-            variant="ghost"
-            className="icon-button"
-            disabled={busy}
-            aria-label={t('Edit bike')}
-            title={t('Edit bike')}
-            onClick={() => openEditor(bike)}
-          >
-            <Pencil size={18} aria-hidden="true" />
-          </Button>
-          {connection && (
-            <Button
-              variant="ghost"
-              className="icon-button"
-              disabled={busy}
-              aria-label={t('Garage chat')}
-              title={t('Garage chat')}
-              onClick={() => {
-                setChatFocusId(bike.id);
-                setChatOpen(true);
-              }}
-            >
-              <BotMessageSquare size={18} aria-hidden="true" />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            className="icon-button"
-            disabled={busy}
-            data-destructive="true"
-            aria-label={t('Delete bike')}
-            title={t('Delete bike')}
-            onClick={() => setDeleting(bike)}
-          >
-            <Trash2 size={18} aria-hidden="true" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                className="icon-button library-more-action"
+                disabled={busy}
+                aria-label={t('More actions for {{name}}', { name: title })}
+              >
+                <MoreHorizontal size={18} aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="library-route-menu" collisionPadding={12}>
+              <DropdownMenuItem disabled={busy} onSelect={() => openEditor(bike)}>
+                <Pencil size={18} aria-hidden="true" />
+                {t('Edit bike')}
+              </DropdownMenuItem>
+              {connection && (
+                <DropdownMenuItem
+                  disabled={busy}
+                  onSelect={() => {
+                    setChatFocusId(bike.id);
+                    setChatOpen(true);
+                  }}
+                >
+                  <BotMessageSquare size={18} aria-hidden="true" />
+                  {t('Garage chat')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                disabled={busy}
+                variant="destructive"
+                className="library-delete-action"
+                onSelect={() => setDeleting(bike)}
+              >
+                <Trash2 size={18} aria-hidden="true" />
+                {t('Delete bike')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </li>
     );

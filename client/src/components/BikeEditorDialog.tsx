@@ -5,6 +5,7 @@ import {
   BIKE_TYPES,
   DEFAULT_BIKE_SPEED_KMH,
   MAINTENANCE_KINDS,
+  maintenanceLabelKey,
   newestMaintenanceId,
   newBike,
   validateBike,
@@ -21,14 +22,6 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { PlannerChoice } from './PlannerChoice';
 import { bikeTypeLabelKey } from './BikeTypeIcon';
-
-const maintenanceLabelKey: Record<MaintenanceKind, string> = {
-  chain: 'Chain service',
-  brakes: 'Brake service',
-  tires: 'Tire service',
-  drivetrain: 'Drivetrain service',
-  general: 'General service',
-};
 
 export function BikeEditorDialog({
   bike: initial,
@@ -100,7 +93,13 @@ export function BikeEditorDialog({
     setBusy(true);
     setError('');
     try {
-      const next = { ...bike, name: bike.name.trim() || t(bikeTypeLabelKey(bike.type)) };
+      const name = bike.name.trim();
+      if (!name) {
+        setError('Enter a bike name.');
+        document.getElementById(`${formId}-name`)?.focus();
+        return;
+      }
+      const next = { ...bike, name };
       validateBike(next);
       await onSave(next);
       onClose();
@@ -137,6 +136,8 @@ export function BikeEditorDialog({
               id={`${formId}-name`}
               value={bike.name}
               maxLength={120}
+              required
+              aria-invalid={error === 'Enter a bike name.'}
               onChange={(event) => update('name', event.target.value)}
             />
           </div>
@@ -203,7 +204,7 @@ export function BikeEditorDialog({
               .map((entry) => {
                 const open = expandedMaintenance.has(entry.id);
                 const panelId = `${formId}-${entry.id}-panel`;
-                const service = t(maintenanceLabelKey[entry.kind]);
+                const service = t(maintenanceLabelKey(entry.kind));
                 const date = new Date(
                   Number(entry.date.slice(0, 4)),
                   Number(entry.date.slice(5, 7)) - 1,
@@ -265,7 +266,7 @@ export function BikeEditorDialog({
                               value={entry.kind}
                               options={MAINTENANCE_KINDS.map((kind) => ({
                                 value: kind,
-                                label: t(maintenanceLabelKey[kind]),
+                                label: t(maintenanceLabelKey(kind)),
                               }))}
                               onChange={(kind) =>
                                 updateMaintenance(entry.id, { kind: kind as MaintenanceKind })

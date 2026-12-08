@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newBike } from '../domain/bike';
 import { resetPreferences } from '../domain/preferences';
 import { Garage } from './Garage';
@@ -14,6 +14,10 @@ vi.mock('../domain/storage', () => ({
 }));
 
 describe('Garage', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     listBikes.mockReset();
     resetPreferences();
@@ -27,6 +31,25 @@ describe('Garage', () => {
     expect(screen.queryByRole('button', { name: 'Garage chat' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add your first bike' }));
     expect(screen.getByRole('heading', { name: 'Add bike' })).toBeInTheDocument();
+  });
+
+  it('shows the latest maintenance instead of only the entry count', async () => {
+    listBikes.mockResolvedValue([
+      {
+        ...newBike({ name: 'Road fast', type: 'road' }),
+        maintenance: [
+          { id: 'old', date: '2026-01-02', kind: 'chain' as const, note: '' },
+          { id: 'new', date: '2026-06-01', kind: 'brakes' as const, note: '' },
+        ],
+      },
+    ]);
+    render(<Garage onClose={vi.fn()} online />);
+    expect(await screen.findByText(/Brake service/)).toBeInTheDocument();
+    expect(screen.queryByText('2 maintenance entries')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit bike' })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'More actions for Road fast' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit bike' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Delete bike' })).toBeInTheDocument();
   });
 
   it('filters bikes by search and favorites', async () => {
@@ -93,6 +116,7 @@ describe('Garage', () => {
     const garage = within(view.container);
     await garage.findByRole('button', { name: 'Add bike' });
     fireEvent.click(garage.getAllByRole('button', { name: 'Garage chat' })[0]);
+    expect(garage.getAllByText(/selected garage bikes/).length).toBeGreaterThan(0);
     const choices = garage.getByRole('group', {
       name: 'Choose which bike is included with each message.',
     });
