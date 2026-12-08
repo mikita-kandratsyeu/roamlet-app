@@ -63,7 +63,9 @@
 
 .garage-library .garage-toolbar-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-direction: row;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -75,8 +77,10 @@
   min-height: 44px;
   margin-inline-start: 0;
   max-width: none;
-  width: 100%;
+  width: auto;
+  flex: 0 0 auto;
   justify-content: center;
+  white-space: nowrap;
 }
 
 .route-library.garage-library .garage-toolbar-actions .library-open-action > svg {
@@ -153,12 +157,14 @@
   .garage-library .garage-toolbar-actions {
     width: 100%;
     margin-left: 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .garage-library .garage-toolbar-actions > :only-child {
-    grid-column: 1 / -1;
+  .garage-library .garage-toolbar-actions .library-open-action,
+  .garage-library .garage-toolbar-actions .library-favorite-filter {
+    width: 100%;
+    white-space: normal;
   }
 }
 
