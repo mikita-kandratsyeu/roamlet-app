@@ -69,6 +69,50 @@ it('shows the selected model name in the heading area and keeps the provider on 
   expect(within(header).queryByText('Gemini 3.1 Flash-Lite')).not.toBeInTheDocument();
 });
 
+it('renders assistant Markdown safely with headings, lists, tables, and links', async () => {
+  await i18n.changeLanguage('en');
+  const text = [
+    '## Service check',
+    '',
+    '**Brake wear** and `pads`.',
+    '',
+    '1. Inspect the cable.',
+    '2. Check the pads.',
+    '',
+    '| Item | Result |',
+    '| --- | --- |',
+    '| Brake pads | Check |',
+    '',
+    '[Reference](https://example.com)',
+    '',
+    '<img src=x onerror=alert(1)>',
+    '',
+    '[Unsafe](javascript:alert(1))',
+  ].join('\n');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>().mockResolvedValue(Response.json({ answer: { text, target: null } })),
+  );
+  render(<AiRouteChat {...props} />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox', { name: 'Your question' }), 'What should I check?');
+  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+
+  const heading = await screen.findByRole('heading', { name: 'Service check', level: 2 });
+  const answer = heading.closest<HTMLElement>('.route-chat-answer');
+  if (!answer) throw new Error('Markdown heading must be inside an assistant answer');
+  expect(within(answer).getByText('Brake wear', { selector: 'strong' })).toBeVisible();
+  expect(within(answer).getByText('pads', { selector: 'code' })).toBeVisible();
+  expect(within(answer).getAllByRole('listitem')).toHaveLength(2);
+  expect(within(answer).getByRole('table')).toBeVisible();
+  expect(within(answer).getByRole('link', { name: 'Reference' })).toHaveAttribute(
+    'href',
+    'https://example.com',
+  );
+  expect(answer.querySelector('img')).toBeNull();
+  expect(answer.querySelector('a[href^="javascript:"]')).toBeNull();
+});
+
 it('sends only the previewed facts and bounded follow-up, and focuses local geometry only on click', async () => {
   await i18n.changeLanguage('en');
   const answer = { text: 'The largest climb starts near the beginning.', target: 'largest-climb' };

@@ -362,12 +362,12 @@
 .route-chat-question,
 .route-chat-answer {
   margin: 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.5;
 }
 
 .route-chat-question {
+  white-space: pre-wrap;
   justify-self: end;
   max-inline-size: 86%;
   padding: 9px 12px;
@@ -394,6 +394,83 @@
   border: 1px solid var(--border);
   border-radius: 14px;
   border-start-start-radius: 5px;
+}
+
+.route-chat-answer > :first-child {
+  margin-block-start: 0;
+}
+
+.route-chat-answer > :last-child {
+  margin-block-end: 0;
+}
+
+.route-chat-answer p {
+  margin-block: 0.55em;
+}
+
+.route-chat-answer :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 0.75em 0.35em;
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.route-chat-answer :is(ul, ol) {
+  margin-block: 0.45em;
+  padding-inline-start: 1.35em;
+}
+
+.route-chat-answer li + li {
+  margin-block-start: 0.25em;
+}
+
+.route-chat-answer blockquote {
+  margin-block: 0.55em;
+  padding-inline-start: 0.75em;
+  border-inline-start: 2px solid var(--accent-foreground);
+  color: var(--muted-foreground);
+}
+
+.route-chat-answer :not(pre) > code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted) 70%, var(--surface));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.route-chat-answer pre {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  margin-block: 0.55em;
+  padding: 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 70%, var(--surface));
+}
+
+.route-chat-answer pre code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+}
+
+.route-chat-answer table {
+  display: block;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.route-chat-answer :is(th, td) {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  text-align: start;
+}
+
+.route-chat-answer a {
+  color: var(--accent-foreground);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 .route-chat-waiting {

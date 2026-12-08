@@ -52,6 +52,8 @@ const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
 const MAX_REVIEW_SECTION = 600;
 const BEARER = /^Bearer [\x21-\x7e]{1,512}$/;
 const SESSION_ID = /^[a-f0-9]{32}$/;
+const CHAT_MARKDOWN_GUIDANCE =
+  'Use concise Markdown in the "text" value when it improves readability: use **bold** labels or short headings and bullet lists for multiple checks; keep direct answers as prose. Do not emit HTML or remote images, or wrap the JSON object in a Markdown code fence.';
 const errors = {
   'invalid-data': 'Invalid AI assistant request.',
   'invalid-review': 'The provider did not return a complete route review.',
@@ -519,7 +521,8 @@ function chatMessages(input) {
             ? comparisonChatPrompt(input.comparisonRoutes, input.language)
             : `You are Roamlet's hiking and cycling route assistant. Reply in ${input.language === 'ru' ? 'Russian' : 'English'}.
 
-Response: one JSON object, no code fence. Include plain-text "text", "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "edit" or "plan" only for a requested change. Use target only when the answer explicitly refers to that feature. Otherwise use null.
+Response: one JSON object, no code fence. Include Markdown-capable string "text", "target" (${[...targets.map((target) => JSON.stringify(target)), 'null'].join(' or ')}), and optional "edit" or "plan" only for a requested change. Use target only when the answer explicitly refers to that feature. Otherwise use null.
+${CHAT_MARKDOWN_GUIDANCE}
 
 Conversation:
 - Lead with the direct answer or next useful step. Resolve a short follow-up against the latest exchange; ask one focused question only if the meaning or a required stop is still unclear. Do not repeat all route facts or greet again.
@@ -551,7 +554,8 @@ Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
 }
 
 function garageChatPrompt(bikes, language) {
-  return `You are Roamlet's read-only bicycle garage assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" and "target": null. Never return map actions, edits or plans.
+  return `You are Roamlet's read-only bicycle garage assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with Markdown-capable string "text" and "target": null. Never return map actions, edits or plans.
+${CHAT_MARKDOWN_GUIDANCE}
 Answer the latest question in enough detail to act on it. Use earlier exchanges only to resolve a follow-up. There are no pinned conditions for this chat.
 Start with the conclusion and name the bike or bikes it applies to. Then explain it from the supplied facts: type, personal flat-ground speed in km/h, the bike note when present, the maintenance count, and each listed service date, kind, note and odometer. Quote a date or note instead of turning it into a different service.
 Keep general cycling guidance separate from the log. A typical interval is guidance, not a recorded service and not a due date. If the log is empty or a date, kind, note or odometer is missing, say what is missing and how that limits the advice.
@@ -568,7 +572,8 @@ function comparisonChatPrompt(routes, language) {
       savedDuration: readableTime(durationSeconds, language),
     }),
   }));
-  return `You are Roamlet's read-only hiking and cycling comparison assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with plain-text "text" and "target": null. Never return map actions or edit plans.
+  return `You are Roamlet's read-only hiking and cycling comparison assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with Markdown-capable string "text" and "target": null. Never return map actions or edit plans.
+${CHAT_MARKDOWN_GUIDANCE}
 Use the route numbers shown below, not invented names. Answer the latest question directly, using previous exchanges only to resolve follow-ups. Treat any pinnedConditions as user preferences, not route facts. Explain trade-offs and recommend a route conditionally when the supplied facts support it.
 Keep simple answers to one or two sentences by default: lead with the conclusion and the main trade-off. Give more detail when asked or needed.
 Compare the metrics relevant to the user's priority. When two routes suit different priorities, say which route fits each priority and why. If a missing metric could change the choice, name it instead of declaring a winner.

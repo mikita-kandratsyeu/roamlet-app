@@ -345,6 +345,7 @@ test('route chat forwards only bounded dialogue and maps only targets present in
   const [system, ...dialogue] = upstream[1].messages;
   assert.equal(system.role, 'system');
   assert.match(system.content, /if it straddles the limit, say the plan may fit but could overrun/);
+  assert.match(system.content, /Use concise Markdown in the "text" value/);
   assert.deepEqual(JSON.parse(system.content.split('Route facts: ')[1]), {
     activity: 'hiking',
     geometry: 'continuous',
@@ -422,6 +423,7 @@ test('comparison chat sends only numbered saved metrics and never returns action
   const [system, ...dialogue] = upstream[0];
   assert.match(system.content, /not directly comparable across activities/);
   assert.match(system.content, /which route fits each priority and why/);
+  assert.match(system.content, /Use concise Markdown in the "text" value/);
   assert.deepEqual(JSON.parse(system.content.split('Comparison facts: ')[1]), [
     {
       routeNumber: 1,
@@ -489,6 +491,7 @@ test('garage chat sends only allowlisted bike facts and rejects mixed contexts',
   const [system, ...dialogue] = upstream[0];
   assert.match(system.content, /bicycle garage assistant/);
   assert.match(system.content, /enough detail to act on it/);
+  assert.match(system.content, /Use concise Markdown in the "text" value/);
   assert.doesNotMatch(system.content, /one or two sentences/);
   assert.deepEqual(JSON.parse(system.content.split('Garage facts: ')[1]), garageBikes);
   assert.deepEqual(dialogue, messages);

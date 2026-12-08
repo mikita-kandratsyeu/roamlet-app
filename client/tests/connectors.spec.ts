@@ -254,7 +254,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   page,
 }, testInfo) => {
   const requests: unknown[] = [];
-  const longAnswer = `Allow a buffer for breaks. ${'Check the time estimate before leaving. '.repeat(20)}${'x'.repeat(72)}`;
+  const longAnswer = `**Allow a buffer** for breaks. ${'Check the time estimate before leaving. '.repeat(20)}${'x'.repeat(72)}`;
   let releaseReply = () => {};
   const deferredReply = new Promise<void>((resolve) => {
     releaseReply = resolve;
@@ -503,6 +503,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   await question.clear();
   await suggestion.click();
   await expect(chat.getByRole('log')).toContainText('Allow a buffer for breaks.');
+  await expect(chat.locator('.route-chat-answer strong').first()).toHaveText('Allow a buffer');
   await expect(question).toHaveValue('');
   const reply = await chat.locator('.route-chat-reply').boundingBox();
   const sentBubble = await chat.locator('.route-chat-question').boundingBox();
@@ -512,7 +513,8 @@ test('route chat leaves the map available and retains messages when collapsed', 
   expect(sentBubble.x + sentBubble.width).toBeCloseTo(contextCard.x + contextCard.width, 0);
   await question.fill('What else?');
   await question.press('Enter');
-  await expect(chat.getByText(longAnswer, { exact: false })).toHaveCount(2);
+  await expect(chat.locator('.route-chat-answer')).toHaveCount(2);
+  await expect(chat.locator('.route-chat-answer strong').first()).toHaveText('Allow a buffer');
   await expect(question).toBeFocused();
   await question.fill('What should I bring?');
   await question.press('Enter');

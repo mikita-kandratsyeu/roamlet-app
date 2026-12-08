@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   ArrowDown,
   ArrowDownUp,
@@ -681,10 +683,15 @@ export function AiRouteChat({
                     <span className="route-chat-avatar" aria-hidden="true">
                       <BotMessageSquare size={16} />
                     </span>
-                    <p className="route-chat-answer">
+                    <div className="route-chat-answer">
                       <span className="sr-only">{t('AI assistant')}: </span>
-                      {answer.text}
-                    </p>
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={{ img: ({ alt }) => (alt ? <span>{alt}</span> : null) }}
+                      >
+                        {answer.text}
+                      </ReactMarkdown>
+                    </div>
                   </div>
                   <div className="route-chat-reply-actions">
                     <Button
