@@ -22,7 +22,7 @@
 
 .garage-library .garage-screen-description {
   margin: 0 0 16px;
-  max-width: 42rem;
+  max-width: none;
   font-size: var(--font-size-helper);
   line-height: 1.45;
 }
