@@ -38,3 +38,43 @@ test('garage description uses available width and fits narrow screens', async ()
     await browser.close();
   }
 });
+
+test('maintenance dropdown aligns its value left and chevron right', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+    await page.setContent(`<style>
+      ${css.join('\n')}
+      .planner-choice { display: flex; justify-content: center; align-items: center; gap: 8px; box-sizing: border-box; }
+      .planner-choice-value { display: inline-flex; align-items: center; }
+    </style><div class="garage-dialog-content">
+      <div class="garage-maintenance-grid" style="width: 320px">
+        <button class="planner-choice">
+          <span class="planner-choice-value"><span>General service</span></span>
+          <svg width="14" height="14" aria-hidden="true"></svg>
+        </button>
+      </div>
+    </div>`);
+
+    const metrics = await page.locator('.planner-choice').evaluate((button) => {
+      const bounds = button.getBoundingClientRect();
+      const value = button.querySelector('.planner-choice-value').getBoundingClientRect();
+      const chevron = button.querySelector('svg').getBoundingClientRect();
+      const style = getComputedStyle(button);
+      return {
+        justifyContent: style.justifyContent,
+        valueLeft: value.left - bounds.left,
+        chevronRight: bounds.right - chevron.right,
+        borderLeft: parseFloat(style.borderLeftWidth),
+        borderRight: parseFloat(style.borderRightWidth),
+        paddingLeft: parseFloat(style.paddingLeft),
+        paddingRight: parseFloat(style.paddingRight),
+      };
+    });
+    assert.equal(metrics.justifyContent, 'space-between');
+    assert.equal(metrics.valueLeft, metrics.borderLeft + metrics.paddingLeft);
+    assert.equal(metrics.chevronRight, metrics.borderRight + metrics.paddingRight);
+  } finally {
+    await browser.close();
+  }
+});

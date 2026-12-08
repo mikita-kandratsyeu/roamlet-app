@@ -477,6 +477,7 @@
 .garage-dialog-content .garage-maintenance-grid .planner-choice {
   width: 100%;
   min-height: 44px;
+  justify-content: space-between;
   padding: 12px 14px;
 }
 
