@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import {
   BIKE_TYPES,
@@ -24,6 +25,8 @@ import { PlannerChoice } from './PlannerChoice';
 import { bikeTypeLabelKey } from './BikeTypeIcon';
 import { LocalDatePicker } from './LocalDatePicker';
 
+const BIKE_EDITOR_ERROR_TOAST = 'bike-editor-error';
+
 export function BikeEditorDialog({
   bike: initial,
   onClose,
@@ -37,7 +40,7 @@ export function BikeEditorDialog({
   const formId = useId();
   const [bike, setBike] = useState(() => initial ?? newBike());
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [nameInvalid, setNameInvalid] = useState(false);
   const [expandedMaintenance, setExpandedMaintenance] = useState<ReadonlySet<string>>(() => {
     const newest = newestMaintenanceId((initial ?? newBike()).maintenance);
     return new Set(newest ? [newest] : []);
@@ -92,11 +95,13 @@ export function BikeEditorDialog({
   async function submit() {
     if (busy) return;
     setBusy(true);
-    setError('');
+    setNameInvalid(false);
+    toast.dismiss(BIKE_EDITOR_ERROR_TOAST);
     try {
       const name = bike.name.trim();
       if (!name) {
-        setError('Enter a bike name.');
+        setNameInvalid(true);
+        toast.error(translateMessage('Enter a bike name.'), { id: BIKE_EDITOR_ERROR_TOAST });
         document.getElementById(`${formId}-name`)?.focus();
         return;
       }
@@ -105,7 +110,8 @@ export function BikeEditorDialog({
       await onSave(next);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Invalid bike data.');
+      const message = cause instanceof Error ? cause.message : 'Invalid bike data.';
+      toast.error(translateMessage(message), { id: BIKE_EDITOR_ERROR_TOAST });
     } finally {
       setBusy(false);
     }
@@ -125,11 +131,6 @@ export function BikeEditorDialog({
       }
     >
       <div className="route-library garage-dialog-content library-dialog-content">
-        {error && (
-          <p className="connector-field-hint" role="alert">
-            {translateMessage(error)}
-          </p>
-        )}
         <div className="garage-editor-fields">
           <div className="garage-editor-field">
             <Label htmlFor={`${formId}-name`}>{t('Bike name')}</Label>
@@ -138,8 +139,11 @@ export function BikeEditorDialog({
               value={bike.name}
               maxLength={120}
               required
-              aria-invalid={error === 'Enter a bike name.'}
-              onChange={(event) => update('name', event.target.value)}
+              aria-invalid={nameInvalid || undefined}
+              onChange={(event) => {
+                update('name', event.target.value);
+                if (nameInvalid) setNameInvalid(false);
+              }}
             />
           </div>
           <div className="garage-editor-field">

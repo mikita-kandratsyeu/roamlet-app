@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newBike } from '../domain/bike';
 import { BikeEditorDialog } from './BikeEditorDialog';
+import { Toaster } from './ui/sonner';
 
 describe('BikeEditorDialog', () => {
   afterEach(() => {
@@ -60,13 +61,41 @@ describe('BikeEditorDialog', () => {
     );
   });
 
+  it('reports save failures only through Sonner', async () => {
+    const user = userEvent.setup();
+    const message = 'Bike storage unavailable.';
+    render(
+      <>
+        <Toaster />
+        <BikeEditorDialog
+          bike={newBike({ name: 'Road fast', type: 'road' })}
+          onClose={vi.fn()}
+          onSave={vi.fn().mockRejectedValue(new Error(message))}
+        />
+      </>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Save bike' }));
+
+    const notification = await screen.findByText(message);
+    expect(notification.closest('[data-sonner-toast]')).not.toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('asks for a name instead of saving the bike type', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();
-    render(<BikeEditorDialog onClose={vi.fn()} onSave={onSave} />);
+    render(
+      <>
+        <Toaster />
+        <BikeEditorDialog onClose={vi.fn()} onSave={onSave} />
+      </>,
+    );
     await user.click(screen.getByRole('button', { name: 'Save bike' }));
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a bike name.');
+    const notification = await screen.findByText('Enter a bike name.');
+    expect(notification.closest('[data-sonner-toast]')).not.toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Bike name')).toHaveAttribute('aria-invalid', 'true');
   });
 });
