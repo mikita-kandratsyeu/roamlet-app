@@ -181,6 +181,12 @@ interface Confirmation {
   text: string;
   label: string;
   action: () => void;
+  secondaryAction?: {
+    label: string;
+    action: () => void;
+    disabled: boolean;
+    description: string;
+  };
 }
 
 export default function App() {
@@ -1141,7 +1147,14 @@ export default function App() {
       setPlanningMode('manual');
       return;
     }
-    const action = () => {
+    const trackPoints = source === 'gpx' && result.segments.length === 1 ? result.segments[0] : [];
+    const canKeepGpxPoints =
+      source === 'gpx' &&
+      result.segments.length === 1 &&
+      result.waypoints.length === 0 &&
+      trackPoints.length >= 2 &&
+      trackPoints.length <= MANUAL_STOP_LIMIT;
+    const editEndpoints = () => {
       let next = result.waypoints;
       if (source === 'gpx' || next.length < 2) {
         const coordinates = result.segments.flat();
@@ -1157,14 +1170,39 @@ export default function App() {
       setPlanningMode('point');
       editor.setAutomaticMode('point');
     };
+    if (source === 'gpx') {
+      setConfirmation({
+        title: 'Convert GPX to an editable route?',
+        text: 'Choose how to edit this GPX. Rebuilding a road/path route from its start and finish replaces the imported track. Keeping all GPX points creates a local manual route.',
+        label: 'Route from start and finish',
+        action: editEndpoints,
+        secondaryAction: {
+          label: 'Keep all GPX points',
+          action: () => {
+            if (!canKeepGpxPoints) return;
+            const points = trackPoints.map((coordinate) => ({
+              id: crypto.randomUUID(),
+              name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
+              coordinate,
+            }));
+            invalidate();
+            setMode('manual');
+            setWaypoints(points);
+            setPlanningMode('manual');
+            editor.setAutomaticMode('point');
+          },
+          disabled: !canKeepGpxPoints,
+          description:
+            'Keeping all GPX points is available for a single GPX segment with no separate GPX waypoints and up to 1,000 track points.',
+        },
+      });
+      return;
+    }
     setConfirmation({
-      title: source === 'gpx' ? 'Convert GPX to an editable route?' : 'Edit this route?',
-      text:
-        source === 'gpx'
-          ? 'A fresh road/path route will be calculated between the track’s start and finish. This replaces original GPX geometry; export or save the original first. Disconnected tracks may not be routable.'
-          : 'Your saved waypoints will be routed again. Current map data may produce a different route.',
+      title: 'Edit this route?',
+      text: 'Your saved waypoints will be routed again. Current map data may produce a different route.',
       label: 'Edit waypoints',
-      action,
+      action: editEndpoints,
     });
   }
   async function generatePointAlternatives() {
@@ -2821,6 +2859,11 @@ export default function App() {
           onClose={() => setConfirmation(null)}
         >
           <p>{t(confirmation.text)}</p>
+          {confirmation.secondaryAction && (
+            <p className="fine-print" id="confirmation-secondary-description">
+              {t(confirmation.secondaryAction.description)}
+            </p>
+          )}
           <div className="button-row">
             <Button
               variant="ghost"
@@ -2830,6 +2873,21 @@ export default function App() {
             >
               {t('Cancel')}
             </Button>
+            {confirmation.secondaryAction && (
+              <Button
+                variant="outline"
+                disabled={confirmation.secondaryAction.disabled}
+                aria-describedby="confirmation-secondary-description"
+                onClick={() => {
+                  const action = confirmation.secondaryAction?.action;
+                  if (!action) return;
+                  setConfirmation(null);
+                  action();
+                }}
+              >
+                {t(confirmation.secondaryAction.label)}
+              </Button>
+            )}
             <Button
               variant="destructive"
               className="danger"
