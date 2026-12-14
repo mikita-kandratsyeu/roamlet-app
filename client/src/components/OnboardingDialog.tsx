@@ -112,6 +112,7 @@ export function OnboardingDialog({
               ref={next}
               className="onboarding-primary"
               aria-disabled={!canContinue || undefined}
+              aria-busy={waiting || undefined}
               onClick={() => {
                 if (!canContinue) return;
                 if (safety) onAcknowledge();

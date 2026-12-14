@@ -396,9 +396,13 @@
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
-.onboarding-actions [aria-disabled='true'] {
+.onboarding-actions .onboarding-primary[aria-disabled='true']:not([aria-busy='true']) {
   opacity: 0.7;
-  cursor: wait;
+  cursor: not-allowed;
+}
+
+.onboarding-actions .onboarding-primary[aria-busy='true'] {
+  cursor: progress;
 }
 
 .onboarding-dialog .dialog-header .icon-button {
