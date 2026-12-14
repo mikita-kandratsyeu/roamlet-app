@@ -7,6 +7,7 @@ import {
   type GitHubSession,
 } from '../services/connectors/githubSession';
 import { ConnectorError, type ConnectorErrorCode } from '../services/connectors/types';
+import { useConnectorSessionExpiry } from './useConnectorSessionExpiry';
 const CHANGE_KEY = 'roamlet-github-session-change';
 export function useGitHubSession(open: boolean) {
   const [session, setSession] = useState<GitHubSession | null>(null);
@@ -40,6 +41,11 @@ export function useGitHubSession(open: boolean) {
       }
     }
   }, []);
+  const expireSession = useCallback(() => {
+    setSession((value) => (value ? { ...value, connected: false } : value));
+    void refresh();
+  }, [refresh]);
+  useConnectorSessionExpiry(open, !!session?.connected, session?.expiresAt, expireSession);
   useEffect(() => {
     if (!open) {
       request.current?.abort();

@@ -5,6 +5,7 @@ import {
   type GoogleCalendarSession,
 } from '../services/connectors/googleCalendar';
 import { ConnectorError, type ConnectorErrorCode } from '../services/connectors/types';
+import { useConnectorSessionExpiry } from './useConnectorSessionExpiry';
 
 export const CALENDAR_CONNECTION_KEY = 'roamlet-google-calendar-connected';
 export const CALENDAR_SESSION_CHANGE = 'roamlet-google-calendar-session-change';
@@ -87,17 +88,11 @@ export function useGoogleCalendarSession(enabled: boolean) {
       window.removeEventListener('storage', storage);
     };
   }, [enabled, refresh]);
-  useEffect(() => {
-    if (!enabled || !session?.connected || !session.expiresAt) return;
-    const timer = setTimeout(
-      () => {
-        setSession((value) => (value ? { ...value, connected: false } : value));
-        void refresh();
-      },
-      Math.min(2_147_483_647, Math.max(0, session.expiresAt - Date.now())),
-    );
-    return () => clearTimeout(timer);
-  }, [enabled, session?.connected, session?.expiresAt, refresh]);
+  const expireSession = useCallback(() => {
+    setSession((value) => (value ? { ...value, connected: false } : value));
+    void refresh();
+  }, [refresh]);
+  useConnectorSessionExpiry(enabled, !!session?.connected, session?.expiresAt, expireSession);
   async function disconnect() {
     request.current?.abort();
     const controller = new AbortController();

@@ -263,3 +263,27 @@ it('ignores a late upload response after disconnect', async () => {
   expect(result.current.success).toBeNull();
   expect(result.current.backups).toEqual([]);
 });
+
+it('keeps a cancelled upload uncertain until a cloud list refresh succeeds', async () => {
+  const upload = deferred<BackupEntry>();
+  vi.mocked(storage.uploadBackup).mockReturnValueOnce(upload.promise);
+  const { result } = renderHook(useStorageConnector);
+  await act(async () => result.current.connect(config));
+  let pending!: Promise<void>;
+  act(() => {
+    pending = result.current.upload(password);
+  });
+  await vi.waitFor(() => expect(storage.uploadBackup).toHaveBeenCalled());
+  act(() => result.current.cancel());
+  expect(result.current.uploadUncertain).toBe(true);
+  await act(async () => {
+    upload.resolve(entry);
+    await pending;
+  });
+  expect(result.current.uploadUncertain).toBe(true);
+  vi.mocked(storage.listBackups).mockRejectedValueOnce(new ConnectorError('network'));
+  await act(async () => result.current.refresh());
+  expect(result.current.uploadUncertain).toBe(true);
+  await act(async () => result.current.refresh());
+  expect(result.current.uploadUncertain).toBe(false);
+});

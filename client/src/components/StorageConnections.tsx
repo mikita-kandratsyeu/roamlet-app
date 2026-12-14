@@ -143,10 +143,36 @@ export function StorageConnections({
       onClose();
     }
   }
-  const problem = github.error || storage.connectionIssue;
+  const storageRetry = (failure: ReturnType<typeof useStorageConnector>['connectionIssue']) =>
+    failure && ['network', 'timeout', 'conflict'].includes(failure);
+  const retryListing = (failure: ReturnType<typeof useStorageConnector>['error']) =>
+    !['auth', 'configuration', 'unavailable', 'invalid-data', 'too-large'].includes(failure || '');
+  const problem =
+    github.error ||
+    (storage.failedListing
+      ? retryListing(storage.error)
+        ? storage.error
+        : null
+      : storage.connectionIssue);
   const error = storage.error || github.error;
   const googleError = googleStorage.error || google.error;
-  const googleProblem = google.error || googleStorage.connectionIssue;
+  const googleProblem =
+    google.error ||
+    (googleStorage.failedListing
+      ? retryListing(googleStorage.error)
+        ? googleStorage.error
+        : null
+      : googleStorage.connectionIssue);
+  const retryGoogleBackups =
+    !!googleStorage.connection &&
+    !google.error &&
+    ((googleStorage.failedListing && retryListing(googleStorage.error)) ||
+      (!googleStorage.failedListing && storageRetry(googleStorage.connectionIssue)));
+  const retryGitHubBackups =
+    connection?.provider === 'github' &&
+    !github.error &&
+    ((storage.failedListing && retryListing(storage.error)) ||
+      (!storage.failedListing && storageRetry(storage.connectionIssue)));
   const errorMessage =
     authorizationFailed === 'github'
       ? t('GitHub authorization was cancelled or failed. Open connection settings to try again.')
@@ -164,6 +190,8 @@ export function StorageConnections({
       onDisconnect: () => void;
       onRetry: () => void;
       retrying: boolean;
+      retryLabel: string;
+      retryingLabel: string;
     }
   > = {
     'google-drive': {
@@ -181,8 +209,13 @@ export function StorageConnections({
       expiresAt: google.session?.expiresAt,
       busy: google.loading || googleStorage.operation === 'restoring',
       onDisconnect: () => setDisconnecting('google-drive'),
-      onRetry: () => void google.refresh(),
-      retrying: google.loading,
+      onRetry: retryGoogleBackups
+        ? () => void googleStorage.refresh()
+        : () => void google.refresh(),
+      retrying: google.loading || googleStorage.operation === 'listing',
+      retryLabel: retryGoogleBackups ? 'Refresh cloud backups' : 'Retry',
+      retryingLabel:
+        googleStorage.operation === 'listing' ? 'Refreshing backups' : 'Checking connection',
     },
     github: {
       connected: !!authenticated,
@@ -201,8 +234,10 @@ export function StorageConnections({
       expiresAt: github.session?.expiresAt,
       busy: github.loading || storage.operation === 'restoring',
       onDisconnect: () => setDisconnecting('github'),
-      onRetry: () => void github.refresh(),
-      retrying: github.loading,
+      onRetry: retryGitHubBackups ? () => void storage.refresh() : () => void github.refresh(),
+      retrying: github.loading || storage.operation === 'listing',
+      retryLabel: retryGitHubBackups ? 'Refresh cloud backups' : 'Retry',
+      retryingLabel: storage.operation === 'listing' ? 'Refreshing backups' : 'Checking connection',
     },
   };
   return (

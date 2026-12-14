@@ -38,14 +38,20 @@ export function useStorageConnector() {
   const [connectionIssue, setConnectionIssue] = useState<ConnectorFailure | null>(null);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [listed, setListed] = useState(false);
+  const [failedListing, setFailedListing] = useState(false);
   const [preview, setPreview] = useState<BackupPreview | null>(null);
   const [success, setSuccess] = useState<'uploaded' | 'uploaded-unencrypted' | 'restored' | null>(
     null,
   );
+  const [uploadUncertain, setUploadUncertain] = useState(false);
+  const uploadDispatched = useRef(false);
 
   const cancel = useCallback(() => {
     // The local import is an atomic transaction, not an interruptible network request.
     if (operationRef.current === 'restoring') return;
+    const uploadWasDispatched = operationRef.current === 'uploading' && uploadDispatched.current;
+    if (uploadWasDispatched) setUploadUncertain(true);
+    uploadDispatched.current = false;
     request.current?.abort();
     request.current = null;
     operationRef.current = null;
@@ -77,6 +83,7 @@ export function useStorageConnector() {
       setOperation(kind);
       setError(null);
       setSuccess(null);
+      if (kind === 'listing') setFailedListing(false);
       const current = () => request.current === controller && !controller.signal.aborted;
       try {
         await task(controller.signal, current);
@@ -84,11 +91,19 @@ export function useStorageConnector() {
         if (current()) {
           const code = failure instanceof ConnectorError ? failure.code : fallback;
           setError(code);
+          if (kind === 'listing') setFailedListing(true);
+          if (
+            kind === 'uploading' &&
+            uploadDispatched.current &&
+            (code === 'network' || code === 'timeout')
+          )
+            setUploadUncertain(true);
           if (['auth', 'permission', 'not-found', 'network', 'timeout', 'quota'].includes(code))
             setConnectionIssue(code);
         }
       } finally {
         if (request.current === controller) {
+          if (kind === 'uploading') uploadDispatched.current = false;
           request.current = null;
           operationRef.current = null;
           setOperation(null);
@@ -120,7 +135,9 @@ export function useStorageConnector() {
           );
           setBackups([]);
           setListed(false);
+          setFailedListing(false);
           setPreview(null);
+          setUploadUncertain(false);
         },
         'network',
       );
@@ -136,6 +153,8 @@ export function useStorageConnector() {
     setConnection(null);
     setBackups([]);
     setListed(false);
+    setFailedListing(false);
+    setUploadUncertain(false);
   }, [cancel]);
 
   async function refresh() {
@@ -149,6 +168,8 @@ export function useStorageConnector() {
           setConnectionIssue(null);
           setBackups(entries);
           setListed(true);
+          setFailedListing(false);
+          setUploadUncertain(false);
         }
       },
       'network',
@@ -161,6 +182,7 @@ export function useStorageConnector() {
     await run(
       'uploading',
       async (signal, current) => {
+        uploadDispatched.current = false;
         if (password !== null && (password.length < 12 || !password.trim())) {
           setError('password');
           return;
@@ -179,8 +201,10 @@ export function useStorageConnector() {
             ? new TextEncoder().encode(backup)
             : await encryptBackup(backup, password);
         if (!current()) return;
+        uploadDispatched.current = true;
         const entry = await storage.uploadBackup(payload, signal, password === null);
         if (current()) {
+          uploadDispatched.current = false;
           markBackupSaved();
           toast.dismiss(BACKUP_REMINDER_TOAST);
           setConnectionIssue(null);
@@ -252,8 +276,10 @@ export function useStorageConnector() {
     connectionIssue,
     backups,
     listed,
+    failedListing,
     preview,
     success,
+    uploadUncertain,
     connect,
     disconnect,
     refresh,

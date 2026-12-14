@@ -96,6 +96,19 @@ it('reports failed logout without falsely changing authentication', async () => 
   expect(result.current.session?.connected).toBe(true);
   expect(result.current.error).toBe('network');
 });
+it('marks the session expired and rechecks it at expiresAt', async () => {
+  vi.useFakeTimers();
+  const expiresAt = Date.now() + 1000;
+  vi.mocked(getGitHubSession).mockResolvedValueOnce({ ...session, expiresAt });
+  const { result } = renderHook(() => useGitHubSession(true));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.session?.connected).toBe(true);
+  vi.mocked(getGitHubSession).mockResolvedValue({ available: true, connected: false });
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(result.current.session?.connected).toBe(false);
+  expect(getGitHubSession).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
+});
 it('rechecks session on browser focus and cleans up listeners when closed', async () => {
   const { rerender } = renderHook(({ open }) => useGitHubSession(open), {
     initialProps: { open: true },

@@ -24,6 +24,8 @@ export function ConnectorCard({
   onManage,
   onDisconnect,
   onRetry,
+  retryLabel,
+  retryingLabel,
   retrying = false,
 }: {
   name: string;
@@ -38,6 +40,8 @@ export function ConnectorCard({
   onManage: () => void;
   onDisconnect: () => void;
   onRetry?: () => void;
+  retryLabel?: string;
+  retryingLabel?: string;
   retrying?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -128,9 +132,9 @@ export function ConnectorCard({
             ))}
           <span>
             {retrying
-              ? t('Checking connection')
+              ? t(retryingLabel || 'Checking connection')
               : needsRetry
-                ? t('Retry')
+                ? t(retryLabel || 'Retry')
                 : connected
                   ? t('Manage connection')
                   : t('Set up connection')}

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { StorageConnections } from './StorageConnections';
@@ -282,6 +282,37 @@ it('shows session failures once in Sonner, keeps card status and permits a fresh
   vi.mocked(getGitHubSession).mockRejectedValueOnce(new ConnectorError('network'));
   fireEvent(window, new Event('focus'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach GitHub.');
+});
+
+it('retries a transient backup-list failure by refreshing backups, not the session', async () => {
+  const user = await setupRepository();
+  vi.mocked(storage.listBackups).mockRejectedValueOnce(new ConnectorError('network'));
+  await user.click(screen.getByRole('button', { name: 'Close dialog' }));
+  await user.click(githubCard().getByRole('button', { name: 'Manage connection' }));
+  await user.click(screen.getByRole('tab', { name: 'Restore a backup' }));
+  await user.click(screen.getByRole('button', { name: 'Refresh cloud backups' }));
+  await screen.findByRole('alert');
+  const sessionChecks = vi.mocked(getGitHubSession).mock.calls.length;
+  await user.click(screen.getByRole('button', { name: 'Refresh cloud backups' }));
+  await screen.findByText('No cloud backups yet.');
+  expect(storage.listBackups).toHaveBeenCalledTimes(2);
+  expect(getGitHubSession).toHaveBeenCalledTimes(sessionChecks);
+  await user.click(screen.getByRole('button', { name: 'Close dialog' }));
+  expect(githubCard().getByRole('button', { name: 'Manage connection' })).toBeEnabled();
+});
+
+it('expires the GitHub card session on time while the connections screen stays open', async () => {
+  vi.useFakeTimers();
+  const expiresAt = Date.now() + 1000;
+  vi.mocked(getGitHubSession).mockResolvedValueOnce({ ...authorized, connected: true, expiresAt });
+  render(<StorageConnections open onClose={vi.fn()} />);
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(githubCard().getByText('Connected')).toBeVisible();
+  vi.mocked(getGitHubSession).mockResolvedValue({ ...authorized, connected: false });
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(githubCard().getByText('Not connected')).toBeVisible();
+  expect(getGitHubSession).toHaveBeenCalledTimes(2);
+  vi.useRealTimers();
 });
 
 it('shows the expiry of active session cards and distinguishes tab-only AI access', async () => {

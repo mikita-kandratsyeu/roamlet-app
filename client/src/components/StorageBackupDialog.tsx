@@ -119,6 +119,7 @@ export function StorageBackupDialog({
   }
   function changeTab(value: string) {
     if (busy || (value !== 'create' && value !== 'restore')) return;
+    if (value === 'restore' && storage.uploadUncertain) void storage.refresh();
     storage.dismissPreview();
     setTab(value);
   }
@@ -336,6 +337,13 @@ export function StorageBackupDialog({
                 <Button variant="outline" disabled={busy} onClick={() => void storage.refresh()}>
                   {t('Refresh cloud backups')}
                 </Button>
+                {storage.uploadUncertain && (
+                  <p className="connector-note" role="status">
+                    {t(
+                      'The upload result is unknown. Refresh the list before creating another backup.',
+                    )}
+                  </p>
+                )}
                 {!storage.listed && (
                   <p className="connector-note">
                     {t('Load your backups to choose one to restore.')}
@@ -480,10 +488,7 @@ export function StorageBackupDialog({
                       <Button variant="outline" disabled={busy} onClick={storage.dismissPreview}>
                         {t('Cancel import')}
                       </Button>
-                      <Button
-                        disabled={busy}
-                        onClick={() => void storage.restore(mode, bikeMode)}
-                      >
+                      <Button disabled={busy} onClick={() => void storage.restore(mode, bikeMode)}>
                         {t('Import routes')}
                       </Button>
                     </div>

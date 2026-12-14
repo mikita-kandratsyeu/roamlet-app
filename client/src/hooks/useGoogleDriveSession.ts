@@ -5,6 +5,7 @@ import {
   type GoogleDriveSession,
 } from '../services/connectors/googleDriveSession';
 import { ConnectorError, type ConnectorErrorCode } from '../services/connectors/types';
+import { useConnectorSessionExpiry } from './useConnectorSessionExpiry';
 const CHANGE_KEY = 'roamlet-google-drive-session-change';
 export function useGoogleDriveSession(open: boolean) {
   const [session, setSession] = useState<GoogleDriveSession | null>(null);
@@ -31,6 +32,11 @@ export function useGoogleDriveSession(open: boolean) {
       }
     }
   }, []);
+  const expireSession = useCallback(() => {
+    setSession((value) => (value ? { ...value, connected: false } : value));
+    void refresh();
+  }, [refresh]);
+  useConnectorSessionExpiry(open, !!session?.connected, session?.expiresAt, expireSession);
   useEffect(() => {
     if (!open) {
       request.current?.abort();
