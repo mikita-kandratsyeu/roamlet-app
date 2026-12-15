@@ -1735,22 +1735,6 @@ export default function App() {
                   <Button
                     variant="outline"
                     className="manual-planning-action"
-                    disabled={
-                      !manualRouteClosed &&
-                      (waypoints.length < 2 || waypoints.length >= MANUAL_STOP_LIMIT)
-                    }
-                    aria-describedby="manual-route-closure-help"
-                    aria-pressed={manualRouteClosed}
-                    onClick={toggleManualRouteClosure}
-                  >
-                    {t(manualRouteClosed ? 'Open route' : 'Close route to start')}
-                  </Button>
-                  <p id="manual-route-closure-help" className="fine-print">
-                    {t('Adds the starting point as the finish with a straight line.')}
-                  </p>
-                  <Button
-                    variant="outline"
-                    className="manual-planning-action"
                     disabled={!online}
                     aria-describedby={!online ? 'manual-return-offline' : undefined}
                     onClick={() => changePlanningMode(automaticMode)}
@@ -2163,6 +2147,22 @@ export default function App() {
                       </Button>
                     )}
                   </div>
+                  {planningMode === 'manual' && (
+                    <div className="manual-route-closure-controls">
+                      <Button
+                        variant="outline"
+                        disabled={!manualRouteClosed && waypoints.length < 2}
+                        aria-describedby="manual-route-closure-help"
+                        aria-pressed={manualRouteClosed}
+                        onClick={toggleManualRouteClosure}
+                      >
+                        {t(manualRouteClosed ? 'Open route' : 'Close route to start')}
+                      </Button>
+                      <p id="manual-route-closure-help" className="fine-print">
+                        {t('Adds the starting point as the finish with a straight line.')}
+                      </p>
+                    </div>
+                  )}
                   {planningMode === 'point' && (
                     <div className="calculate-action">
                       <Button

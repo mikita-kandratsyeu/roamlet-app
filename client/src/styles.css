@@ -549,6 +549,21 @@ textarea::placeholder {
   white-space: normal;
   box-shadow: none;
 }
+.manual-route-closure-controls {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.manual-route-closure-controls > button {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 12px;
+  white-space: normal;
+}
+.manual-route-closure-controls > .fine-print {
+  margin: 0;
+}
 .search-results {
   list-style: none;
   padding: 4px;

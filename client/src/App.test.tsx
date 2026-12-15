@@ -1014,8 +1014,14 @@ describe('route planner interactions', () => {
     addCoordinate('47.26, 11.4');
     addCoordinate('47.27, 11.41');
 
+    const actionGroup = screen.getByRole('group', { name: 'Route stop actions' });
+    expect(actionGroup).toHaveAttribute('data-action-count', '3');
+    expect(actionGroup.querySelector('.manual-route-closure-controls')).toBeNull();
     const closeRoute = screen.getByRole('button', { name: 'Close route to start' });
     expect(closeRoute).toBeEnabled();
+    expect(
+      actionGroup.compareDocumentPosition(closeRoute) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     fireEvent.click(closeRoute);
     expect(screen.getByTestId('map')).toHaveAttribute(
       'data-geometry',
