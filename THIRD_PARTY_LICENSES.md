@@ -1,21 +1,21 @@
 # Third-party dependencies and geographic data
 
-Dependency versions were verified against the installed direct packages on 28 October 2026. `yarn.lock` pins exact versions, including MapLibre GL JS 6.16.0. This document identifies dependencies and upstream notices; retain the license/NOTICE files supplied in packages when distributing bundled builds. Dependencies are not relicensed by this application. Check transitive notices too before distribution.
+Dependency versions were verified against the installed direct packages on 28 October 2026. `yarn.lock` pins exact versions, including MapLibre GL JS 6.22.0. This document identifies dependencies and upstream notices; retain the license/NOTICE files supplied in packages when distributing bundled builds. Dependencies are not relicensed by this application. Check transitive notices too before distribution.
 
 ## Runtime libraries
 
 | Dependency                     | Version                | License and upstream notice                                                                          |
 | ------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------- |
 | React / React DOM              | 19.3.1                 | [MIT](https://github.com/facebook/react/blob/main/LICENSE)                                           |
-| MapLibre GL JS (`maplibre-gl`) | 6.16.0                 | [BSD-3-Clause and bundled notices](https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt) |
+| MapLibre GL JS (`maplibre-gl`) | 6.22.0                 | [BSD-3-Clause and bundled notices](https://github.com/maplibre/maplibre-gl-js/blob/main/LICENSE.txt) |
 | Dexie                          | 4.4.7                  | [Apache-2.0](https://github.com/dexie/Dexie.js/blob/master/LICENSE)                                  |
-| Turf distance                  | 7.4.0                  | [MIT](https://github.com/Turfjs/turf/blob/master/LICENSE)                                            |
-| fast-xml-parser                | 5.11.2                 | [MIT](https://github.com/NaturalIntelligence/fast-xml-parser/blob/master/LICENSE)                    |
-| Lucide React icons             | 0.468.0                | [ISC, with included derived-icon notices](https://github.com/lucide-icons/lucide/blob/main/LICENSE)  |
+| Turf distance                  | 7.5.1                  | [MIT](https://github.com/Turfjs/turf/blob/master/LICENSE)                                            |
+| fast-xml-parser                | 5.12.1                 | [MIT](https://github.com/NaturalIntelligence/fast-xml-parser/blob/master/LICENSE)                    |
+| Lucide React icons             | 0.577.0                | [ISC, with included derived-icon notices](https://github.com/lucide-icons/lucide/blob/main/LICENSE)  |
 
-The wordmark and winding-path app icon follow the user-supplied Roamlet brand reference. Typography uses self-hosted [Manrope from Google Fonts](https://fonts.google.com/specimen/Manrope), supplied by Fontsource Variable 5.3.0 and licensed under [SIL Open Font License 1.1](https://openfontlicense.org/); its license is retained in `client/public/manrope-license.txt` and shipped with the production build. The bundled metadata confirms Latin/Cyrillic subsets and variable weights 200–800. Manrope is used throughout the interface for consistent multilingual readability. No externally hosted fonts are requested.
+The wordmark and winding-path app icon follow the user-supplied Roamlet brand reference. Typography uses self-hosted [Manrope from Google Fonts](https://fonts.google.com/specimen/Manrope), supplied by Fontsource Variable 5.3.2 and licensed under [SIL Open Font License 1.1](https://openfontlicense.org/); its license is retained in `client/public/manrope-license.txt` and shipped with the production build. The bundled metadata confirms Latin/Cyrillic subsets and variable weights 200–800. Manrope is used throughout the interface for consistent multilingual readability. No externally hosted fonts are requested.
 
-Internationalization uses i18next 25.10.10 and react-i18next 16.6.6, both MIT-licensed; retain their bundled license notices.
+Internationalization uses i18next 26.7.2 and react-i18next 16.6.6, both MIT-licensed; retain their bundled license notices.
 
 UI components are generated from [shadcn/ui](https://github.com/shadcn-ui/ui/blob/main/LICENSE.md) under MIT; its copyright and license are retained in `client/src/components/ui/LICENSE`. Accessible primitives use [Radix UI](https://github.com/radix-ui/primitives/blob/main/LICENSE), and elevation charts use [Recharts](https://github.com/recharts/recharts/blob/main/LICENSE), both MIT-licensed. Class composition uses class-variance-authority (Apache-2.0), clsx (MIT), and tailwind-merge (MIT); retain the notices shipped in those packages. Styling uses Tailwind CSS and its Vite plugin (MIT). Exact dependency versions are pinned in `yarn.lock`.
 
