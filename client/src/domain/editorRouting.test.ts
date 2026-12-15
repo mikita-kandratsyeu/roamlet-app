@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { initialEditor, migrateSnapshot, validateSnapshot } from './editorSnapshot';
-import { editableRouteWaypoints, isRouteResultCurrent, routingInputKey, routingCalculationKey } from './editorRouting';
+import {
+  editableRouteWaypoints,
+  isRouteResultCurrent,
+  routingInputKey,
+  routingCalculationKey,
+} from './editorRouting';
 import {
   automaticPointCount,
+  automaticRoutingWindows,
   insertWaypoint,
+  ORS_REQUEST_POINT_LIMIT,
   reorderWaypoints,
   reverseWaypoints,
   waypointLegMode,
@@ -71,6 +78,27 @@ describe('outgoing waypoint modes', () => {
       ]),
     ).toBe(0);
     expect(reverseWaypoints([])).toEqual([]);
+  });
+  it('splits an automatic run into overlapping provider windows', () => {
+    const stops = (count: number): Waypoint[] =>
+      Array.from({ length: count }, (_, index) => ({
+        id: String(index),
+        name: '',
+        coordinate: [index, 0],
+      }));
+    expect(automaticRoutingWindows(stops(ORS_REQUEST_POINT_LIMIT))).toHaveLength(1);
+    const overflow = automaticRoutingWindows(stops(ORS_REQUEST_POINT_LIMIT + 1));
+    expect(overflow.map((part) => part.length)).toEqual([ORS_REQUEST_POINT_LIMIT, 2]);
+    expect(overflow[1][0]).toBe(overflow[0].at(-1));
+    const full = automaticRoutingWindows(stops(100));
+    expect(full).toHaveLength(3);
+    expect(full[0]).toHaveLength(ORS_REQUEST_POINT_LIMIT);
+    expect(full[1]).toHaveLength(ORS_REQUEST_POINT_LIMIT);
+    expect(full[2]).toHaveLength(2);
+    expect(full[1][0]).toBe(full[0].at(-1));
+    expect(full[2][0]).toBe(full[1].at(-1));
+    expect(full[0][0].id).toBe('0');
+    expect(full[2].at(-1)?.id).toBe('99');
   });
 });
 describe('stale geometry and backwards compatible snapshots', () => {

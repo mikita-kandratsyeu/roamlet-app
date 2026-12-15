@@ -1419,18 +1419,17 @@ describe('route planner interactions', () => {
     expect(screen.getByRole('dialog', { name: 'Clear all stops?' })).toBeInTheDocument();
   });
 
-  it('allows 50 automatic stops, rejects the 51st and labels both remaining actions', async () => {
+  it('allows 100 automatic stops, rejects the 101st and labels both remaining actions', async () => {
     render(<App />);
-    addCoordinates(Array.from({ length: 26 }, (_, index) => `47.${2600 + index}, 11.4`));
+    fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
+    addCoordinates(Array.from({ length: 99 }, (_, index) => `47.${2600 + index}, 11.4`));
+    fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch mode' }));
     expect(screen.getByRole('button', { name: 'Add a stop' })).toBeInTheDocument();
-    addCoordinates(Array.from({ length: 24 }, (_, index) => `47.${2626 + index}, 11.4`));
-    addCoordinate('47.2651, 11.4');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      i18n.t('A route supports up to 50 stops. Remove a stop before adding another.'),
-    );
+    addCoordinate('47.2699, 11.4');
     expect(
       within(screen.getByRole('list', { name: 'Route stops' })).getAllByRole('listitem'),
-    ).toHaveLength(50);
+    ).toHaveLength(100);
     const actions = within(screen.getByRole('group', { name: 'Route stop actions' }));
     expect(actions.queryByRole('button', { name: 'Add a stop' })).not.toBeInTheDocument();
     expect(actions.getAllByRole('button')).toHaveLength(2);
@@ -1441,25 +1440,32 @@ describe('route planner interactions', () => {
       expect(button).toHaveAttribute('title', label);
       expect(button).toHaveAttribute('data-size', 'default');
     }
-  }, 15_000);
+    addCoordinate('47.2700, 11.4');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n.t('A route supports up to 100 stops. Remove a stop before adding another.'),
+    );
+    expect(
+      within(screen.getByRole('list', { name: 'Route stops' })).getAllByRole('listitem'),
+    ).toHaveLength(100);
+  }, 60_000);
 
-  it('supports more than 50 manual points without silently dropping them in automatic mode', async () => {
+  it('supports more than 100 manual points without silently dropping them in automatic mode', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
-    addCoordinates(Array.from({ length: 51 }, (_, index) => `47.${2600 + index}, 11.4`));
+    addCoordinates(Array.from({ length: 101 }, (_, index) => `47.${2600 + index}, 11.4`));
     fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Automatic routing supports up to 50',
+      'Automatic routing supports up to 100',
     );
     expect(screen.getByRole('button', { name: 'Manual drawing' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
     expect(JSON.parse(screen.getByTestId('map').getAttribute('data-geometry')!)[0]).toHaveLength(
-      51,
+      101,
     );
     expect(provider.calculateRoute).not.toHaveBeenCalled();
-  }, 30_000);
+  }, 60_000);
   it('focuses form fields and safe actions, and restores focus after editing or deleting a route', async () => {
     render(<App />);
     await plan();

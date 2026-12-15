@@ -11,6 +11,7 @@ import { manualRoute, MANUAL_STOP_LIMIT } from '../domain/manualRoute';
 import {
   AUTOMATIC_POINT_LIMIT,
   automaticPointCount,
+  automaticRoutingWindows,
   validLegMode,
   waypointLegMode,
   waypointRuns,
@@ -358,7 +359,7 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
     normalizeRoutingOptions(options);
     routingProfile(activity, options);
     if (waypoints.length < 2 || automaticPointCount(waypoints) > AUTOMATIC_POINT_LIMIT)
-      throw new Error('Choose between 2 and 50 route points.');
+      throw new Error('Choose between 2 and 100 route points.');
     if (waypoints.length > MANUAL_STOP_LIMIT)
       throw new Error('Choose between 2 and 2,000 points for a manual route.');
     if (
@@ -371,19 +372,9 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
     let hasOrsElevation = false;
     let hasSurfaceBreakdown = false;
     const surfaceBreakdown: SurfaceBreakdown = { 0: 0 };
-    for (const run of waypointRuns(waypoints)) {
-      if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
-      const result =
-        run.mode === 'direct'
-          ? manualRoute(run.waypoints, activity)
-          : await this.calculate(
-              run.waypoints.map((point) => point.coordinate),
-              activity,
-              signal,
-              options,
-            );
+    const absorb = (result: RoutingResult, direct: boolean) => {
       segments.push(...result.segments);
-      if (run.mode === 'direct') directSegments.push(...result.segments);
+      if (direct) directSegments.push(...result.segments);
       else hasOrsElevation ||= result.elevationSource === 'openrouteservice';
       duration += result.stats.duration;
       if (result.surfaceBreakdown) {
@@ -394,6 +385,25 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
         }
       } else {
         surfaceBreakdown[0] += result.stats.distance;
+      }
+    };
+    for (const run of waypointRuns(waypoints)) {
+      if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
+      if (run.mode === 'direct') {
+        absorb(manualRoute(run.waypoints, activity), true);
+        continue;
+      }
+      for (const routingWindow of automaticRoutingWindows(run.waypoints)) {
+        if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
+        absorb(
+          await this.calculate(
+            routingWindow.map((point) => point.coordinate),
+            activity,
+            signal,
+            options,
+          ),
+          false,
+        );
       }
     }
     if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');

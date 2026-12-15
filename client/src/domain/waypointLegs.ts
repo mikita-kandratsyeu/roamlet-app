@@ -1,6 +1,8 @@
 import type { LegMode, Waypoint } from './types';
 
-export const AUTOMATIC_POINT_LIMIT = 50;
+export const AUTOMATIC_POINT_LIMIT = 100;
+/** Hosted OpenRouteService Directions accepts at most this many coordinates per request. */
+export const ORS_REQUEST_POINT_LIMIT = 50;
 export function waypointLegMode(waypoint: Waypoint): LegMode {
   return waypoint.legMode ?? 'automatic';
 }
@@ -63,6 +65,21 @@ export function waypointRuns(waypoints: Waypoint[]): WaypointRun[] {
     else runs.push({ mode, waypoints: [waypoints[index], waypoints[index + 1]] });
   }
   return runs;
+}
+/**
+ * Split one automatic run into provider-sized windows.
+ * Adjacent windows share their boundary stop so the routed line stays continuous.
+ */
+export function automaticRoutingWindows(waypoints: Waypoint[]): Waypoint[][] {
+  if (waypoints.length <= ORS_REQUEST_POINT_LIMIT) return [waypoints.slice()];
+  const windows: Waypoint[][] = [];
+  const step = ORS_REQUEST_POINT_LIMIT - 1;
+  for (let start = 0; start < waypoints.length - 1; start += step) {
+    const end = Math.min(start + ORS_REQUEST_POINT_LIMIT, waypoints.length);
+    windows.push(waypoints.slice(start, end));
+    if (end === waypoints.length) break;
+  }
+  return windows;
 }
 /** Points participating in automatic legs, including their shared endpoints, count only once. */
 export function automaticPointCount(waypoints: Waypoint[]): number {

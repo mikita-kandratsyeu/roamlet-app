@@ -414,7 +414,85 @@ describe('OpenRouteServiceRoutingService', () => {
       });
     },
   );
-  it('rejects 51 automatic points before fetching and validates geometry', async () => {
+  it('reuses the cached 50-point window when the 51st stop is appended', async () => {
+    const fetcher = mockJson(response());
+    const provider = new OpenRouteServiceRoutingService();
+    const stops = Array.from({ length: 51 }, (_, index): Waypoint => ({
+      id: String(index),
+      name: '',
+      coordinate: [11.4 + index / 10000, 47.26],
+    }));
+    await provider.calculateRoute(stops.slice(0, 50), 'cycling');
+    await provider.calculateRoute(stops, 'cycling');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).coordinates).toEqual([
+      stops[49].coordinate,
+      stops[50].coordinate,
+    ]);
+    await provider.calculateRoute(stops, 'cycling');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('splits a cold route of 51 stops into two requests of at most 50 coordinates', async () => {
+    const fetcher = mockJson(response());
+    const stops = Array.from({ length: 51 }, (_, index): Waypoint => ({
+      id: String(index),
+      name: '',
+      coordinate: [11.4 + index / 10000, 47.26],
+    }));
+    await new OpenRouteServiceRoutingService().calculateRoute(stops, 'cycling');
+    const lengths = fetcher.mock.calls.map(
+      ([, init]) => JSON.parse(String(init?.body)).coordinates.length as number,
+    );
+    expect(lengths).toEqual([50, 2]);
+    expect(lengths.every((length) => length <= 50)).toBe(true);
+  });
+  it('refetches every window when the cycling profile changes', async () => {
+    const fetcher = mockJson(response());
+    const provider = new OpenRouteServiceRoutingService();
+    const stops = Array.from({ length: 51 }, (_, index): Waypoint => ({
+      id: String(index),
+      name: '',
+      coordinate: [11.4 + index / 10000, 47.26],
+    }));
+    await provider.calculateRoute(stops, 'cycling', undefined, { cyclingProfile: 'cycling-road' });
+    await provider.calculateRoute(stops, 'cycling', undefined, {
+      cyclingProfile: 'cycling-mountain',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    for (const call of fetcher.mock.calls.slice(2)) {
+      expect(JSON.parse(String(call[1]?.body)).profile).toBe('cycling-mountain');
+    }
+  });
+  it('does not request a later window after the second window is cancelled', async () => {
+    let calls = 0;
+    let releaseSecond!: (value: Response) => void;
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      ++calls === 2
+        ? new Promise((resolve) => {
+            releaseSecond = resolve;
+          })
+        : Promise.resolve(Response.json(response())),
+    );
+    const stops = Array.from({ length: 100 }, (_, index): Waypoint => ({
+      id: String(index),
+      name: '',
+      coordinate: [11.4 + index / 10000, 47.26],
+    }));
+    const provider = new OpenRouteServiceRoutingService();
+    const controller = new AbortController();
+    const pending = provider.calculateRoute(stops, 'cycling', controller.signal);
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    controller.abort();
+    await rejected;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await provider.calculateRoute(stops, 'cycling');
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    releaseSecond(Response.json(response()));
+    await provider.calculateRoute(stops, 'cycling');
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+  it('rejects 101 automatic points before fetching and validates geometry', async () => {
     const provider = new OpenRouteServiceRoutingService();
     const fetcher = mockJson(
       response([
@@ -422,9 +500,9 @@ describe('OpenRouteServiceRoutingService', () => {
         [11, 47],
       ]),
     );
-    await expect(provider.calculateRoute([], 'cycling')).rejects.toThrow('2 and 50');
-    await expect(provider.calculateRoute(Array(51).fill(points[0]), 'cycling')).rejects.toThrow(
-      '2 and 50',
+    await expect(provider.calculateRoute([], 'cycling')).rejects.toThrow('2 and 100');
+    await expect(provider.calculateRoute(Array(101).fill(points[0]), 'cycling')).rejects.toThrow(
+      '2 and 100',
     );
     expect(fetcher).not.toHaveBeenCalled();
     await expect(provider.calculateRoute(points, 'cycling')).rejects.toThrow(

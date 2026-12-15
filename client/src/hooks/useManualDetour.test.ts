@@ -68,8 +68,8 @@ it('discards drafts permanently when route identity or editing availability chan
   expect(result.current.active).toBeNull();
 });
 
-it('enforces the existing route-wide 50-stop limit without losing edits', () => {
-  const many = Array.from({ length: 49 }, (_, index): Waypoint => ({
+it('enforces the route-wide 100-stop limit without losing edits', () => {
+  const many = Array.from({ length: 99 }, (_, index): Waypoint => ({
     id: `p${index}`, name: String(index), coordinate: [index, 0],
   }));
   const { result, rerender } = renderHook(({ points }) => useManualDetour(points, true),
@@ -79,7 +79,7 @@ it('enforces the existing route-wide 50-stop limit without losing edits', () => 
   expect(result.current.canAdd).toBe(false);
   act(() => result.current.add([0.6, 0.2]));
   expect(result.current.active!.points).toHaveLength(3);
-  expect(result.current.apply()).toHaveLength(50);
+  expect(result.current.apply()).toHaveLength(100);
   act(() => result.current.undo());
   expect(result.current.canAdd).toBe(true);
   rerender({ points: [...many, { id: 'last', name: 'Last', coordinate: [49, 0] }] });
@@ -94,6 +94,6 @@ it('rejects invalid sections, endpoint changes, duplicate ids, coordinates and e
   expect(() => applyManualDetour(base, 0, [{ ...base[0], coordinate: [9, 9] }, ...points.slice(1)])).toThrow();
   expect(() => applyManualDetour(base, 0, [base[0], { ...points[1], id: 'c' }, base[1]])).toThrow();
   expect(() => applyManualDetour(base, 0, [base[0], { ...points[1], coordinate: [NaN, 1] }, base[1]])).toThrow();
-  const extras = Array.from({ length: 49 }, (_, i): Waypoint => ({ id: `extra${i}`, name: 'Extra', coordinate: [0.5, 0.2] }));
-  expect(() => applyManualDetour(base, 0, [base[0], ...extras, base[1]])).toThrow(/50/);
+  const extras = Array.from({ length: 99 }, (_, i): Waypoint => ({ id: `extra${i}`, name: 'Extra', coordinate: [0.5, 0.2] }));
+  expect(() => applyManualDetour(base, 0, [base[0], ...extras, base[1]])).toThrow(/100/);
 });

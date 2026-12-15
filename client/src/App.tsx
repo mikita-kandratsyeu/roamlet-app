@@ -875,7 +875,7 @@ export default function App() {
     const points =
       next === 'manual' && planningMode === 'loop' && result ? result.waypoints : waypoints;
     if (next === 'point' && waypoints.length > AUTOMATIC_POINT_LIMIT) {
-      fail('Automatic routing supports up to 50 stops. Remove points or keep manual mode.');
+      fail('Automatic routing supports up to 100 stops. Remove points or keep manual mode.');
       return;
     }
     const change = () => {
@@ -923,7 +923,7 @@ export default function App() {
       fail(
         planningMode === 'manual'
           ? 'A manual route supports up to 2,000 points. Remove a point before adding another.'
-          : 'A route supports up to 50 stops. Remove a stop before adding another.',
+          : 'A route supports up to 100 stops. Remove a stop before adding another.',
       );
       return;
     }
@@ -2609,7 +2609,7 @@ export default function App() {
                         fail(
                           planningMode === 'manual'
                             ? 'A manual route supports up to 2,000 points. Remove a point before adding another.'
-                            : 'A route supports up to 50 stops. Remove a stop before adding another.',
+                            : 'A route supports up to 100 stops. Remove a stop before adding another.',
                         );
                         return;
                       }

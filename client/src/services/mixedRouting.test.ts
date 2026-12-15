@@ -122,7 +122,7 @@ describe('mixed direct and automatic routing', () => {
     expect(result.elevationSource).toBeUndefined();
     expect(result.surfaceBreakdown).toBeUndefined();
   });
-  it('allows up to 2,000 direct points and only 50 automatic participants', async () => {
+  it('allows up to 2,000 direct points and only 100 automatic participants', async () => {
     const fetcher = mockProvider();
     const many = Array.from({ length: 2000 }, (_, index): Waypoint => ({
       id: String(index),
@@ -135,12 +135,21 @@ describe('mixed direct and automatic routing', () => {
     expect((await provider.calculateRoute(many, 'cycling')).segments).toHaveLength(2);
     expect(fetcher).toHaveBeenCalledTimes(1);
     await expect(provider.calculateRoute([...many, many[0]], 'cycling')).rejects.toThrow('2,000');
+    await provider.calculateRoute(
+      many.slice(0, 100).map((point) => ({ ...point, legMode: 'automatic' })),
+      'cycling',
+    );
+    const windowLengths = fetcher.mock.calls
+      .slice(1)
+      .map(([, init]) => JSON.parse(String(init?.body)).coordinates.length as number);
+    expect(windowLengths.every((length) => length <= 50)).toBe(true);
+    expect(Math.max(...windowLengths)).toBe(50);
     await expect(
       provider.calculateRoute(
-        many.slice(0, 51).map((point) => ({ ...point, legMode: 'automatic' })),
+        many.slice(0, 101).map((point) => ({ ...point, legMode: 'automatic' })),
         'cycling',
       ),
-    ).rejects.toThrow('2 and 50');
+    ).rejects.toThrow('2 and 100');
   });
   it('ignores the last outgoing mode and caches unchanged automatic portions after direct edits', async () => {
     const fetcher = mockProvider();
