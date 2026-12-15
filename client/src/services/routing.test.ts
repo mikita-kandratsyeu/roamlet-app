@@ -432,6 +432,62 @@ describe('OpenRouteServiceRoutingService', () => {
     await provider.calculateRoute(stops, 'cycling');
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it('requests only the new pair when another stop is appended to an open window', async () => {
+    const fetcher = mockJson(response());
+    const provider = new OpenRouteServiceRoutingService();
+    const stops = Array.from({ length: 52 }, (_, index): Waypoint => ({
+      id: String(index),
+      name: '',
+      coordinate: [11.4 + index / 10000, 47.26],
+    }));
+    await provider.calculateRoute(stops.slice(0, 51), 'cycling');
+    const calls = fetcher.mock.calls.length;
+    await provider.calculateRoute(stops, 'cycling');
+    expect(fetcher).toHaveBeenCalledTimes(calls + 1);
+    expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body)).coordinates).toEqual([
+      stops[50].coordinate,
+      stops[51].coordinate,
+    ]);
+  });
+  it('reuses the later window when a stop is inserted in an earlier one', async () => {
+    const fetcher = mockJson(response());
+    const provider = new OpenRouteServiceRoutingService();
+    const stops = Array.from({ length: 100 }, (_, index): Waypoint => ({
+      id: String(index),
+      name: '',
+      coordinate: [11.4 + index / 10000, 47.26],
+    }));
+    await provider.calculateRoute(stops, 'cycling');
+    const calls = fetcher.mock.calls.length;
+    const inserted: Waypoint[] = [
+      ...stops.slice(0, 10),
+      { id: 'new', name: '', coordinate: [11.5, 47.5] },
+      ...stops.slice(10),
+    ];
+    await provider.calculateRoute(inserted, 'cycling');
+    const prefix = new Set(inserted.slice(0, 51).map((point) => JSON.stringify(point.coordinate)));
+    const added = fetcher.mock.calls.slice(calls);
+    expect(added.length).toBeGreaterThan(0);
+    for (const [, init] of added) {
+      const coordinates = JSON.parse(String(init?.body)).coordinates as number[][];
+      expect(coordinates.length).toBeLessThanOrEqual(50);
+      expect(coordinates.every((point) => prefix.has(JSON.stringify(point)))).toBe(true);
+    }
+  });
+  it('extends the cache lifetime when a route is reused', async () => {
+    vi.useFakeTimers();
+    const fetcher = mockJson(response());
+    const provider = new OpenRouteServiceRoutingService();
+    await provider.calculateRoute(points, 'cycling');
+    await vi.advanceTimersByTimeAsync(240_000);
+    await provider.calculateRoute(points, 'cycling');
+    await vi.advanceTimersByTimeAsync(240_000);
+    await provider.calculateRoute(points, 'cycling');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(300_000);
+    await provider.calculateRoute(points, 'cycling');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it('splits a cold route of 51 stops into two requests of at most 50 coordinates', async () => {
     const fetcher = mockJson(response());
     const stops = Array.from({ length: 51 }, (_, index): Waypoint => ({

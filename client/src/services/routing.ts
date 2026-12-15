@@ -171,6 +171,57 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
     if (entry) this.cacheBytes -= entry.bytes;
     this.cache.delete(key);
   }
+  /** A hit stays newest and keeps a fresh five-minute lifetime. */
+  private readCached(key: string): RoutingResult[] | undefined {
+    const cached = this.cache.get(key);
+    if (!cached) return undefined;
+    if (Date.now() - cached.time >= ROUTING_CACHE_TTL) {
+      this.removeCached(key);
+      return undefined;
+    }
+    cached.time = Date.now();
+    this.cache.delete(key);
+    this.cache.set(key, cached);
+    return structuredClone(cached.results);
+  }
+  private matchingSpans(coordinates: Coordinate[], activity: Activity, options?: RoutingOptions) {
+    const profile = routingProfile(activity, options);
+    const expectedOptions = orsRoutingOptions(options);
+    const spans: { key: string; start: number; end: number }[] = [];
+    for (const [key, entry] of this.cache) {
+      if (Date.now() - entry.time >= ROUTING_CACHE_TTL || !entry.results[0]) continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(key);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(parsed) || parsed.length !== 2 || parsed[0] !== profile) continue;
+      const body = parsed[1];
+      if (!body || typeof body !== 'object') continue;
+      const record = body as {
+        coordinates?: unknown;
+        options?: unknown;
+        alternative_routes?: unknown;
+      };
+      if (record.alternative_routes || !Array.isArray(record.coordinates)) continue;
+      const optionsMatch = expectedOptions
+        ? JSON.stringify(record.options) === JSON.stringify(expectedOptions)
+        : record.options === undefined;
+      if (!optionsMatch) continue;
+      const needle = record.coordinates as Coordinate[];
+      if (needle.length < 2 || needle.length > coordinates.length) continue;
+      for (let start = 0; start <= coordinates.length - needle.length; start++) {
+        const matches = needle.every(
+          (point, offset) =>
+            point[0] === coordinates[start + offset][0] &&
+            point[1] === coordinates[start + offset][1],
+        );
+        if (matches) spans.push({ key, start, end: start + needle.length - 1 });
+      }
+    }
+    return spans;
+  }
   private cacheResults(key: string, results: RoutingResult[]) {
     for (const [cachedKey, entry] of this.cache) {
       if (Date.now() - entry.time >= ROUTING_CACHE_TTL) this.removeCached(cachedKey);
@@ -250,13 +301,8 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
         : {}),
     };
     const cacheKey = JSON.stringify([profile, body]);
-    const cached = this.cache.get(cacheKey);
-    if (cached && Date.now() - cached.time < ROUTING_CACHE_TTL) {
-      this.cache.delete(cacheKey);
-      this.cache.set(cacheKey, cached);
-      return structuredClone(cached.results);
-    }
-    if (cached) this.removeCached(cacheKey);
+    const cached = this.readCached(cacheKey);
+    if (cached) return cached;
     let pending = this.pending.get(cacheKey);
     if (!pending) {
       const controller = new AbortController();
@@ -393,17 +439,47 @@ export class OpenRouteServiceRoutingService implements RoutingProvider {
         absorb(manualRoute(run.waypoints, activity), true);
         continue;
       }
-      for (const routingWindow of automaticRoutingWindows(run.waypoints)) {
+      const coordinates = run.waypoints.map((point) => point.coordinate);
+      let index = 0;
+      const spans = this.matchingSpans(coordinates, activity, options);
+      while (index < coordinates.length - 1) {
         if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
-        absorb(
-          await this.calculate(
-            routingWindow.map((point) => point.coordinate),
-            activity,
-            signal,
-            options,
-          ),
-          false,
-        );
+        const reused = spans
+          .filter((span) => span.start === index)
+          .sort((left, right) => right.end - left.end)
+          .map((span) => ({ end: span.end, result: this.readCached(span.key)?.[0] }))
+          .find((span) => span.result);
+        if (reused?.result) {
+          absorb(reused.result, false);
+          index = reused.end;
+          continue;
+        }
+        const nextStart = spans
+          .filter((span) => span.start > index)
+          .reduce<number | undefined>(
+            (soonest, span) =>
+              soonest === undefined || span.start < soonest ? span.start : soonest,
+            undefined,
+          );
+        const end = nextStart ?? coordinates.length - 1;
+        const gap = coordinates.slice(index, end + 1).map((coordinate) => ({
+          id: '',
+          name: '',
+          coordinate,
+        }));
+        for (const routingWindow of automaticRoutingWindows(gap)) {
+          if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
+          absorb(
+            await this.calculate(
+              routingWindow.map((point) => point.coordinate),
+              activity,
+              signal,
+              options,
+            ),
+            false,
+          );
+        }
+        index = end;
       }
     }
     if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
