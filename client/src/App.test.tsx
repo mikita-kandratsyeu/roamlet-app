@@ -18,7 +18,7 @@ import { checkRoutingConfiguration } from './services/routing';
 import { importGpxFile, orderGpxWaypointsInWorker } from './services/gpxImport';
 import i18n, { detectLanguage, LANGUAGE_KEY } from './i18n';
 vi.mock('./services/connectors/googleCalendar', async (original) => ({
-  ...await original<typeof import('./services/connectors/googleCalendar')>(),
+  ...(await original<typeof import('./services/connectors/googleCalendar')>()),
   getGoogleCalendarSession: vi.fn().mockResolvedValue({ available: false, connected: false }),
   logoutGoogleCalendar: vi.fn(),
 }));
@@ -153,15 +153,19 @@ beforeEach(async () => {
   });
   vi.clearAllMocks();
   vi.mocked(checkRoutingConfiguration).mockResolvedValue(true);
-  vi.mocked(importGpxFile).mockReset().mockImplementation(async (file) => importGpx(await file.text()));
-  vi.mocked(orderGpxWaypointsInWorker).mockReset().mockImplementation(async (trackPoints, waypoints) => {
-    const track = trackPoints.map((coordinate) => ({
-      id: crypto.randomUUID(),
-      name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
-      coordinate,
-    }));
-    return mergeWaypointsAlongTrack(track, waypoints);
-  });
+  vi.mocked(importGpxFile)
+    .mockReset()
+    .mockImplementation(async (file) => importGpx(await file.text()));
+  vi.mocked(orderGpxWaypointsInWorker)
+    .mockReset()
+    .mockImplementation(async (trackPoints, waypoints) => {
+      const track = trackPoints.map((coordinate) => ({
+        id: crypto.randomUUID(),
+        name: `${coordinate[1].toFixed(5)}, ${coordinate[0].toFixed(5)}`,
+        coordinate,
+      }));
+      return mergeWaypointsAlongTrack(track, waypoints);
+    });
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
   };
@@ -181,7 +185,9 @@ afterEach(() => {
 function acceptLegalDocuments() {
   const dialog = screen.getByRole('dialog');
   for (const checkbox of within(dialog).getAllByRole('checkbox')) fireEvent.click(checkbox);
-  fireEvent.click(within(dialog).getByRole('button', { name: /^(Continue to Roamlet|Продолжить)$/ }));
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: /^(Continue to Roamlet|Продолжить)$/ }),
+  );
 }
 
 describe('first-visit disclaimer', () => {
@@ -217,30 +223,42 @@ describe('first-visit disclaimer', () => {
     expect(screen.getByRole('dialog', { name: 'Before you plan' })).toBeInTheDocument();
   });
 
-  it.each(['read', 'write'])('allows this opening and warns when storage %s fails', async (failure) => {
-    localStorage.removeItem(DISCLAIMER_KEY);
-    if (failure === 'read') {
-      const getItem = localStorage.getItem;
-      vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
-        if (key === DISCLAIMER_KEY) throw new Error('Unavailable');
-        return getItem(key);
+  it.each(['read', 'write'])(
+    'allows this opening and warns when storage %s fails',
+    async (failure) => {
+      localStorage.removeItem(DISCLAIMER_KEY);
+      if (failure === 'read') {
+        const getItem = localStorage.getItem;
+        vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
+          if (key === DISCLAIMER_KEY) throw new Error('Unavailable');
+          return getItem(key);
+        });
+      }
+      vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+        throw new Error('Unavailable');
       });
-    }
-    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Unavailable'); });
-    const view = render(<App />);
-    acceptLegalDocuments();
-    expect(await screen.findByText('Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'Before you plan' })).not.toBeInTheDocument();
-    await plan();
-    view.unmount();
-    render(<App />);
-    expect(screen.getByRole('dialog', { name: 'Before you plan' })).toBeInTheDocument();
-  });
+      const view = render(<App />);
+      acceptLegalDocuments();
+      expect(
+        await screen.findByText(
+          'Your acknowledgement could not be saved. You can keep planning now, but this notice will appear again next time.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Before you plan' })).not.toBeInTheDocument();
+      await plan();
+      view.unmount();
+      render(<App />);
+      expect(screen.getByRole('dialog', { name: 'Before you plan' })).toBeInTheDocument();
+    },
+  );
 
   it('queues the draft after confirmation and restores it normally', async () => {
     localStorage.removeItem(DISCLAIMER_KEY);
     await routeDb.table('drafts').put({
-      id: 'current', version: 1, updatedAt: new Date().toISOString(), snapshot: initialEditor(),
+      id: 'current',
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      snapshot: initialEditor(),
     });
     const getDraft = vi.spyOn(drafts, 'loadDraft');
     render(<App />);
@@ -367,9 +385,11 @@ it('renders planner sections without duplicate React keys before and after plann
   render(<App />);
   await plan();
   expect(screen.getByText('Personal time')).toBeInTheDocument();
-  expect(consoleError.mock.calls.filter((args) =>
-    args.some((arg) => typeof arg === 'string' && arg.includes('same key')),
-  )).toEqual([]);
+  expect(
+    consoleError.mock.calls.filter((args) =>
+      args.some((arg) => typeof arg === 'string' && arg.includes('same key')),
+    ),
+  ).toEqual([]);
 });
 
 it('keeps a ready route exportable when a stop is replaced with identical coordinates', async () => {
@@ -407,12 +427,18 @@ it('draws a local section detour, cancels losslessly and applies it as a single 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Draw a detour' }));
   };
   start();
-  expect(screen.getByTestId('map')).toHaveAttribute('data-fit-token', String(Number(originalFit) + 1));
+  expect(screen.getByTestId('map')).toHaveAttribute(
+    'data-fit-token',
+    String(Number(originalFit) + 1),
+  );
   expect(screen.getByTestId('map')).toHaveAttribute('data-fit-max-zoom', '18');
   expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
   expect(document.querySelector('#route-planner')).toHaveAttribute('inert');
   fireEvent.click(screen.getByRole('button', { name: 'Add detour map point' }));
-  expect(screen.getByTestId('map')).toHaveAttribute('data-fit-token', String(Number(originalFit) + 1));
+  expect(screen.getByTestId('map')).toHaveAttribute(
+    'data-fit-token',
+    String(Number(originalFit) + 1),
+  );
   expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
   expect(provider.calculateRoute).toHaveBeenCalledTimes(originalCalls);
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -423,12 +449,21 @@ it('draws a local section detour, cancels losslessly and applies it as a single 
   fireEvent.click(screen.getByRole('button', { name: 'Done' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Save route' })).toBeEnabled());
   const updated = provider.calculateRoute.mock.calls.at(-1)![0];
-  expect(updated.map((point: { legMode?: string }) => point.legMode)).toEqual(['direct', 'direct', undefined, undefined]);
+  expect(updated.map((point: { legMode?: string }) => point.legMode)).toEqual([
+    'direct',
+    'direct',
+    undefined,
+    undefined,
+  ]);
   expect(updated[1].coordinate).toEqual([11.405, 47.28]);
-  expect(screen.getByRole('button', { name: 'Section 3 mode' })).toHaveTextContent('Road/path routing');
+  expect(screen.getByRole('button', { name: 'Section 3 mode' })).toHaveTextContent(
+    'Road/path routing',
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   expect(screen.queryByRole('button', { name: 'Section 3 mode' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Section 1 mode' })).toHaveTextContent('Road/path routing');
+  expect(screen.getByRole('button', { name: 'Section 1 mode' })).toHaveTextContent(
+    'Road/path routing',
+  );
   expect(screen.getByTestId('map')).toHaveAttribute('data-geometry', original!);
 });
 
@@ -515,18 +550,22 @@ describe('route preparation features', () => {
     expect(screen.getByTestId('map')).toHaveAttribute('data-slope-elevation-source', '');
   });
 
-  it.each([false, true])('passes only confirmed ORS height provenance to slope coloring (confirmed: %s)', async (confirmed) => {
-    provider.calculateRoute.mockResolvedValue({
-      segments: [geometry],
-      stats: { distance: 1342, duration: 480, ascent: 30, descent: 15 },
-      ...(confirmed ? { elevationSource: 'openrouteservice' } : {}),
-    });
-    render(<App />);
-    await plan();
-    expect(screen.getByTestId('map')).toHaveAttribute(
-      'data-slope-elevation-source', confirmed ? 'openrouteservice' : '',
-    );
-  });
+  it.each([false, true])(
+    'passes only confirmed ORS height provenance to slope coloring (confirmed: %s)',
+    async (confirmed) => {
+      provider.calculateRoute.mockResolvedValue({
+        segments: [geometry],
+        stats: { distance: 1342, duration: 480, ascent: 30, descent: 15 },
+        ...(confirmed ? { elevationSource: 'openrouteservice' } : {}),
+      });
+      render(<App />);
+      await plan();
+      expect(screen.getByTestId('map')).toHaveAttribute(
+        'data-slope-elevation-source',
+        confirmed ? 'openrouteservice' : '',
+      );
+    },
+  );
 });
 
 describe('GPX file selection', () => {
@@ -550,10 +589,17 @@ describe('GPX file selection', () => {
 
   it('shows cancellable processing and leaves the route untouched after a late worker response', async () => {
     let complete!: (route: ReturnType<typeof importGpx>) => void;
-    vi.mocked(importGpxFile).mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }));
+    vi.mocked(importGpxFile).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    );
     render(<App />);
     const original = screen.getByTestId('map').getAttribute('data-geometry');
-    fireEvent.change(screen.getByLabelText('Import GPX file'), { target: { files: [new File(['<gpx/>'], 'large.gpx')] } });
+    fireEvent.change(screen.getByLabelText('Import GPX file'), {
+      target: { files: [new File(['<gpx/>'], 'large.gpx')] },
+    });
     expect(await screen.findByText('Importing GPX…')).toHaveAttribute('role', 'status');
     const importAction = getRouteAction('Import GPX');
     expect(importAction).toHaveAttribute('aria-disabled', 'true');
@@ -563,7 +609,11 @@ describe('GPX file selection', () => {
     fireEvent.click(getRouteAction('Cancel GPX import'));
     expect(signal.aborted).toBe(true);
     await act(async () => {
-      complete(importGpx('<gpx><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>'));
+      complete(
+        importGpx(
+          '<gpx><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47.01" lon="11.01"/></trkseg></trk></gpx>',
+        ),
+      );
     });
     expect(screen.getByTestId('map')).toHaveAttribute('data-geometry', original!);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -577,14 +627,20 @@ describe('GPX file selection', () => {
     render(<App />);
     await plan();
     const original = screen.getByTestId('map').getAttribute('data-geometry');
-    const xml = '<gpx><trk><trkseg><trkpt lat="48" lon="12"><ele>100</ele></trkpt><trkpt lat="48.01" lon="12.01"><ele>120</ele></trkpt></trkseg></trk></gpx>';
+    const xml =
+      '<gpx><trk><trkseg><trkpt lat="48" lon="12"><ele>100</ele></trkpt><trkpt lat="48.01" lon="12.01"><ele>120</ele></trkpt></trkseg></trk></gpx>';
     const file = Object.assign(new File([xml], 'dropped.gpx'), { text: async () => xml });
-    fireEvent.drop(document.querySelector('.app')!, { dataTransfer: { files: [file], types: ['Files'] } });
+    fireEvent.drop(document.querySelector('.app')!, {
+      dataTransfer: { files: [file], types: ['Files'] },
+    });
     expect(await screen.findByRole('button', { name: 'Discard changes' })).toBeVisible();
     expect(importGpxFile).toHaveBeenCalledWith(file, expect.any(AbortSignal));
     expect(screen.getByTestId('map')).toHaveAttribute('data-geometry', original!);
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
-    expect(screen.getByTestId('map')).toHaveAttribute('data-geometry', JSON.stringify(importGpx(xml).segments));
+    expect(screen.getByTestId('map')).toHaveAttribute(
+      'data-geometry',
+      JSON.stringify(importGpx(xml).segments),
+    );
   });
   it.each([
     ['Новый маршрут.gpx', 'application/gpx+xml'],
@@ -723,10 +779,7 @@ describe('GPX file selection', () => {
     const keepPoints = within(dialog).getByRole('button', { name: 'Keep all GPX points' });
     expect(keepPoints).toBeDisabled();
     expect(keepPoints.querySelector('.spin')).toBeInTheDocument();
-    expect(keepPoints).toHaveAttribute(
-      'aria-busy',
-      'true',
-    );
+    expect(keepPoints).toHaveAttribute('aria-busy', 'true');
     expect(
       within(dialog).getByRole('button', { name: 'Route from start and finish' }),
     ).toBeDisabled();
@@ -734,7 +787,9 @@ describe('GPX file selection', () => {
     expect(signal).toBeDefined();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Convert GPX to an editable route?' })).toBeNull(),
+      expect(
+        screen.queryByRole('dialog', { name: 'Convert GPX to an editable route?' }),
+      ).toBeNull(),
     );
     expect(signal?.aborted).toBe(true);
     await act(async () => {
@@ -956,7 +1011,9 @@ describe('route planner interactions', () => {
     window.history.replaceState(null, '', '/?connectors=github&github=error');
     render(<App />);
     expect(await screen.findByRole('region', { name: 'Connections' })).toBeVisible();
-    const message = await screen.findByText('GitHub authorization was cancelled or failed. Open connection settings to try again.');
+    const message = await screen.findByText(
+      'GitHub authorization was cancelled or failed. Open connection settings to try again.',
+    );
     expect(message.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'error');
     expect(message).toBeVisible();
     expect(window.location.search).toBe('');
@@ -966,7 +1023,9 @@ describe('route planner interactions', () => {
     window.history.replaceState(null, '', '/?connectors=google-drive&google=error');
     render(<App />);
     expect(await screen.findByRole('region', { name: 'Connections' })).toBeVisible();
-    const message = await screen.findByText('Google authorization was cancelled or failed. Open connection settings to try again.');
+    const message = await screen.findByText(
+      'Google authorization was cancelled or failed. Open connection settings to try again.',
+    );
     expect(message.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'error');
     expect(window.location.search).toBe('');
   });
@@ -992,7 +1051,9 @@ describe('route planner interactions', () => {
     const help = screen.getByRole('dialog', { name: 'Help and data sources' });
     expect(within(help).getByText('Without an internet connection')).toBeVisible();
     expect(within(help).getByText(/Visit the app online first/)).toBeVisible();
-    expect(within(help).getByText(/Optional encrypted cloud backups are available in Connections/)).toBeVisible();
+    expect(
+      within(help).getByText(/Optional encrypted cloud backups are available in Connections/),
+    ).toBeVisible();
     expect(within(help).getByText(/Internet required: loading the map/)).toBeVisible();
   });
 
@@ -1176,9 +1237,15 @@ describe('route planner interactions', () => {
     expect(latitude).toHaveValue('');
     expect(longitude).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Add coordinates' })).toBeDisabled();
-    expect(screen.getByTestId('map')).toHaveAttribute('data-geometry', JSON.stringify([
-      [[31.02042123, 52.45097123], [31.0323, 52.45134]],
-    ]));
+    expect(screen.getByTestId('map')).toHaveAttribute(
+      'data-geometry',
+      JSON.stringify([
+        [
+          [31.02042123, 52.45097123],
+          [31.0323, 52.45134],
+        ],
+      ]),
+    );
   });
 
   it('replaces a stop through separate coordinate fields and clears them only after a valid change', () => {
@@ -1344,55 +1411,58 @@ describe('route planner interactions', () => {
     expect(provider.calculateAlternatives).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['en', 'ru'])('shows actual loop distances and signed deviations in %s', async (language) => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-    const segments: Coordinate[][] = [
-      [
-        [11.4, 47.26],
-        [11.42, 47.28],
-        [11.4, 47.26],
-      ],
-    ];
-    provider.calculateAlternatives.mockResolvedValueOnce([
-      { segments, stats: { distance: 19000, duration: 1000 } },
-      { segments, stats: { distance: 22000, duration: 1200 } },
-    ]);
-    render(<App />);
-    fireEvent.click(screen.getByRole('radio', { name: i18n.t('Round trip') }));
-    addCoordinate('47.26, 11.4');
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('Discover round trips') }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save route' })).toBeEnabled());
-    await act(async () => {
-      await i18n.changeLanguage(language);
-    });
-    const actual = await screen.findByText(
-      i18n.t('Actual distance: {{distance}}', {
-        distance: language === 'en' ? '19.0 km' : '19,0 км',
-      }),
-    );
-    expect(actual.closest('button')).toHaveAttribute('aria-pressed', 'true');
-    const deviations = document.querySelectorAll('.route-distance-delta');
-    expect(deviations).toHaveLength(2);
-    expect(deviations[0]).toHaveTextContent('-5');
-    expect(deviations[1]).toHaveTextContent('+10');
-    expect(
-      screen.getByText(
-        i18n.t(
-          'Up to two distinct routes, closest to your target first. Search takes up to 45 seconds; actual distance depends on roads and trails.',
+  it.each(['en', 'ru'])(
+    'shows actual loop distances and signed deviations in %s',
+    async (language) => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      const segments: Coordinate[][] = [
+        [
+          [11.4, 47.26],
+          [11.42, 47.28],
+          [11.4, 47.26],
+        ],
+      ];
+      provider.calculateAlternatives.mockResolvedValueOnce([
+        { segments, stats: { distance: 19000, duration: 1000 } },
+        { segments, stats: { distance: 22000, duration: 1200 } },
+      ]);
+      render(<App />);
+      fireEvent.click(screen.getByRole('radio', { name: i18n.t('Round trip') }));
+      addCoordinate('47.26, 11.4');
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('Discover round trips') }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save route' })).toBeEnabled());
+      await act(async () => {
+        await i18n.changeLanguage(language);
+      });
+      const actual = await screen.findByText(
+        i18n.t('Actual distance: {{distance}}', {
+          distance: language === 'en' ? '19.0 km' : '19,0 км',
+        }),
+      );
+      expect(actual.closest('button')).toHaveAttribute('aria-pressed', 'true');
+      const deviations = document.querySelectorAll('.route-distance-delta');
+      expect(deviations).toHaveLength(2);
+      expect(deviations[0]).toHaveTextContent('-5');
+      expect(deviations[1]).toHaveTextContent('+10');
+      expect(
+        screen.getByText(
+          i18n.t(
+            'Up to two distinct routes, closest to your target first. Search takes up to 45 seconds; actual distance depends on roads and trails.',
+          ),
         ),
-      ),
-    ).toBeInTheDocument();
-    await act(async () => {
-      await i18n.changeLanguage('en');
-    });
-  });
+      ).toBeInTheDocument();
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    },
+  );
 
   it('labels one or two stop actions and preserves the three-action layout', () => {
     render(<App />);
@@ -1404,7 +1474,10 @@ describe('route planner interactions', () => {
     addCoordinate('47.26, 11.4');
     expect(group).toHaveAttribute('data-action-count', '2');
     expect(actions.getByRole('button', { name: 'Clear stops' })).toHaveTextContent('Clear stops');
-    expect(actions.getByRole('button', { name: 'Clear stops' })).toHaveAttribute('data-size', 'default');
+    expect(actions.getByRole('button', { name: 'Clear stops' })).toHaveAttribute(
+      'data-size',
+      'default',
+    );
 
     addCoordinate('47.27, 11.41');
     expect(group).toHaveAttribute('data-action-count', '3');
@@ -1438,6 +1511,7 @@ describe('route planner interactions', () => {
 
   it('allows 200 automatic stops, rejects the 201st and labels both remaining actions', async () => {
     await restoreStopDraft(200, 'point');
+    fireEvent.click(screen.getByRole('button', { name: /200 stops/ }));
     expect(
       within(screen.getByRole('list', { name: 'Route stops' })).getAllByRole('listitem'),
     ).toHaveLength(200);
@@ -1462,6 +1536,7 @@ describe('route planner interactions', () => {
 
   it('supports more than 200 manual points without silently dropping them in automatic mode', async () => {
     await restoreStopDraft(201, 'manual');
+    fireEvent.click(screen.getByRole('button', { name: /201 stops/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Automatic routing supports up to 200',
@@ -1507,7 +1582,9 @@ describe('route planner interactions', () => {
     openRouteAction('Focus trip', 'Delete');
     fireEvent.click(screen.getByRole('button', { name: 'Delete route' }));
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'More actions for Focus trip' })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole('button', { name: 'More actions for Focus trip' }),
+      ).not.toBeInTheDocument(),
     );
     await waitFor(() =>
       expect(screen.getByRole('textbox', { name: 'Search saved routes' })).toHaveFocus(),
@@ -1549,16 +1626,11 @@ describe('route planner interactions', () => {
     cleanup();
     render(<App />);
     openSettings();
-    expect(screen.getByRole('radio', { name: 'Русский' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    expect(screen.getByRole('radio', { name: 'Русский' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть диалог' }));
     openMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Мои маршруты' }));
-    expect(
-      await screen.findByRole('button', { name: 'Открыть River escape' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Открыть River escape' })).toBeInTheDocument();
     const saved = await routeDb.routes.toArray();
     expect(saved[0].name).toBe('River escape');
     expect(saved[0].description).toBe('My own note');
@@ -1742,31 +1814,38 @@ describe('route planner interactions', () => {
   it.each([
     ['en', 'Not saved', 'Unsaved changes'],
     ['ru', 'Не сохранено', 'Несохранённые изменения'],
-  ])('shows a non-interactive unsaved badge until saving (%s)', async (language, label, tooltip) => {
-    await i18n.changeLanguage('en');
-    render(<App />);
-    expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
-    await plan();
-    await act(async () => { await i18n.changeLanguage(language); });
-    const badge = screen.getByText(label);
-    expect(badge).toHaveAttribute('data-slot', 'badge');
-    expect(badge).toHaveAttribute('title', tooltip);
-    expect(badge.closest('[role="status"]')).toHaveAttribute('aria-atomic', 'true');
-    expect(badge).not.toHaveAttribute('tabindex');
-    expect(badge.closest('button')).toBeNull();
-    expect(badge.querySelector('.planner-unsaved-dot')).toHaveAttribute('aria-hidden', 'true');
-    await act(async () => { await i18n.changeLanguage('en'); });
-    fireEvent.click(screen.getByRole('button', { name: 'Save route' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Route name' }), {
-      target: { value: 'Saved badge route' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save to library' }));
-    await screen.findByText('Saved route');
-    expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Stops (minutes)'), { target: { value: '10' } });
-    fireEvent.blur(screen.getByLabelText('Stops (minutes)'));
-    expect(await screen.findByText('Not saved')).toBeInTheDocument();
-  });
+  ])(
+    'shows a non-interactive unsaved badge until saving (%s)',
+    async (language, label, tooltip) => {
+      await i18n.changeLanguage('en');
+      render(<App />);
+      expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
+      await plan();
+      await act(async () => {
+        await i18n.changeLanguage(language);
+      });
+      const badge = screen.getByText(label);
+      expect(badge).toHaveAttribute('data-slot', 'badge');
+      expect(badge).toHaveAttribute('title', tooltip);
+      expect(badge.closest('[role="status"]')).toHaveAttribute('aria-atomic', 'true');
+      expect(badge).not.toHaveAttribute('tabindex');
+      expect(badge.closest('button')).toBeNull();
+      expect(badge.querySelector('.planner-unsaved-dot')).toHaveAttribute('aria-hidden', 'true');
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save route' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Route name' }), {
+        target: { value: 'Saved badge route' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save to library' }));
+      await screen.findByText('Saved route');
+      expect(screen.queryByText('Not saved')).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Stops (minutes)'), { target: { value: '10' } });
+      fireEvent.blur(screen.getByLabelText('Stops (minutes)'));
+      expect(await screen.findByText('Not saved')).toBeInTheDocument();
+    },
+  );
   it('never leaves stale geometry exportable on failed recalculation', async () => {
     render(<App />);
     await plan();
@@ -2033,6 +2112,22 @@ describe('map and routing improvements', () => {
     expect(screen.getByRole('button', { name: 'Replace stop coordinates' })).toBeVisible();
     expect(screen.getByRole('textbox', { name: 'Latitude' })).toHaveValue('47.26');
     expect(screen.getByRole('textbox', { name: 'Longitude' })).toHaveValue('11.4');
+  });
+  it('opens a collapsed stop list when a map point is selected', () => {
+    render(<App />);
+    addCoordinates(Array.from({ length: 11 }, (_, index) => `47.${2600 + index}, 11.4`));
+    const summary = screen.getByRole('button', { name: /11 stops/ });
+    expect(summary).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(summary);
+    expect(screen.queryByRole('list', { name: 'Route stops' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Select first map point' }));
+    const start = screen.getByRole('button', { name: /^Start 47/ });
+    expect(start).toHaveAttribute('aria-pressed', 'true');
+    expect(start.closest('li')).toHaveClass('selected-stop');
+    expect(screen.getByRole('button', { name: /11 stops/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   it('keeps previous geometry visible but unusable until the newest calculation succeeds', async () => {

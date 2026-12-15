@@ -834,6 +834,8 @@
   "Start": "Старт",
   "Finish": "Финиш",
   "Via": "Через",
+  "{{count}} stops": "Точек: {{count}}",
+  "{{count}} direct sections": "Прямых участков: {{count}}",
   "· click to replace": "· нажмите для замены",
   "Move stop {{number}} up": "Переместить точку {{number}} вверх",
   "Move stop {{number}} down": "Переместить точку {{number}} вниз",

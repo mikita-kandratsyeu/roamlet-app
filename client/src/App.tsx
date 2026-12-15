@@ -34,6 +34,7 @@ import { RouteDetailsDialog } from './components/RouteDetailsDialog';
 import { useAiConnection } from './hooks/useAiConnection';
 import { PlannerPanel } from './components/PlannerPanel';
 import { PlannerDetails } from './components/PlannerDetails';
+import { RouteStopList } from './components/RouteStopList';
 import { PlannerChoice } from './components/PlannerChoice';
 import { CoordinateInput, type CoordinateInputHandle } from './components/CoordinateInput';
 import { PlaceSearch } from './components/PlaceSearch';
@@ -289,6 +290,7 @@ export default function App() {
   const [mapRetryToken, setMapRetryToken] = useState(0);
   const [searchTarget, setSearchTarget] = useState<string | null>(null);
   const [selectedWaypointId, setSelectedWaypointId] = useState<string | null>(null);
+  const [stopRevealToken, setStopRevealToken] = useState(0);
   const [focusWaypointToken, setFocusWaypointToken] = useState(0);
   const [elevationCoordinate, setElevationCoordinate] = useState<Coordinate | null>(null);
   const [elevationOpen, setElevationOpen] = useState<boolean | undefined>(undefined);
@@ -299,12 +301,7 @@ export default function App() {
     else {
       setPanelHidden(false);
       setCollapsed(false);
-      requestAnimationFrame(() => {
-        const item = [...document.querySelectorAll<HTMLElement>('[data-stop-id]')].find(
-          (element) => element.dataset.stopId === id,
-        );
-        item?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
-      });
+      setStopRevealToken((token) => token + 1);
     }
   }
   function replaceWaypoint(id: string) {
@@ -1927,131 +1924,149 @@ export default function App() {
                       </div>
                     </Card>
                   ) : (
-                    <ol className="waypoint-list" aria-label={t('Route stops')}>
-                      {waypoints.map((point, index) => (
-                        <li
-                          key={point.id}
-                          data-stop-id={point.id}
-                          className={
-                            selectedWaypointId === point.id
-                              ? 'waypoint-entry selected-stop'
-                              : 'waypoint-entry'
-                          }
-                        >
-                          <Card className="waypoint-card">
-                            <Badge
-                              className={`stop-badge ${waypointKind(index, waypoints.length)}`}
-                              aria-hidden="true"
-                            >
-                              {formatNumber(index + 1)}
-                            </Badge>
-                            <Button
-                              variant="ghost"
-                              className="stop-name"
-                              aria-pressed={selectedWaypointId === point.id}
-                              onClick={() => selectWaypoint(point.id, true)}
-                            >
-                              <small>
-                                {index === 0
-                                  ? t('Start')
-                                  : index === waypoints.length - 1
-                                    ? t('Finish')
-                                    : t('Via')}
-                              </small>
-                              <span className="stop-name-value">{point.name}</span>
-                            </Button>
-                            <div className="stop-controls">
+                    <RouteStopList
+                      key={editor.identity.id}
+                      count={waypoints.length}
+                      startName={waypoints[0].name}
+                      finishName={waypoints[waypoints.length - 1].name}
+                      directSections={
+                        planningMode === 'point'
+                          ? waypoints.slice(0, -1).filter((point) => point.legMode === 'direct')
+                              .length
+                          : 0
+                      }
+                      revealToken={stopRevealToken}
+                      revealStopId={selectedWaypointId}
+                      forceOpen={Boolean(searchTarget)}
+                    >
+                      <ol className="waypoint-list" aria-label={t('Route stops')}>
+                        {waypoints.map((point, index) => (
+                          <li
+                            key={point.id}
+                            data-stop-id={point.id}
+                            className={
+                              selectedWaypointId === point.id
+                                ? 'waypoint-entry selected-stop'
+                                : 'waypoint-entry'
+                            }
+                          >
+                            <Card className="waypoint-card">
+                              <Badge
+                                className={`stop-badge ${waypointKind(index, waypoints.length)}`}
+                                aria-hidden="true"
+                              >
+                                {formatNumber(index + 1)}
+                              </Badge>
                               <Button
                                 variant="ghost"
-                                className="icon-button"
-                                aria-label={t('Replace stop {{number}}', {
-                                  number: formatNumber(index + 1),
-                                })}
-                                onClick={() => replaceWaypoint(point.id)}
+                                className="stop-name"
+                                aria-pressed={selectedWaypointId === point.id}
+                                onClick={() => selectWaypoint(point.id, true)}
                               >
-                                <Pencil size={13} />
+                                <small>
+                                  {index === 0
+                                    ? t('Start')
+                                    : index === waypoints.length - 1
+                                      ? t('Finish')
+                                      : t('Via')}
+                                </small>
+                                <span className="stop-name-value">{point.name}</span>
                               </Button>
-                              {planningMode !== 'loop' && (
-                                <>
-                                  <Button
-                                    variant="ghost"
-                                    className="icon-button"
-                                    aria-label={t('Move stop {{number}} up', {
-                                      number: formatNumber(index + 1),
-                                    })}
-                                    disabled={index === 0}
-                                    onClick={() => {
-                                      changeWaypoints(
-                                        reorderWaypoints(waypoints, index, index - 1),
-                                      );
-                                    }}
-                                  >
-                                    <ArrowUp size={13} />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    className="icon-button"
-                                    aria-label={t('Move stop {{number}} down', {
-                                      number: formatNumber(index + 1),
-                                    })}
-                                    disabled={index === waypoints.length - 1}
-                                    onClick={() => {
-                                      changeWaypoints(
-                                        reorderWaypoints(waypoints, index, index + 1),
-                                      );
-                                    }}
-                                  >
-                                    <ArrowDown size={13} />
-                                  </Button>
-                                </>
-                              )}
-                              <Button
-                                variant="ghost"
-                                className="icon-button"
-                                aria-label={t('Remove stop {{number}}', {
-                                  number: formatNumber(index + 1),
-                                })}
-                                onClick={() =>
-                                  changeWaypoints(waypoints.filter((w) => w.id !== point.id))
-                                }
-                              >
-                                <X size={15} />
-                              </Button>
-                            </div>
-                          </Card>
-                          {planningMode === 'point' && index < waypoints.length - 1 && (
-                            <div className="leg-mode">
-                              <span>
-                                {t('Section {{number}}', { number: formatNumber(index + 1) })}
-                              </span>
-                              <PlannerChoice
-                                label={t('Section {{number}} mode', {
-                                  number: formatNumber(index + 1),
-                                })}
-                                value={point.legMode ?? 'automatic'}
-                                options={sectionChoices}
-                                disabled={offlineAutomatic}
-                                action={{
-                                  label: 'Draw a detour',
-                                  onSelect: () => startDetour(index),
-                                  disabled:
-                                    busy || routeStale || waypoints.length >= AUTOMATIC_POINT_LIMIT,
-                                }}
-                                onChange={(legMode) =>
-                                  changeWaypoints(
-                                    waypoints.map((candidate) =>
-                                      candidate.id === point.id
-                                        ? { ...candidate, legMode }
-                                        : candidate,
-                                    ),
-                                  )
-                                }
-                              />
-                            </div>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
+                              <div className="stop-controls">
+                                <Button
+                                  variant="ghost"
+                                  className="icon-button"
+                                  aria-label={t('Replace stop {{number}}', {
+                                    number: formatNumber(index + 1),
+                                  })}
+                                  onClick={() => replaceWaypoint(point.id)}
+                                >
+                                  <Pencil size={13} />
+                                </Button>
+                                {planningMode !== 'loop' && (
+                                  <>
+                                    <Button
+                                      variant="ghost"
+                                      className="icon-button"
+                                      aria-label={t('Move stop {{number}} up', {
+                                        number: formatNumber(index + 1),
+                                      })}
+                                      disabled={index === 0}
+                                      onClick={() => {
+                                        changeWaypoints(
+                                          reorderWaypoints(waypoints, index, index - 1),
+                                        );
+                                      }}
+                                    >
+                                      <ArrowUp size={13} />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      className="icon-button"
+                                      aria-label={t('Move stop {{number}} down', {
+                                        number: formatNumber(index + 1),
+                                      })}
+                                      disabled={index === waypoints.length - 1}
+                                      onClick={() => {
+                                        changeWaypoints(
+                                          reorderWaypoints(waypoints, index, index + 1),
+                                        );
+                                      }}
+                                    >
+                                      <ArrowDown size={13} />
+                                    </Button>
+                                  </>
+                                )}
+                                <Button
+                                  variant="ghost"
+                                  className="icon-button"
+                                  aria-label={t('Remove stop {{number}}', {
+                                    number: formatNumber(index + 1),
+                                  })}
+                                  onClick={() =>
+                                    changeWaypoints(waypoints.filter((w) => w.id !== point.id))
+                                  }
+                                >
+                                  <X size={15} />
+                                </Button>
+                              </div>
+                            </Card>
+                            {planningMode === 'point' && index < waypoints.length - 1 && (
+                              <div className="leg-mode">
+                                <span>
+                                  {t('Section {{number}}', { number: formatNumber(index + 1) })}
+                                </span>
+                                <PlannerChoice
+                                  label={t('Section {{number}} mode', {
+                                    number: formatNumber(index + 1),
+                                  })}
+                                  value={point.legMode ?? 'automatic'}
+                                  options={sectionChoices}
+                                  disabled={offlineAutomatic}
+                                  action={{
+                                    label: 'Draw a detour',
+                                    onSelect: () => startDetour(index),
+                                    disabled:
+                                      busy ||
+                                      routeStale ||
+                                      waypoints.length >= AUTOMATIC_POINT_LIMIT,
+                                  }}
+                                  onChange={(legMode) =>
+                                    changeWaypoints(
+                                      waypoints.map((candidate) =>
+                                        candidate.id === point.id
+                                          ? { ...candidate, legMode }
+                                          : candidate,
+                                      ),
+                                    )
+                                  }
+                                />
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    </RouteStopList>
                   )}
                   {planningMode === 'point' &&
                     waypoints.slice(0, -1).some((point) => point.legMode === 'direct') && (

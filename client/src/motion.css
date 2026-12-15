@@ -59,7 +59,8 @@
   }
 
   .planner-disclosure .disclosure-toggle > svg,
-  .planner-disclosure .elevation-toggle > svg {
+  .planner-disclosure .elevation-toggle > svg,
+  .stop-list-summary .disclosure-toggle > svg {
     transition: transform var(--motion-duration-surface) var(--motion-ease);
   }
 

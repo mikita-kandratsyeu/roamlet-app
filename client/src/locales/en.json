@@ -832,6 +832,8 @@
   "Start": "Start",
   "Finish": "Finish",
   "Via": "Via",
+  "{{count}} stops": "{{count}} stops",
+  "{{count}} direct sections": "{{count}} direct sections",
   "· click to replace": "· click to replace",
   "Move stop {{number}} up": "Move stop {{number}} up",
   "Move stop {{number}} down": "Move stop {{number}} down",
