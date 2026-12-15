@@ -1,6 +1,6 @@
 # Third-party dependencies and geographic data
 
-Dependency versions were verified against the installed direct packages on 28 October 2026. `yarn.lock` pins exact versions, including MapLibre GL JS 6.22.0. This document identifies dependencies and upstream notices; retain the license/NOTICE files supplied in packages when distributing bundled builds. Dependencies are not relicensed by this application. Check transitive notices too before distribution.
+Dependency versions below were checked against `package.json` and `yarn.lock` on 15 December 2026. The lockfile pins exact versions, including MapLibre GL JS 6.22.0. This document identifies dependencies and upstream notices; retain the license/NOTICE files supplied in packages when distributing bundled builds. Dependencies are not relicensed by this application. Check transitive notices too before distribution.
 
 ## Runtime libraries
 
@@ -42,17 +42,17 @@ The provider selector uses the original marks to identify integrations, not to i
 ## Development libraries
 
 - TypeScript 5.9.3: [Apache-2.0](https://github.com/microsoft/TypeScript/blob/main/LICENSE.txt).
-- Vite 7.3.7 / React plugin 5.2.0: [MIT](https://github.com/vitejs/vite/blob/main/LICENSE), [plugin MIT](https://github.com/vitejs/vite-plugin-react/blob/main/LICENSE).
-- Vitest 3.2.7: [MIT](https://github.com/vitest-dev/vitest/blob/main/LICENSE.md).
-- Testing Library React 16.3.3, DOM 10.4.2, jest-dom 6.9.1: MIT ([React](https://github.com/testing-library/react-testing-library/blob/main/LICENSE), [DOM](https://github.com/testing-library/dom-testing-library/blob/main/LICENSE), [jest-dom](https://github.com/testing-library/jest-dom/blob/main/LICENSE)).
+- Vite 7.3.8 / React plugin 5.2.0: [MIT](https://github.com/vitejs/vite/blob/main/LICENSE), [plugin MIT](https://github.com/vitejs/vite-plugin-react/blob/main/LICENSE).
+- Vitest 4.1.12: [MIT](https://github.com/vitest-dev/vitest/blob/main/LICENSE.md).
+- Testing Library React 16.3.3, DOM 10.4.2, jest-dom 6.10.0: MIT ([React](https://github.com/testing-library/react-testing-library/blob/main/LICENSE), [DOM](https://github.com/testing-library/dom-testing-library/blob/main/LICENSE), [jest-dom](https://github.com/testing-library/jest-dom/blob/main/LICENSE)).
 - jsdom 26.1.0: [MIT](https://github.com/jsdom/jsdom/blob/main/LICENSE.txt).
-- fake-indexeddb 6.2.6: [Apache-2.0](https://github.com/dumbmatter/fakeIndexedDB/blob/master/LICENSE).
-- Playwright test 1.64.1: [Apache-2.0](https://github.com/microsoft/playwright/blob/main/LICENSE). Downloaded browser binaries have their own bundled notices.
-- ESLint 9.39.5 and @eslint/js: [MIT](https://github.com/eslint/eslint/blob/main/LICENSE).
-- typescript-eslint 8.72.1: [MIT](https://github.com/typescript-eslint/typescript-eslint/blob/main/LICENSE).
-- eslint-plugin-react-hooks 5.2.0: [MIT](https://github.com/facebook/react/blob/main/LICENSE).
+- fake-indexeddb 6.2.9: [Apache-2.0](https://github.com/dumbmatter/fakeIndexedDB/blob/master/LICENSE).
+- Playwright test 1.66.0: [Apache-2.0](https://github.com/microsoft/playwright/blob/main/LICENSE). Downloaded browser binaries have their own bundled notices.
+- ESLint 10.17.0 and @eslint/js: [MIT](https://github.com/eslint/eslint/blob/main/LICENSE).
+- typescript-eslint 8.75.0: [MIT](https://github.com/typescript-eslint/typescript-eslint/blob/main/LICENSE).
+- eslint-plugin-react-hooks 7.1.1: [MIT](https://github.com/facebook/react/blob/main/LICENSE).
 - globals 16.5.0: [MIT](https://github.com/sindresorhus/globals/blob/main/license).
-- Prettier 3.9.10 and eslint-config-prettier 10.1.8: MIT (retain bundled licenses).
+- Prettier 3.10.3 and eslint-config-prettier 10.2.0: MIT (retain bundled licenses).
 - Yarn 4.18.1: BSD-2-Clause, bundled project launcher; see [Yarn license](https://github.com/yarnpkg/berry/blob/master/LICENSE.md).
 - React type definitions: [DefinitelyTyped MIT](https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/LICENSE).
 
@@ -76,7 +76,7 @@ Automatic routes use [hosted OpenRouteService Directions](https://openrouteservi
 
 Roamlet requests elevations from ORS Directions and uses confirmed ORS heights or imported GPX heights where available. Partial coverage is labeled as such; missing heights are not invented, and no Terrain-RGB resources are requested. GPX accuracy and redistribution permissions depend on the imported data’s source.
 
-IndexedDB version 2 cleanup retains supported `openrouteservice`, legacy `mapbox`, `gpx` and `manual` sources and removes unsupported retired-provider records. New online snapshots use `source: openrouteservice`; save, duplicate and reopen preserve source and exact geometry. ORS GPX exports credit openrouteservice and OpenStreetMap contributors, linking to [openrouteservice](https://openrouteservice.org/) and [OSM copyright](https://www.openstreetmap.org/copyright). Legacy Mapbox exports retain Mapbox/OSM attribution and their original provider terms. Manual and imported GPX exports do not claim routing-provider attribution. Provider results are not relicensed as ODbL data by this application. **Before publication independently verify current [ORS terms](https://openrouteservice.org/terms-of-service/), [restrictions](https://openrouteservice.org/restrictions/), account eligibility, commercial use, permanent storage, caching, GPX export/redistribution and attribution requirements.** Retained Mapbox snapshots remain subject to [Mapbox terms](https://www.mapbox.com/legal/tos) and [product terms](https://www.mapbox.com/legal/product-terms). Local-save/export decisions and provider migration do not grant redistribution rights.
+The version 2 IndexedDB cleanup retained supported `openrouteservice`, `mixed`, legacy `mapbox`, `gpx` and `manual` sources and removed unsupported retired-provider records. New online snapshots use `source: openrouteservice`; save, duplicate and reopen preserve source and exact geometry. ORS GPX exports credit openrouteservice and OpenStreetMap contributors, linking to [openrouteservice](https://openrouteservice.org/) and [OSM copyright](https://www.openstreetmap.org/copyright). Legacy Mapbox exports retain Mapbox/OSM attribution and their original provider terms. Manual and imported GPX exports do not claim routing-provider attribution. Provider results are not relicensed as ODbL data by this application. **Before publication independently verify current [ORS terms](https://openrouteservice.org/terms-of-service/), [restrictions](https://openrouteservice.org/restrictions/), account eligibility, commercial use, permanent storage, caching, GPX export/redistribution and attribution requirements.** Retained Mapbox snapshots remain subject to [Mapbox terms](https://www.mapbox.com/legal/tos) and [product terms](https://www.mapbox.com/legal/product-terms). Local-save/export decisions and provider migration do not grant redistribution rights.
 
 ## Privacy
 
