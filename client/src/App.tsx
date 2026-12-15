@@ -1495,6 +1495,7 @@ export default function App() {
               onPwa={() => setPwaOpen(true)}
               pwaInstalled={pwa.installed}
               pwaInstallAvailable={pwa.installAvailable}
+              updateAvailable={pwa.updateAvailable}
               connectionStatus={{ online, assistantConnected: Boolean(aiConnection) }}
               routeChat={
                 aiConnection

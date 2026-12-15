@@ -28,6 +28,7 @@ function setup(
   pwaInstalled = false,
   connectionStatus?: ComponentProps<typeof HeaderMenu>['connectionStatus'],
   pwaInstallAvailable = false,
+  updateAvailable = false,
 ) {
   const actions = {
     onNewRoute: vi.fn(),
@@ -43,12 +44,13 @@ function setup(
         {...actions}
         pwaInstalled={pwaInstalled}
         pwaInstallAvailable={pwaInstallAvailable}
+        updateAvailable={updateAvailable}
         connectionStatus={connectionStatus}
       />
     </ThemeProvider>,
   );
   const user = userEvent.setup();
-  const trigger = screen.getByRole('button', { name: 'Menu' });
+  const trigger = screen.getByRole('button', { name: /^Menu/ });
   return {
     user,
     actions,
@@ -172,6 +174,21 @@ it('hides the app information menu item when Roamlet is installed', async () => 
   await user.click(trigger);
   expect(screen.queryByRole('menuitem', { name: 'App on this device' })).not.toBeInTheDocument();
   expect(screen.getByRole('menuitem', { name: 'Connections' })).toBeVisible();
+  expect(trigger).toHaveAccessibleName('Menu');
+  expect(trigger.querySelector('.header-menu-update')).toBeNull();
+});
+
+it('keeps a waiting update visible in the installed app without a reload action', async () => {
+  const { user, trigger, actions } = setup(true, undefined, false, true);
+  expect(trigger).toHaveAccessibleName('Menu, update ready');
+  expect(trigger.querySelector('.header-menu-update')).not.toBeNull();
+  await user.click(trigger);
+  const item = screen.getByRole('menuitem', { name: 'App on this device' });
+  expect(item).toHaveAccessibleDescription(/not while you are editing/);
+  expect(item).toHaveTextContent('Update');
+  expect(screen.queryByRole('menuitem', { name: /reload|update now/i })).not.toBeInTheDocument();
+  await user.click(item);
+  expect(actions.onPwa).toHaveBeenCalledOnce();
 });
 
 it('offers installation when the browser provides a prompt', async () => {
@@ -204,8 +221,14 @@ it('groups the direct route action and menu trigger, and focuses the first menu 
     'Terms of use',
     'Privacy policy',
   ]);
-  expect(screen.getByRole('menuitem', { name: 'Terms of use' })).toHaveAttribute('href', '/legal/terms.html#en');
-  expect(screen.getByRole('menuitem', { name: 'Privacy policy' })).toHaveAttribute('href', '/legal/privacy.html#en');
+  expect(screen.getByRole('menuitem', { name: 'Terms of use' })).toHaveAttribute(
+    'href',
+    '/legal/terms.html#en',
+  );
+  expect(screen.getByRole('menuitem', { name: 'Privacy policy' })).toHaveAttribute(
+    'href',
+    '/legal/privacy.html#en',
+  );
   expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
 });
 

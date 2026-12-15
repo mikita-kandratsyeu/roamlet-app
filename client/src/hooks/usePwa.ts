@@ -222,6 +222,14 @@ export function usePwa() {
       });
     };
     retry.current = () => check(true);
+    const refreshWaitingUpdate = () => {
+      if (!import.meta.env.PROD || document.visibilityState !== 'visible') return;
+      const current = registration;
+      if (!current) return;
+      // Discover a deployed worker only. Activation stays on the next startup.
+      void current.update().catch(() => {});
+    };
+    subscribe(document, 'visibilitychange', refreshWaitingUpdate);
     if ('serviceWorker' in navigator)
       subscribe(navigator.serviceWorker, 'controllerchange', () => void check(false));
     void check(false);

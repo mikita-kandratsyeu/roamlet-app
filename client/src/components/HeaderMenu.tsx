@@ -53,6 +53,7 @@ interface Props {
   onPwa: () => void;
   pwaInstalled: boolean;
   pwaInstallAvailable?: boolean;
+  updateAvailable?: boolean;
   connectionStatus?: { online: boolean; assistantConnected: boolean };
   routeChat?: { open: boolean; onToggle: () => void; trigger: RefObject<HTMLButtonElement | null> };
 }
@@ -66,6 +67,7 @@ export function HeaderMenu({
   onPwa,
   pwaInstalled,
   pwaInstallAvailable,
+  updateAvailable = false,
   connectionStatus,
   routeChat,
 }: Props) {
@@ -98,6 +100,7 @@ export function HeaderMenu({
         : null;
   const connectionCount = useActiveConnectionCount(open && connectionStatus?.online === true);
   const countId = useId();
+  const updateId = useId();
   const activeConnections =
     connectionCount.status === 'ready'
       ? connectionCount.count + Number(Boolean(connectionStatus?.assistantConnected))
@@ -244,7 +247,7 @@ export function HeaderMenu({
             ref={trigger}
             variant="ghost"
             className="header-menu-trigger"
-            aria-label={t('Menu')}
+            aria-label={t(updateAvailable ? 'Menu, update ready' : 'Menu')}
             onPointerDown={() => {
               setKeyboardNavigation(false);
               initialFocus.current = 'first';
@@ -260,6 +263,7 @@ export function HeaderMenu({
             }}
           >
             <Menu size={19} aria-hidden="true" />
+            {updateAvailable && <span className="header-menu-update" aria-hidden="true" />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -375,10 +379,28 @@ export function HeaderMenu({
             <span>{t('Settings')}</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator className="header-menu-separator" />
-          {!pwaInstalled && (
-            <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onPwa)}>
+          {(!pwaInstalled || updateAvailable) && (
+            <DropdownMenuItem
+              className="header-menu-item"
+              aria-describedby={updateAvailable ? updateId : undefined}
+              onSelect={() => activate(onPwa)}
+            >
               <Download size={18} aria-hidden="true" />
-              <span>{t(pwaInstallAvailable ? 'Install app' : 'App on this device')}</span>
+              <span className={updateAvailable ? 'header-menu-update-label' : undefined}>
+                {t(pwaInstallAvailable ? 'Install app' : 'App on this device')}
+              </span>
+              {updateAvailable && (
+                <>
+                  <Badge className="header-menu-count" variant="secondary" aria-hidden="true">
+                    {t('Update')}
+                  </Badge>
+                  <span hidden id={updateId}>
+                    {t(
+                      'An update is ready. It will apply on the next app launch or reload, not while you are editing.',
+                    )}
+                  </span>
+                </>
+              )}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onHelp)}>

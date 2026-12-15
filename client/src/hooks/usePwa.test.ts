@@ -183,6 +183,27 @@ it('keeps checking through first installation and rechecks activation', async ()
   act(() => installing.dispatchEvent(new Event('statechange')));
   await waitFor(() => expect(result.current.offlineStatus).toBe('ready'));
 });
+it('checks for a deployed worker when the app becomes visible without activating it', async () => {
+  const { result } = await ready();
+  expect(env.registration.update).not.toHaveBeenCalled();
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect(env.registration.update).not.toHaveBeenCalled();
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+  await waitFor(() => expect(env.registration.update).toHaveBeenCalledOnce());
+  expect(env.active.postMessage).not.toHaveBeenCalledWith(
+    { type: 'SKIP_WAITING' },
+    expect.anything(),
+  );
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(result.current.offlineStatus).toBe('ready');
+  env.registration.update.mockRejectedValueOnce(new Error('offline'));
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+  await waitFor(() => expect(env.registration.update).toHaveBeenCalledTimes(2));
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(result.current.offlineStatus).toBe('ready');
+});
 it('detects waiting updates discovered later without activation or reload', async () => {
   const { result } = await ready();
   const next = worker();
@@ -647,7 +668,9 @@ describe('service worker completion protocol', () => {
   it('serves a cached legal page instead of the planner shell on navigation', async () => {
     const { dispatch, navigate, cachesByName, Response } = shell();
     await dispatch('install');
-    cachesByName.get('roamlet-shell-__BUILD_REVISION__')?.set('/legal/privacy.html', new Response('privacy'));
+    cachesByName
+      .get('roamlet-shell-__BUILD_REVISION__')
+      ?.set('/legal/privacy.html', new Response('privacy'));
     const response = await navigate('/legal/privacy.html#ru');
     expect(response).toBeInstanceOf(Response);
     if (response instanceof Response) expect(await response.text()).toBe('privacy');
