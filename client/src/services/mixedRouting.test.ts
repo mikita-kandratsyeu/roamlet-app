@@ -122,7 +122,7 @@ describe('mixed direct and automatic routing', () => {
     expect(result.elevationSource).toBeUndefined();
     expect(result.surfaceBreakdown).toBeUndefined();
   });
-  it('allows up to 2,000 direct points and only 100 automatic participants', async () => {
+  it('allows up to 2,000 direct points and only 200 automatic participants', async () => {
     const fetcher = mockProvider();
     const many = Array.from({ length: 2000 }, (_, index): Waypoint => ({
       id: String(index),
@@ -136,7 +136,7 @@ describe('mixed direct and automatic routing', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     await expect(provider.calculateRoute([...many, many[0]], 'cycling')).rejects.toThrow('2,000');
     await provider.calculateRoute(
-      many.slice(0, 100).map((point) => ({ ...point, legMode: 'automatic' })),
+      many.slice(0, 200).map((point) => ({ ...point, legMode: 'automatic' })),
       'cycling',
     );
     const windowLengths = fetcher.mock.calls
@@ -146,10 +146,10 @@ describe('mixed direct and automatic routing', () => {
     expect(Math.max(...windowLengths)).toBe(50);
     await expect(
       provider.calculateRoute(
-        many.slice(0, 101).map((point) => ({ ...point, legMode: 'automatic' })),
+        many.slice(0, 201).map((point) => ({ ...point, legMode: 'automatic' })),
         'cycling',
       ),
-    ).rejects.toThrow('2 and 100');
+    ).rejects.toThrow('2 and 200');
   });
   it('ignores the last outgoing mode and caches unchanged automatic portions after direct edits', async () => {
     const fetcher = mockProvider();

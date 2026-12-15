@@ -492,7 +492,7 @@ describe('OpenRouteServiceRoutingService', () => {
     await provider.calculateRoute(stops, 'cycling');
     expect(fetcher).toHaveBeenCalledTimes(4);
   });
-  it('rejects 101 automatic points before fetching and validates geometry', async () => {
+  it('rejects 201 automatic points before fetching and validates geometry', async () => {
     const provider = new OpenRouteServiceRoutingService();
     const fetcher = mockJson(
       response([
@@ -500,9 +500,9 @@ describe('OpenRouteServiceRoutingService', () => {
         [11, 47],
       ]),
     );
-    await expect(provider.calculateRoute([], 'cycling')).rejects.toThrow('2 and 100');
-    await expect(provider.calculateRoute(Array(101).fill(points[0]), 'cycling')).rejects.toThrow(
-      '2 and 100',
+    await expect(provider.calculateRoute([], 'cycling')).rejects.toThrow('2 and 200');
+    await expect(provider.calculateRoute(Array(201).fill(points[0]), 'cycling')).rejects.toThrow(
+      '2 and 200',
     );
     expect(fetcher).not.toHaveBeenCalled();
     await expect(provider.calculateRoute(points, 'cycling')).rejects.toThrow(

@@ -16,7 +16,7 @@ export function ManualDetourToolbar({ section, canApply, canAdd, onApply, onCanc
         <strong>{t('Detour for section {{number}}', { number: formatNumber(section) })}</strong>
         <p role="status">{canAdd
           ? t('Click to add detour points. Endpoints stay fixed. Access is unverified.')
-          : t('The 100-stop limit is reached. Move or remove a detour point, or finish.')}</p>
+          : t('The 200-stop limit is reached. Move or remove a detour point, or finish.')}</p>
       </div>
       <div className="manual-detour-actions">
         <Button variant="outline" onClick={onCancel}>{t('Cancel')}</Button>

@@ -22,7 +22,7 @@ export function applyManualDetour(
   const ids = [...waypoints, ...internal].map((point) => point.id);
   if (new Set(ids).size !== ids.length) throw new Error('Invalid detour points.');
   if (waypoints.length + internal.length > AUTOMATIC_POINT_LIMIT)
-    throw new Error('A route supports up to 100 stops. Remove a stop before adding another.');
+    throw new Error('A route supports up to 200 stops. Remove a stop before adding another.');
   return [...waypoints.slice(0, index), { ...waypoints[index], legMode: 'direct' },
     ...internal.map((point): Waypoint => ({ ...point, legMode: 'direct' })),
     ...waypoints.slice(index + 1)];

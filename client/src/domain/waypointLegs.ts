@@ -1,6 +1,6 @@
 import type { LegMode, Waypoint } from './types';
 
-export const AUTOMATIC_POINT_LIMIT = 100;
+export const AUTOMATIC_POINT_LIMIT = 200;
 /** Hosted OpenRouteService Directions accepts at most this many coordinates per request. */
 export const ORS_REQUEST_POINT_LIMIT = 50;
 export function waypointLegMode(waypoint: Waypoint): LegMode {

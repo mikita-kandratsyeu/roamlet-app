@@ -90,15 +90,15 @@ describe('outgoing waypoint modes', () => {
     const overflow = automaticRoutingWindows(stops(ORS_REQUEST_POINT_LIMIT + 1));
     expect(overflow.map((part) => part.length)).toEqual([ORS_REQUEST_POINT_LIMIT, 2]);
     expect(overflow[1][0]).toBe(overflow[0].at(-1));
-    const full = automaticRoutingWindows(stops(100));
-    expect(full).toHaveLength(3);
+    const full = automaticRoutingWindows(stops(200));
+    expect(full).toHaveLength(5);
     expect(full[0]).toHaveLength(ORS_REQUEST_POINT_LIMIT);
     expect(full[1]).toHaveLength(ORS_REQUEST_POINT_LIMIT);
-    expect(full[2]).toHaveLength(2);
+    expect(full.at(-1)).toHaveLength(4);
     expect(full[1][0]).toBe(full[0].at(-1));
-    expect(full[2][0]).toBe(full[1].at(-1));
+    expect(full.at(-1)?.[0]).toBe(full.at(-2)?.at(-1));
     expect(full[0][0].id).toBe('0');
-    expect(full[2].at(-1)?.id).toBe('99');
+    expect(full.at(-1)?.at(-1)?.id).toBe('199');
   });
 });
 describe('stale geometry and backwards compatible snapshots', () => {
