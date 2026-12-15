@@ -326,7 +326,11 @@ it.each(['uploaded', 'restored'] as const)(
         <StorageBackupDialog {...value} />
       </>,
     );
-    expect(await screen.findByText(message)).toBeVisible();
+    await waitFor(() => {
+      const notification = screen.getByText(message);
+      expect(notification).toBeVisible();
+      expect(notification.closest('[data-sonner-toast]')).toHaveAttribute('data-type', 'success');
+    });
     expect(screen.getAllByText(message)).toHaveLength(1);
   },
 );
