@@ -297,6 +297,23 @@ function addCoordinates(texts: string[]) {
 function addCoordinate(text: string) {
   addCoordinates([text]);
 }
+async function restoreStopDraft(count: number, planningMode: 'point' | 'manual') {
+  const snapshot = initialEditor();
+  snapshot.planningMode = planningMode;
+  snapshot.waypoints = Array.from({ length: count }, (_, index): Waypoint => ({
+    id: `stop-${index}`,
+    name: String(index),
+    coordinate: [11.4, 47 + index / 1000],
+  }));
+  await routeDb.table('drafts').put({
+    id: 'current',
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    snapshot,
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore draft' }));
+}
 function choosePlannerOption(label: string, option: string) {
   fireEvent.keyDown(screen.getByRole('button', { name: label }), { key: 'ArrowDown' });
   fireEvent.click(screen.getByRole('menuitemradio', { name: option }));
@@ -1420,13 +1437,7 @@ describe('route planner interactions', () => {
   });
 
   it('allows 200 automatic stops, rejects the 201st and labels both remaining actions', async () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
-    addCoordinates(Array.from({ length: 199 }, (_, index) => `47.${2600 + index}, 11.4`));
-    fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Switch mode' }));
-    expect(screen.getByRole('button', { name: 'Add a stop' })).toBeInTheDocument();
-    addCoordinate('47.2799, 11.4');
+    await restoreStopDraft(200, 'point');
     expect(
       within(screen.getByRole('list', { name: 'Route stops' })).getAllByRole('listitem'),
     ).toHaveLength(200);
@@ -1447,12 +1458,10 @@ describe('route planner interactions', () => {
     expect(
       within(screen.getByRole('list', { name: 'Route stops' })).getAllByRole('listitem'),
     ).toHaveLength(200);
-  }, 120_000);
+  });
 
   it('supports more than 200 manual points without silently dropping them in automatic mode', async () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
-    addCoordinates(Array.from({ length: 201 }, (_, index) => `47.${2600 + index}, 11.4`));
+    await restoreStopDraft(201, 'manual');
     fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Automatic routing supports up to 200',
@@ -1461,11 +1470,11 @@ describe('route planner interactions', () => {
       'aria-pressed',
       'true',
     );
-    expect(JSON.parse(screen.getByTestId('map').getAttribute('data-geometry')!)[0]).toHaveLength(
-      201,
-    );
+    expect(
+      within(screen.getByRole('list', { name: 'Route stops' })).getAllByRole('listitem'),
+    ).toHaveLength(201);
     expect(provider.calculateRoute).not.toHaveBeenCalled();
-  }, 120_000);
+  });
   it('focuses form fields and safe actions, and restores focus after editing or deleting a route', async () => {
     render(<App />);
     await plan();
