@@ -271,6 +271,10 @@ export default function App() {
   }, [panelHidden]);
   const automaticMode = editor.snapshot.automaticMode ?? 'point';
   const stopLimit = planningMode === 'manual' ? MANUAL_STOP_LIMIT : AUTOMATIC_POINT_LIMIT;
+  const manualRouteClosed =
+    waypoints.length > 1 &&
+    waypoints[0].coordinate[0] === waypoints.at(-1)?.coordinate[0] &&
+    waypoints[0].coordinate[1] === waypoints.at(-1)?.coordinate[1];
   const canAddStop = planningMode !== 'loop' && waypoints.length < stopLimit;
   const canReverseStops = planningMode !== 'loop' && waypoints.length > 1;
   const stopActionCount =
@@ -827,6 +831,18 @@ export default function App() {
     }
     invalidate(planningMode === 'point' && next.length >= 2);
     setWaypoints(next);
+  }
+  function toggleManualRouteClosure() {
+    if (planningMode !== 'manual' || waypoints.length < 2) return;
+    if (manualRouteClosed) {
+      changeWaypoints(waypoints.slice(0, -1));
+      return;
+    }
+    if (waypoints.length >= MANUAL_STOP_LIMIT) return;
+    changeWaypoints([
+      ...waypoints,
+      { id: crypto.randomUUID(), name: t('Finish'), coordinate: waypoints[0].coordinate },
+    ]);
   }
   function startDetour(index: number) {
     detour.start(index);
@@ -1715,6 +1731,22 @@ export default function App() {
                     {!online && (
                       <> {t('Enter coordinates to draw straight lines without an online map.')}</>
                     )}
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="manual-planning-action"
+                    disabled={
+                      !manualRouteClosed &&
+                      (waypoints.length < 2 || waypoints.length >= MANUAL_STOP_LIMIT)
+                    }
+                    aria-describedby="manual-route-closure-help"
+                    aria-pressed={manualRouteClosed}
+                    onClick={toggleManualRouteClosure}
+                  >
+                    {t(manualRouteClosed ? 'Open route' : 'Close route to start')}
+                  </Button>
+                  <p id="manual-route-closure-help" className="fine-print">
+                    {t('Adds the starting point as the finish with a straight line.')}
                   </p>
                   <Button
                     variant="outline"

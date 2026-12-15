@@ -1007,6 +1007,49 @@ describe('route planner interactions', () => {
     expect(provider.calculateRoute).not.toHaveBeenCalled();
   });
 
+  it('closes a manual route at its start, toggles it open, and supports undo and redo', async () => {
+    await i18n.changeLanguage('en');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
+    addCoordinate('47.26, 11.4');
+    addCoordinate('47.27, 11.41');
+
+    const closeRoute = screen.getByRole('button', { name: 'Close route to start' });
+    expect(closeRoute).toBeEnabled();
+    fireEvent.click(closeRoute);
+    expect(screen.getByTestId('map')).toHaveAttribute(
+      'data-geometry',
+      JSON.stringify([
+        [
+          [11.4, 47.26],
+          [11.41, 47.27],
+          [11.4, 47.26],
+        ],
+      ]),
+    );
+    expect(screen.getByRole('button', { name: 'Open route' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('button', { name: 'Close route to start' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(screen.getByRole('button', { name: 'Open route' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open route' }));
+    expect(screen.getByTestId('map')).toHaveAttribute(
+      'data-geometry',
+      JSON.stringify([
+        [
+          [11.4, 47.26],
+          [11.41, 47.27],
+        ],
+      ]),
+    );
+    expect(provider.calculateRoute).not.toHaveBeenCalled();
+  });
+
   it('returns OAuth callbacks to connections and removes callback flags from the URL', async () => {
     window.history.replaceState(null, '', '/?connectors=github&github=error');
     render(<App />);
