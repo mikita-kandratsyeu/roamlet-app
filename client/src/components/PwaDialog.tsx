@@ -17,6 +17,17 @@ export function PwaDialog({
   onLibrary: () => void;
 }) {
   const { t } = useTranslation();
+  if (pwa.installed && pwa.updateAvailable) {
+    return (
+      <Dialog compact title={t('Update')} onClose={onClose}>
+        <p role="status">
+          {t(
+            'An update is ready. It will apply on the next app launch or reload, not while you are editing.',
+          )}
+        </p>
+      </Dialog>
+    );
+  }
   const offlineText = {
     checking: t('Checking offline readiness…'),
     ready: t('Ready to work offline'),

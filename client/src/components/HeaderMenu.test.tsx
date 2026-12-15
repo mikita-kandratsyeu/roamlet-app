@@ -183,10 +183,10 @@ it('keeps a waiting update visible in the installed app without a reload action'
   expect(trigger).toHaveAccessibleName('Menu, update ready');
   expect(trigger.querySelector('.header-menu-update')).not.toBeNull();
   await user.click(trigger);
-  const item = screen.getByRole('menuitem', { name: 'App on this device' });
+  expect(screen.queryByRole('menuitem', { name: 'App on this device' })).not.toBeInTheDocument();
+  const item = screen.getByRole('menuitem', { name: 'Update' });
   expect(item).toHaveAccessibleDescription(/not while you are editing/);
-  expect(item).toHaveTextContent('Update');
-  expect(screen.queryByRole('menuitem', { name: /reload|update now/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /reload|update now/i })).not.toBeInTheDocument();
   await user.click(item);
   expect(actions.onPwa).toHaveBeenCalledOnce();
 });

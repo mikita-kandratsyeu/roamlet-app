@@ -344,10 +344,6 @@ textarea::placeholder {
   box-shadow: 0 0 0 2px var(--surface);
   pointer-events: none;
 }
-.header-menu-update-label {
-  min-width: 0;
-  white-space: normal;
-}
 .header-menu-trigger[aria-expanded='true'] {
   background: var(--muted);
 }

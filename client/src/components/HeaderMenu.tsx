@@ -11,6 +11,7 @@ import {
   Moon,
   Orbit,
   Plus,
+  RefreshCw,
   TriangleAlert,
   Sun,
   Plug,
@@ -379,28 +380,25 @@ export function HeaderMenu({
             <span>{t('Settings')}</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator className="header-menu-separator" />
-          {(!pwaInstalled || updateAvailable) && (
+          {!pwaInstalled && (
+            <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onPwa)}>
+              <Download size={18} aria-hidden="true" />
+              <span>{t(pwaInstallAvailable ? 'Install app' : 'App on this device')}</span>
+            </DropdownMenuItem>
+          )}
+          {pwaInstalled && updateAvailable && (
             <DropdownMenuItem
               className="header-menu-item"
-              aria-describedby={updateAvailable ? updateId : undefined}
+              aria-describedby={updateId}
               onSelect={() => activate(onPwa)}
             >
-              <Download size={18} aria-hidden="true" />
-              <span className={updateAvailable ? 'header-menu-update-label' : undefined}>
-                {t(pwaInstallAvailable ? 'Install app' : 'App on this device')}
+              <RefreshCw size={18} aria-hidden="true" />
+              <span>{t('Update')}</span>
+              <span hidden id={updateId}>
+                {t(
+                  'An update is ready. It will apply on the next app launch or reload, not while you are editing.',
+                )}
               </span>
-              {updateAvailable && (
-                <>
-                  <Badge className="header-menu-count" variant="secondary" aria-hidden="true">
-                    {t('Update')}
-                  </Badge>
-                  <span hidden id={updateId}>
-                    {t(
-                      'An update is ready. It will apply on the next app launch or reload, not while you are editing.',
-                    )}
-                  </span>
-                </>
-              )}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem className="header-menu-item" onSelect={() => activate(onHelp)}>

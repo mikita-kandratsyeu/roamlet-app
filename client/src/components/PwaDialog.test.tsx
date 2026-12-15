@@ -110,6 +110,17 @@ it.each(['checking', 'unsupported', 'development'] as const)(
     expect(screen.queryByRole('button', { name: 'Request storage protection' })).toBeNull();
   },
 );
+it('limits the installed-app update dialog to the waiting-update explanation', async () => {
+  const { onLibrary } = setup({ installed: true, updateAvailable: true });
+  expect(screen.getByRole('dialog', { name: 'Update' })).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('not while you are editing');
+  expect(screen.queryByText('Roamlet is open as an installed app.')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Offline availability' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Local data protection' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open My routes' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /reload|update now/i })).toBeNull();
+  expect(onLibrary).not.toHaveBeenCalled();
+});
 it('keeps update information passive and supports Russian copy', async () => {
   await i18n.changeLanguage('ru');
   const { user, onClose } = setup({ updateAvailable: true });
