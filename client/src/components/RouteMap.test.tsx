@@ -11,6 +11,8 @@ import {
   resetPreferences,
 } from '../domain/preferences';
 import { BRIGHT_MAP_STYLE } from '../domain/mapTiles';
+import { zoomScaledPixels } from '../domain/mapLineWidth';
+import { RELIEF_LAYER_ID, RELIEF_SOURCE_ID, reliefDemSource } from '../domain/mapRelief';
 import { RouteMap } from './RouteMap';
 import i18n from '../i18n';
 import type { Coordinate } from '../domain/types';
@@ -21,10 +23,11 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<
     string,
     (event?: {
-      lngLat: { lng: number; lat: number };
+      lngLat?: { lng: number; lat: number };
       point?: { x: number; y: number };
       originalEvent?: MouseEvent | TouchEvent;
       type?: string;
+      sourceId?: string;
     }) => void
   >(),
   query: vi.fn<() => unknown[]>(() => []),
@@ -55,6 +58,10 @@ const mocks = vi.hoisted(() => ({
   bearing: 20,
   ease: vi.fn(),
   scale: vi.fn(),
+  reliefInstalled: false,
+  styleLayers: [] as { id: string; type: string }[],
+  removedLayers: [] as string[],
+  removedSources: [] as string[],
   theme: 'light',
   look: 'default' as Look,
 }));
@@ -63,98 +70,118 @@ vi.mock('../theme', async (importOriginal) => ({
   useTheme: () => ({ resolvedTheme: mocks.theme, look: mocks.look }),
 }));
 vi.mock('maplibre-gl', () => ({
-    Map: class {
-      constructor(options: unknown) {
-        mocks.options(options);
-        mocks.canvas = this.canvas;
-      }
-      on(event: string, handler: () => void) {
-        mocks.handlers.set(event, handler);
-      }
-      addControl = mocks.control;
-      canvas = document.createElement('canvas');
-      getCanvas() {
-        return this.canvas;
-      }
-      addSource(id: string, options: unknown) {
-        mocks.source(id, options);
-        if (id === 'location-accuracy') mocks.accuracyInstalled = true;
-        else if (id === 'route') mocks.sourceInstalled = true;
-        else mocks.extraData.set(id, vi.fn());
-      }
-      addLayer = mocks.layer;
-      getLayer(id: string) { return id === 'route-hit' && mocks.sourceInstalled ? {} : undefined; }
-      unproject([x, y]: number[]) { return { lng: x / 1000, lat: y / 1000 }; }
-      dragPan = { isEnabled: () => true, disable: vi.fn(), enable: vi.fn() };
-      queryRenderedFeatures = mocks.query;
-      jumpTo = mocks.jump;
-      resize() {}
-      getSource(id: string) {
-        if (id === 'location-accuracy')
-          return mocks.accuracyInstalled ? { setData: mocks.accuracyData } : undefined;
-        if (id === 'route') return mocks.sourceInstalled ? { setData: mocks.data } : undefined;
-        const setData = mocks.extraData.get(id);
-        return setData ? { setData } : undefined;
-      }
-      getCenter() {
-        return { wrap: () => ({ lng: 12, lat: 48 }) };
-      }
-      getZoom() {
-        return mocks.zoom;
-      }
-      getBearing() {
-        return mocks.bearing;
-      }
-      easeTo = mocks.ease;
-      getPitch() {
-        return 30;
-      }
-      fitBounds = mocks.fit;
-      flyTo = mocks.fly;
-      remove = mocks.remove;
-      setPaintProperty = mocks.paint;
-      zoomIn = mocks.zoomIn;
-      zoomOut = mocks.zoomOut;
-      setStyle = mocks.setStyle;
-    },
-    Marker: class {
-      handlers = new Map<string, () => void>();
-      constructor(options: unknown) {
-        mocks.markerOptions(options);
-        mocks.markerHandlers.push(this.handlers);
-      }
-      setLngLat(coordinate: unknown) {
-        mocks.markerPosition(coordinate);
-        return this;
-      }
-      addTo() {
-        return this;
-      }
-      on(event: string, handler: () => void) {
-        this.handlers.set(event, handler);
-        if (event === 'dragend') mocks.markerDrag.push(handler);
-      }
-      getLngLat() {
-        return { lng: 13, lat: 49 };
-      }
-      remove = mocks.markerRemove;
-    },
-    ScaleControl: class {
-      constructor(options: unknown) {
-        mocks.scale(options);
-      }
-    },
-    AttributionControl: class {
-      constructor(options: unknown) {
-        mocks.attribution(options);
-      }
-    },
-    LngLatBounds: class {
-      extend(coordinate: unknown) {
-        mocks.boundsExtend(coordinate);
-        return this;
-      }
-    },
+  Map: class {
+    constructor(options: unknown) {
+      mocks.options(options);
+      mocks.canvas = this.canvas;
+    }
+    on(event: string, handler: () => void) {
+      mocks.handlers.set(event, handler);
+    }
+    addControl = mocks.control;
+    canvas = document.createElement('canvas');
+    getCanvas() {
+      return this.canvas;
+    }
+    addSource(id: string, options: unknown) {
+      mocks.source(id, options);
+      if (id === 'location-accuracy') mocks.accuracyInstalled = true;
+      else if (id === 'route') mocks.sourceInstalled = true;
+      else mocks.extraData.set(id, vi.fn());
+    }
+    addLayer(layer: { id?: string }, before?: string) {
+      if (before === undefined) mocks.layer(layer);
+      else mocks.layer(layer, before);
+      if (layer?.id === RELIEF_LAYER_ID) mocks.reliefInstalled = true;
+    }
+    getLayer(id: string) {
+      if (id === RELIEF_LAYER_ID) return mocks.reliefInstalled ? {} : undefined;
+      return id === 'route-hit' && mocks.sourceInstalled ? {} : undefined;
+    }
+    getStyle() {
+      return { layers: mocks.styleLayers };
+    }
+    removeLayer(id: string) {
+      if (id === RELIEF_LAYER_ID) mocks.reliefInstalled = false;
+      mocks.removedLayers.push(id);
+    }
+    removeSource(id: string) {
+      mocks.extraData.delete(id);
+      mocks.removedSources.push(id);
+    }
+    unproject([x, y]: number[]) {
+      return { lng: x / 1000, lat: y / 1000 };
+    }
+    dragPan = { isEnabled: () => true, disable: vi.fn(), enable: vi.fn() };
+    queryRenderedFeatures = mocks.query;
+    jumpTo = mocks.jump;
+    resize() {}
+    getSource(id: string) {
+      if (id === 'location-accuracy')
+        return mocks.accuracyInstalled ? { setData: mocks.accuracyData } : undefined;
+      if (id === 'route') return mocks.sourceInstalled ? { setData: mocks.data } : undefined;
+      const setData = mocks.extraData.get(id);
+      return setData ? { setData } : undefined;
+    }
+    getCenter() {
+      return { wrap: () => ({ lng: 12, lat: 48 }) };
+    }
+    getZoom() {
+      return mocks.zoom;
+    }
+    getBearing() {
+      return mocks.bearing;
+    }
+    easeTo = mocks.ease;
+    getPitch() {
+      return 30;
+    }
+    fitBounds = mocks.fit;
+    flyTo = mocks.fly;
+    remove = mocks.remove;
+    setPaintProperty = mocks.paint;
+    zoomIn = mocks.zoomIn;
+    zoomOut = mocks.zoomOut;
+    setStyle = mocks.setStyle;
+  },
+  Marker: class {
+    handlers = new Map<string, () => void>();
+    constructor(options: unknown) {
+      mocks.markerOptions(options);
+      mocks.markerHandlers.push(this.handlers);
+    }
+    setLngLat(coordinate: unknown) {
+      mocks.markerPosition(coordinate);
+      return this;
+    }
+    addTo() {
+      return this;
+    }
+    on(event: string, handler: () => void) {
+      this.handlers.set(event, handler);
+      if (event === 'dragend') mocks.markerDrag.push(handler);
+    }
+    getLngLat() {
+      return { lng: 13, lat: 49 };
+    }
+    remove = mocks.markerRemove;
+  },
+  ScaleControl: class {
+    constructor(options: unknown) {
+      mocks.scale(options);
+    }
+  },
+  AttributionControl: class {
+    constructor(options: unknown) {
+      mocks.attribution(options);
+    }
+  },
+  LngLatBounds: class {
+    extend(coordinate: unknown) {
+      mocks.boundsExtend(coordinate);
+      return this;
+    }
+  },
 }));
 const props = {
   segments: [],
@@ -189,6 +216,10 @@ beforeEach(() => {
   mocks.zoom = 10;
   mocks.bearing = 20;
   mocks.extraData.clear();
+  mocks.reliefInstalled = false;
+  mocks.styleLayers = [];
+  mocks.removedLayers = [];
+  mocks.removedSources = [];
   mocks.handlers.clear();
   mocks.markerDrag.length = 0;
   mocks.markerHandlers.length = 0;
@@ -590,8 +621,16 @@ it('keeps separate route segments and ignores isolated points in the map line so
 
 it('locks pitch, disables pan inertia and double-click zoom while retaining 2D rotation', () => {
   render(<RouteMap {...props} />);
-  expect(mocks.options).toHaveBeenCalledWith(expect.objectContaining({ pitch: 0, maxPitch: 0,
-    pitchWithRotate: false, touchPitch: false, dragPan: { maxSpeed: 0 }, doubleClickZoom: false }));
+  expect(mocks.options).toHaveBeenCalledWith(
+    expect.objectContaining({
+      pitch: 0,
+      maxPitch: 0,
+      pitchWithRotate: false,
+      touchPitch: false,
+      dragPan: { maxSpeed: 0 },
+      doubleClickZoom: false,
+    }),
+  );
   expect(mocks.options.mock.calls[0][0].dragRotate).not.toBe(false);
   expect(mocks.options.mock.calls[0][0].touchZoomRotate).not.toBe(false);
   savePreferences({ camera: { center: [8, 46], zoom: 12, bearing: 40, pitch: 60 } });
@@ -602,8 +641,15 @@ it('suppresses touch gesture clicks until all fingers release and avoids double-
   const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
   render(<RouteMap {...props} />);
   act(() => mocks.handlers.get('load')?.());
-  const event = (type: string, count: number) => ({ type, lngLat: { lng: 1, lat: 2 }, point: { x: 20, y: 20 },
-    originalEvent: { type, touches: Array.from({ length: count }, () => ({})) } as unknown as TouchEvent });
+  const event = (type: string, count: number) => ({
+    type,
+    lngLat: { lng: 1, lat: 2 },
+    point: { x: 20, y: 20 },
+    originalEvent: {
+      type,
+      touches: Array.from({ length: count }, () => ({})),
+    } as unknown as TouchEvent,
+  });
   act(() => mocks.handlers.get('touchstart')?.(event('touchstart', 2)));
   act(() => mocks.handlers.get('click')?.(event('touchend', 1)));
   act(() => mocks.handlers.get('touchend')?.(event('touchend', 1)));
@@ -624,8 +670,12 @@ it('suppresses touch gesture clicks until all fingers release and avoids double-
 it('does not append a second waypoint for a mouse double-click', () => {
   render(<RouteMap {...props} />);
   act(() => mocks.handlers.get('load')?.());
-  const click = (detail: number) => mocks.handlers.get('click')?.({ lngLat: { lng: 1, lat: 2 },
-    point: { x: 20, y: 20 }, originalEvent: new MouseEvent('click', { detail }) });
+  const click = (detail: number) =>
+    mocks.handlers.get('click')?.({
+      lngLat: { lng: 1, lat: 2 },
+      point: { x: 20, y: 20 },
+      originalEvent: new MouseEvent('click', { detail }),
+    });
   act(() => click(1));
   act(() => click(2));
   expect(props.onAdd).toHaveBeenCalledOnce();
@@ -989,7 +1039,11 @@ it('initializes saved symbolic style and camera before constructing the map', ()
   savePreferences({ style: 'bright', camera });
   render(<RouteMap {...props} />);
   expect(mocks.options).toHaveBeenCalledWith(
-    expect.objectContaining({ ...camera, pitch: 0, style: 'https://tiles.openfreemap.org/styles/bright' }),
+    expect.objectContaining({
+      ...camera,
+      pitch: 0,
+      style: 'https://tiles.openfreemap.org/styles/bright',
+    }),
   );
   expect(localStorage.getItem(PREFERENCES_KEY)).not.toContain('https://');
 });
@@ -1073,7 +1127,10 @@ it('uses a wide transparent line hit target and inserts between the correct rout
   render(<RouteMap {...props} segments={segments} waypoints={waypoints} onInsert={onInsert} />);
   act(() => mocks.handlers.get('load')?.());
   expect(mocks.layer).toHaveBeenCalledWith(
-    expect.objectContaining({ id: 'route-hit', paint: { 'line-width': 28, 'line-opacity': 0 } }),
+    expect.objectContaining({
+      id: 'route-hit',
+      paint: { 'line-width': zoomScaledPixels(28, 28), 'line-opacity': 0 },
+    }),
   );
   mocks.query.mockReturnValue([{}]);
   act(() =>
@@ -1450,64 +1507,128 @@ it('isolates waypoint drag previews from persistent route layers', () => {
 });
 
 it('fits only the requested section geometry once and allows a close detour zoom', () => {
-  const fitSegments: [number, number][][] = [[[0, 0], [0, 1], [1, 1]]];
-  const options = { ...props, segments: [[[0, 0], [10, 10]]] as [number, number][][],
-    fitSegments, fitMaxZoom: 18, fitToken: 1 };
+  const fitSegments: [number, number][][] = [
+    [
+      [0, 0],
+      [0, 1],
+      [1, 1],
+    ],
+  ];
+  const options = {
+    ...props,
+    segments: [
+      [
+        [0, 0],
+        [10, 10],
+      ],
+    ] as [number, number][][],
+    fitSegments,
+    fitMaxZoom: 18,
+    fitToken: 1,
+  };
   const { rerender } = render(<RouteMap {...options} />);
   act(() => mocks.handlers.get('load')?.());
-  expect(mocks.boundsExtend.mock.calls.map(([coordinate]) => coordinate)).toEqual(fitSegments.flat());
-  expect(mocks.fit).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ maxZoom: 18 }));
-  rerender(<RouteMap {...options} segments={[[[2, 2], [3, 3]]]} />);
+  expect(mocks.boundsExtend.mock.calls.map(([coordinate]) => coordinate)).toEqual(
+    fitSegments.flat(),
+  );
+  expect(mocks.fit).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    expect.objectContaining({ maxZoom: 18 }),
+  );
+  rerender(
+    <RouteMap
+      {...options}
+      segments={[
+        [
+          [2, 2],
+          [3, 3],
+        ],
+      ]}
+    />,
+  );
   expect(mocks.fit).toHaveBeenCalledOnce();
 });
 
-it.each([0, 1, 2])('previews adjacent lines when dragging existing waypoint %s and commits only on release', (index) => {
-  const waypoints = [annotationWaypoints[0],
-    { id: 'middle', name: 'Middle', coordinate: [0.01, 0] as [number, number] }, annotationWaypoints[1]];
-  render(<RouteMap {...props} waypoints={waypoints} segments={annotationSegments} />);
-  act(() => mocks.handlers.get('load')?.());
-  const handlers = mocks.markerHandlers[index];
-  act(() => handlers.get('dragstart')?.());
-  act(() => handlers.get('drag')?.());
-  const element = mocks.markerOptions.mock.calls[index][0].element;
-  expect(element).toHaveClass('waypoint-marker-dragging');
-  const coordinates = [...(index > 0 ? [waypoints[index - 1].coordinate] : []), [13, 49],
-    ...(index < 2 ? [waypoints[index + 1].coordinate] : [])];
-  expect(mocks.extraData.get('route-drag-preview')).toHaveBeenLastCalledWith(
-    expect.objectContaining({ features: [expect.objectContaining({ geometry: {
-      type: 'LineString', coordinates,
-    } })] }),
-  );
-  expect(props.onMove).not.toHaveBeenCalled();
-  act(() => mocks.handlers.get('mousemove')?.({ lngLat: { lng: 13, lat: 49 }, point: { x: 20, y: 20 } }));
-  expect(mocks.canvas!.style.cursor).toBe('grabbing');
-  act(() => handlers.get('dragend')?.());
-  expect(props.onMove).toHaveBeenCalledExactlyOnceWith(waypoints[index].id, [13, 49]);
-  expect(element).not.toHaveClass('waypoint-marker-dragging');
-  expect(mocks.extraData.get('route-drag-preview')).toHaveBeenLastCalledWith({ type: 'FeatureCollection', features: [] });
-});
+it.each([0, 1, 2])(
+  'previews adjacent lines when dragging existing waypoint %s and commits only on release',
+  (index) => {
+    const waypoints = [
+      annotationWaypoints[0],
+      { id: 'middle', name: 'Middle', coordinate: [0.01, 0] as [number, number] },
+      annotationWaypoints[1],
+    ];
+    render(<RouteMap {...props} waypoints={waypoints} segments={annotationSegments} />);
+    act(() => mocks.handlers.get('load')?.());
+    const handlers = mocks.markerHandlers[index];
+    act(() => handlers.get('dragstart')?.());
+    act(() => handlers.get('drag')?.());
+    const element = mocks.markerOptions.mock.calls[index][0].element;
+    expect(element).toHaveClass('waypoint-marker-dragging');
+    const coordinates = [
+      ...(index > 0 ? [waypoints[index - 1].coordinate] : []),
+      [13, 49],
+      ...(index < 2 ? [waypoints[index + 1].coordinate] : []),
+    ];
+    expect(mocks.extraData.get('route-drag-preview')).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        features: [
+          expect.objectContaining({
+            geometry: {
+              type: 'LineString',
+              coordinates,
+            },
+          }),
+        ],
+      }),
+    );
+    expect(props.onMove).not.toHaveBeenCalled();
+    act(() =>
+      mocks.handlers.get('mousemove')?.({ lngLat: { lng: 13, lat: 49 }, point: { x: 20, y: 20 } }),
+    );
+    expect(mocks.canvas!.style.cursor).toBe('grabbing');
+    act(() => handlers.get('dragend')?.());
+    expect(props.onMove).toHaveBeenCalledExactlyOnceWith(waypoints[index].id, [13, 49]);
+    expect(element).not.toHaveClass('waypoint-marker-dragging');
+    expect(mocks.extraData.get('route-drag-preview')).toHaveBeenLastCalledWith({
+      type: 'FeatureCollection',
+      features: [],
+    });
+  },
+);
 
-it.each(['escape', 'blur', 'readonly'])('cancels marker previews on %s without moving a waypoint', (reason) => {
-  const options = { ...props, segments: annotationSegments, waypoints: annotationWaypoints };
-  const { rerender } = render(<RouteMap {...options} />);
-  act(() => mocks.handlers.get('load')?.());
-  const handlers = mocks.markerHandlers[0];
-  act(() => handlers.get('dragstart')?.());
-  act(() => handlers.get('drag')?.());
-  if (reason === 'escape') fireEvent.keyDown(window, { key: 'Escape' });
-  if (reason === 'blur') fireEvent.blur(window);
-  if (reason === 'readonly') rerender(<RouteMap {...options} editable={false} />);
-  act(() => handlers.get('dragend')?.());
-  expect(props.onMove).not.toHaveBeenCalled();
-  expect(mocks.markerPosition).toHaveBeenLastCalledWith(annotationWaypoints[0].coordinate);
-  expect(mocks.extraData.get('route-drag-preview')).toHaveBeenLastCalledWith({ type: 'FeatureCollection', features: [] });
-});
+it.each(['escape', 'blur', 'readonly'])(
+  'cancels marker previews on %s without moving a waypoint',
+  (reason) => {
+    const options = { ...props, segments: annotationSegments, waypoints: annotationWaypoints };
+    const { rerender } = render(<RouteMap {...options} />);
+    act(() => mocks.handlers.get('load')?.());
+    const handlers = mocks.markerHandlers[0];
+    act(() => handlers.get('dragstart')?.());
+    act(() => handlers.get('drag')?.());
+    if (reason === 'escape') fireEvent.keyDown(window, { key: 'Escape' });
+    if (reason === 'blur') fireEvent.blur(window);
+    if (reason === 'readonly') rerender(<RouteMap {...options} editable={false} />);
+    act(() => handlers.get('dragend')?.());
+    expect(props.onMove).not.toHaveBeenCalled();
+    expect(mocks.markerPosition).toHaveBeenLastCalledWith(annotationWaypoints[0].coordinate);
+    expect(mocks.extraData.get('route-drag-preview')).toHaveBeenLastCalledWith({
+      type: 'FeatureCollection',
+      features: [],
+    });
+  },
+);
 
 it('locks detour endpoints while allowing intermediate point edits and a contextual toolbar', () => {
   const onRemoveWaypoint = vi.fn();
-  render(<RouteMap {...props} waypoints={annotationWaypoints}
-    lockedWaypointIds={[annotationWaypoints[0].id]} onRemoveWaypoint={onRemoveWaypoint}
-    editingToolbar={<button>Finish detour</button>} />);
+  render(
+    <RouteMap
+      {...props}
+      waypoints={annotationWaypoints}
+      lockedWaypointIds={[annotationWaypoints[0].id]}
+      onRemoveWaypoint={onRemoveWaypoint}
+      editingToolbar={<button>Finish detour</button>}
+    />,
+  );
   act(() => mocks.handlers.get('load')?.());
   const first = mocks.markerOptions.mock.calls[0][0];
   expect(first.draggable).toBe(false);
@@ -1521,11 +1642,26 @@ it('locks detour endpoints while allowing intermediate point edits and a context
 
 it('renders a line-drag preview, commits only on release and suppresses the following map click', () => {
   const onInsert = vi.fn();
-  render(<RouteMap {...props} segments={annotationSegments} waypoints={annotationWaypoints}
-    onInsert={onInsert} />);
+  render(
+    <RouteMap
+      {...props}
+      segments={annotationSegments}
+      waypoints={annotationWaypoints}
+      onInsert={onInsert}
+    />,
+  );
   act(() => mocks.handlers.get('load')?.());
-  mocks.canvas!.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100,
-    width: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) });
+  mocks.canvas!.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    right: 100,
+    bottom: 100,
+    width: 100,
+    height: 100,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
   mocks.query.mockReturnValue([{}]);
   const pointer = (type: string, x: number, y: number) => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
@@ -1536,23 +1672,39 @@ it('renders a line-drag preview, commits only on release and suppresses the foll
   pointer('pointermove', 10, 20);
   expect(onInsert).not.toHaveBeenCalled();
   expect(mocks.extraData.get('route-drag-preview')).toHaveBeenLastCalledWith(
-    expect.objectContaining({ features: [expect.objectContaining({
-      geometry: expect.objectContaining({ type: 'LineString', coordinates: [
-        annotationWaypoints[0].coordinate, [0.01, 0.02], annotationWaypoints[1].coordinate,
-      ] }),
-    })] }),
+    expect.objectContaining({
+      features: [
+        expect.objectContaining({
+          geometry: expect.objectContaining({
+            type: 'LineString',
+            coordinates: [
+              annotationWaypoints[0].coordinate,
+              [0.01, 0.02],
+              annotationWaypoints[1].coordinate,
+            ],
+          }),
+        }),
+      ],
+    }),
   );
   expect(mocks.extraData.get('route-insertion')).toHaveBeenLastCalledWith(
-    expect.objectContaining({ features: [expect.objectContaining({
-      geometry: { type: 'Point', coordinates: [0.01, 0.02] },
-    })] }),
+    expect.objectContaining({
+      features: [
+        expect.objectContaining({
+          geometry: { type: 'Point', coordinates: [0.01, 0.02] },
+        }),
+      ],
+    }),
   );
   pointer('pointerup', 10, 20);
   expect(onInsert).toHaveBeenCalledExactlyOnceWith([0.01, 0.02], 1);
   expect(mocks.extraData.get('route-drag-preview')).toHaveBeenLastCalledWith({
-    type: 'FeatureCollection', features: [],
+    type: 'FeatureCollection',
+    features: [],
   });
-  act(() => mocks.handlers.get('click')?.({ lngLat: { lng: 0.01, lat: 0.02 }, point: { x: 10, y: 20 } }));
+  act(() =>
+    mocks.handlers.get('click')?.({ lngLat: { lng: 0.01, lat: 0.02 }, point: { x: 10, y: 20 } }),
+  );
   expect(onInsert).toHaveBeenCalledOnce();
   expect(props.onAdd).not.toHaveBeenCalled();
 });
@@ -1760,8 +1912,17 @@ it.each([false, true])('hides editing tools in comparison (compact: %s)', async 
     removeEventListener: vi.fn(),
   }));
   const user = userEvent.setup();
-  render(<RouteMap {...props} editable={false} comparisonMode segments={annotationSegments}
-    onToggleManualDrawing={vi.fn()} onUndo={vi.fn()} canUndo />);
+  render(
+    <RouteMap
+      {...props}
+      editable={false}
+      comparisonMode
+      segments={annotationSegments}
+      onToggleManualDrawing={vi.fn()}
+      onUndo={vi.fn()}
+      canUndo
+    />,
+  );
   act(() => mocks.handlers.get('load')?.());
   expect(screen.queryByRole('button', { name: 'Manual drawing' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
@@ -1934,84 +2095,121 @@ it('restores keyboard focus when selected marker styling changes', () => {
   element.remove();
 });
 
-const slopeSegments: [number, number, number][][] = [[[0, 0, 0], [0.01, 0, 100]]];
+const slopeSegments: [number, number, number][][] = [
+  [
+    [0, 0, 0],
+    [0.01, 0, 100],
+  ],
+];
 
 it.each([
-  ['en', 'light'], ['en', 'dark'], ['ru', 'light'], ['ru', 'dark'],
-])('toggles slope coloring and a localized legend with keyboard access (%s, %s)', async (language, theme) => {
-  await i18n.changeLanguage(language);
-  mocks.theme = theme;
-  const before = structuredClone(slopeSegments);
-  const user = userEvent.setup();
-  render(<RouteMap {...props} segments={slopeSegments} slopeElevationSource="gpx" />);
-  const trigger = screen.getByRole('button', { name: i18n.t('More map tools') });
-  await user.click(trigger);
-  const toggle = screen.getByRole('button', { name: i18n.t('Color route by slope') });
-  expect(toggle).toBeDisabled();
-  expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  expect(toggle).toHaveTextContent(i18n.t('Coloring enabled'));
-  expect(toggle.querySelector('.map-slope-switch')).toHaveAttribute('aria-hidden', 'true');
-  expect(toggle.querySelector('.map-slope-icon')).toHaveAttribute('aria-hidden', 'true');
-  act(() => mocks.handlers.get('load')?.());
-  expect(toggle).toBeEnabled();
-  expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  expect(toggle).toHaveTextContent(i18n.t('Coloring enabled'));
-  expect(screen.getByRole('group', { name: i18n.t('Slope legend') })).toBeVisible();
-  expect(mocks.extraData.get('route-slope')?.mock.lastCall?.[0].features).toHaveLength(1);
-  toggle.focus();
-  await user.keyboard('{Enter}');
-  expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  expect(toggle).toHaveTextContent(i18n.t('Coloring disabled'));
-  expect(screen.queryByRole('group', { name: i18n.t('Slope legend') })).not.toBeInTheDocument();
-  expect(mocks.extraData.get('route-slope')).toHaveBeenLastCalledWith({
-    type: 'FeatureCollection', features: [],
-  });
-  toggle.focus();
-  await user.keyboard(' ');
-  expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  expect(toggle).toHaveTextContent(i18n.t('Coloring enabled'));
-  expect(toggle).toHaveAttribute('aria-label', i18n.t('Color route by slope'));
-  expect(screen.getByRole('group', { name: i18n.t('Slope legend') })).toBeVisible();
-  for (const label of ['Downhill', 'Flat', 'Uphill'])
-    expect(screen.getByText(i18n.t(label))).toBeInTheDocument();
-  const data = mocks.extraData.get('route-slope')?.mock.lastCall?.[0];
-  expect(data.features).toHaveLength(1);
-  expect(data.features[0].properties.grade).toBeGreaterThan(8);
-  expect(data.features[0].geometry.coordinates).toEqual(slopeSegments[0]);
-  expect(mocks.layer).toHaveBeenCalledWith(expect.objectContaining({
-    id: 'route-slope-line',
-    paint: expect.objectContaining({ 'line-color': expect.arrayContaining(['interpolate']) }),
-  }), 'route-comparison-casing');
-  await user.keyboard('{Escape}');
-  expect(trigger).toHaveFocus();
-  await user.click(trigger);
-  await user.click(screen.getByRole('button', { name: i18n.t('Color route by slope') }));
-  expect(screen.queryByRole('group', { name: i18n.t('Slope legend') })).not.toBeInTheDocument();
-  expect(mocks.extraData.get('route-slope')).toHaveBeenLastCalledWith({
-    type: 'FeatureCollection', features: [],
-  });
-  expect(slopeSegments).toEqual(before);
-  expect(mocks.options).toHaveBeenCalledOnce();
-  expect(mocks.fit).not.toHaveBeenCalled();
-  expect(props.onAdd).not.toHaveBeenCalled();
-  expect(props.onMove).not.toHaveBeenCalled();
-});
+  ['en', 'light'],
+  ['en', 'dark'],
+  ['ru', 'light'],
+  ['ru', 'dark'],
+])(
+  'toggles slope coloring and a localized legend with keyboard access (%s, %s)',
+  async (language, theme) => {
+    await i18n.changeLanguage(language);
+    mocks.theme = theme;
+    const before = structuredClone(slopeSegments);
+    const user = userEvent.setup();
+    render(<RouteMap {...props} segments={slopeSegments} slopeElevationSource="gpx" />);
+    const trigger = screen.getByRole('button', { name: i18n.t('More map tools') });
+    await user.click(trigger);
+    const toggle = screen.getByRole('button', { name: i18n.t('Color route by slope') });
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveTextContent(i18n.t('Coloring enabled'));
+    expect(toggle.querySelector('.map-slope-switch')).toHaveAttribute('aria-hidden', 'true');
+    expect(toggle.querySelector('.map-slope-icon')).toHaveAttribute('aria-hidden', 'true');
+    act(() => mocks.handlers.get('load')?.());
+    expect(toggle).toBeEnabled();
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveTextContent(i18n.t('Coloring enabled'));
+    expect(screen.getByRole('group', { name: i18n.t('Slope legend') })).toBeVisible();
+    expect(mocks.extraData.get('route-slope')?.mock.lastCall?.[0].features).toHaveLength(1);
+    toggle.focus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveTextContent(i18n.t('Coloring disabled'));
+    expect(screen.queryByRole('group', { name: i18n.t('Slope legend') })).not.toBeInTheDocument();
+    expect(mocks.extraData.get('route-slope')).toHaveBeenLastCalledWith({
+      type: 'FeatureCollection',
+      features: [],
+    });
+    toggle.focus();
+    await user.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveTextContent(i18n.t('Coloring enabled'));
+    expect(toggle).toHaveAttribute('aria-label', i18n.t('Color route by slope'));
+    expect(screen.getByRole('group', { name: i18n.t('Slope legend') })).toBeVisible();
+    for (const label of ['Downhill', 'Flat', 'Uphill'])
+      expect(screen.getByText(i18n.t(label))).toBeInTheDocument();
+    const data = mocks.extraData.get('route-slope')?.mock.lastCall?.[0];
+    expect(data.features).toHaveLength(1);
+    expect(data.features[0].properties.grade).toBeGreaterThan(8);
+    expect(data.features[0].geometry.coordinates).toEqual(slopeSegments[0]);
+    expect(mocks.layer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'route-slope-line',
+        paint: expect.objectContaining({ 'line-color': expect.arrayContaining(['interpolate']) }),
+      }),
+      'route-comparison-casing',
+    );
+    await user.keyboard('{Escape}');
+    expect(trigger).toHaveFocus();
+    await user.click(trigger);
+    await user.click(screen.getByRole('button', { name: i18n.t('Color route by slope') }));
+    expect(screen.queryByRole('group', { name: i18n.t('Slope legend') })).not.toBeInTheDocument();
+    expect(mocks.extraData.get('route-slope')).toHaveBeenLastCalledWith({
+      type: 'FeatureCollection',
+      features: [],
+    });
+    expect(slopeSegments).toEqual(before);
+    expect(mocks.options).toHaveBeenCalledOnce();
+    expect(mocks.fit).not.toHaveBeenCalled();
+    expect(props.onAdd).not.toHaveBeenCalled();
+    expect(props.onMove).not.toHaveBeenCalled();
+  },
+);
 
 it.each([
-  { segments: [[[0, 0], [0.01, 0]]] as [number, number][][], slopeElevationSource: 'gpx' as const },
-  { segments: [[[0, 0, 0], [0.01, 0]]] as Coordinate[][], slopeElevationSource: 'gpx' as const },
+  {
+    segments: [
+      [
+        [0, 0],
+        [0.01, 0],
+      ],
+    ] as [number, number][][],
+    slopeElevationSource: 'gpx' as const,
+  },
+  {
+    segments: [
+      [
+        [0, 0, 0],
+        [0.01, 0],
+      ],
+    ] as Coordinate[][],
+    slopeElevationSource: 'gpx' as const,
+  },
   { segments: [[[0, 0, 0]]] as [number, number, number][][], slopeElevationSource: 'gpx' as const },
   { segments: slopeSegments, slopeElevationSource: undefined },
   { segments: slopeSegments, slopeElevationSource: 'gpx' as const, routeStale: true },
-])('disables slope coloring without usable current height data ($slopeElevationSource, $routeStale)', async (options) => {
-  const user = userEvent.setup();
-  render(<RouteMap {...props} {...options} />);
-  act(() => mocks.handlers.get('load')?.());
-  await user.click(screen.getByRole('button', { name: 'More map tools' }));
-  expect(screen.getByRole('button', { name: 'Color route by slope' })).toBeDisabled();
-  expect(screen.getByText('Needs a current route with known GPX or OpenRouteService height sections.')).toBeVisible();
-  expect(mocks.extraData.has('route-slope')).toBe(false);
-});
+])(
+  'disables slope coloring without usable current height data ($slopeElevationSource, $routeStale)',
+  async (options) => {
+    const user = userEvent.setup();
+    render(<RouteMap {...props} {...options} />);
+    act(() => mocks.handlers.get('load')?.());
+    await user.click(screen.getByRole('button', { name: 'More map tools' }));
+    expect(screen.getByRole('button', { name: 'Color route by slope' })).toBeDisabled();
+    expect(
+      screen.getByText('Needs a current route with known GPX or OpenRouteService height sections.'),
+    ).toBeVisible();
+    expect(mocks.extraData.has('route-slope')).toBe(false);
+  },
+);
 
 it('keeps the selected slope mode across style changes and clears invalid or stale coloring', async () => {
   const user = userEvent.setup();
@@ -2025,7 +2223,12 @@ it('keeps the selected slope mode across style changes and clears invalid or sta
     mocks.extraData.clear();
   });
   fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
-  const downhill: [number, number, number][][] = [[[0, 0, 100], [0.01, 0, 0]]];
+  const downhill: [number, number, number][][] = [
+    [
+      [0, 0, 100],
+      [0.01, 0, 0],
+    ],
+  ];
   rerender(<RouteMap {...options} segments={downhill} />);
   expect(mocks.extraData.has('route-slope')).toBe(false);
   act(() => mocks.handlers.get('style.load')?.());
@@ -2035,7 +2238,17 @@ it('keeps the selected slope mode across style changes and clears invalid or sta
   expect(source).toHaveBeenLastCalledWith({ type: 'FeatureCollection', features: [] });
   rerender(<RouteMap {...options} />);
   expect(source.mock.lastCall![0].features[0].properties.grade).toBeGreaterThan(8);
-  rerender(<RouteMap {...options} segments={[[[0, 0], [0.01, 0]]]} />);
+  rerender(
+    <RouteMap
+      {...options}
+      segments={[
+        [
+          [0, 0],
+          [0.01, 0],
+        ],
+      ]}
+    />,
+  );
   expect(source).toHaveBeenLastCalledWith({ type: 'FeatureCollection', features: [] });
   rerender(<RouteMap {...options} />);
   expect(source.mock.lastCall![0].features).toHaveLength(1);
@@ -2043,6 +2256,7 @@ it('keeps the selected slope mode across style changes and clears invalid or sta
   expect(source).toHaveBeenLastCalledWith({ type: 'FeatureCollection', features: [] });
   await user.click(screen.getByRole('button', { name: 'More map tools' }));
   expect(screen.queryByRole('button', { name: 'Color route by slope' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Show terrain shading' })).toBeEnabled();
   expect(mocks.options).toHaveBeenCalledOnce();
   expect(mocks.fit).not.toHaveBeenCalled();
 });
@@ -2050,27 +2264,56 @@ it('keeps the selected slope mode across style changes and clears invalid or sta
 it('colors only known runs in a mixed route while retaining dashed manual geometry', async () => {
   const user = userEvent.setup();
   const segments: Coordinate[][] = [
-    [[0, 0, 100], [0.001, 0, 120]],
-    [[0.001, 0], [0.002, 0]],
-    [[0.002, 0, 80], [0.003, 0, 60]],
+    [
+      [0, 0, 100],
+      [0.001, 0, 120],
+    ],
+    [
+      [0.001, 0],
+      [0.002, 0],
+    ],
+    [
+      [0.002, 0, 80],
+      [0.003, 0, 60],
+    ],
   ];
   const before = structuredClone(segments);
-  render(<RouteMap {...props} segments={segments} directSegments={[segments[1]]}
-    slopeElevationSource="openrouteservice" />);
+  render(
+    <RouteMap
+      {...props}
+      segments={segments}
+      directSegments={[segments[1]]}
+      slopeElevationSource="openrouteservice"
+    />,
+  );
   act(() => mocks.handlers.get('load')?.());
   await user.click(screen.getByRole('button', { name: 'More map tools' }));
   const toggle = screen.getByRole('button', { name: 'Color route by slope' });
   expect(toggle).toBeEnabled();
   expect(toggle).toHaveAttribute('aria-pressed', 'true');
   const colored = mocks.extraData.get('route-slope')?.mock.lastCall?.[0].features;
-  expect(colored.map((feature: { geometry: { coordinates: Coordinate[] } }) => feature.geometry.coordinates))
-    .toEqual([segments[0], segments[2]]);
+  expect(
+    colored.map(
+      (feature: { geometry: { coordinates: Coordinate[] } }) => feature.geometry.coordinates,
+    ),
+  ).toEqual([segments[0], segments[2]]);
   expect(mocks.extraData.get('route-direct')).toHaveBeenLastCalledWith(
-    expect.objectContaining({ features: [expect.objectContaining({ geometry: {
-      type: 'LineString', coordinates: segments[1],
-    } })] }),
+    expect.objectContaining({
+      features: [
+        expect.objectContaining({
+          geometry: {
+            type: 'LineString',
+            coordinates: segments[1],
+          },
+        }),
+      ],
+    }),
   );
-  expect(screen.getByText('Only sections with known heights are colored. Missing heights are not estimated.')).toBeVisible();
+  expect(
+    screen.getByText(
+      'Only sections with known heights are colored. Missing heights are not estimated.',
+    ),
+  ).toBeVisible();
   expect(segments).toEqual(before);
   expect(mocks.options).toHaveBeenCalledOnce();
   expect(mocks.fit).not.toHaveBeenCalled();
@@ -2078,16 +2321,90 @@ it('colors only known runs in a mixed route while retaining dashed manual geomet
 
 it('labels ORS slopes as estimates while leaving climb highlights above the color layer', async () => {
   const user = userEvent.setup();
-  render(<RouteMap {...props} segments={slopeSegments} slopeElevationSource="openrouteservice"
-    highlightSegments={slopeSegments} />);
+  render(
+    <RouteMap
+      {...props}
+      segments={slopeSegments}
+      slopeElevationSource="openrouteservice"
+      highlightSegments={slopeSegments}
+    />,
+  );
   act(() => mocks.handlers.get('load')?.());
   await user.click(screen.getByRole('button', { name: 'More map tools' }));
-  expect(screen.getByText('Elevation: OpenRouteService terrain estimate, not a ground survey.')).toBeVisible();
+  expect(
+    screen.getByText('Elevation: OpenRouteService terrain estimate, not a ground survey.'),
+  ).toBeVisible();
   expect(mocks.extraData.get('route-highlight')).toHaveBeenLastCalledWith(
-    expect.objectContaining({ features: [expect.objectContaining({
-      geometry: { type: 'LineString', coordinates: slopeSegments[0] },
-    })] }),
+    expect.objectContaining({
+      features: [
+        expect.objectContaining({
+          geometry: { type: 'LineString', coordinates: slopeSegments[0] },
+        }),
+      ],
+    }),
   );
   expect(mocks.data.mock.lastCall![0].features[0].geometry.coordinates).toEqual(slopeSegments[0]);
   expect(mocks.layer).toHaveBeenCalledWith(expect.objectContaining({ id: 'route-directions' }));
+});
+
+it('shows flat terrain shading by default under roads and lets the user turn it off', async () => {
+  const user = userEvent.setup();
+  const segments: [number, number][][] = [
+    [
+      [0, 0],
+      [1, 0],
+    ],
+  ];
+  mocks.styleLayers = [
+    { id: 'road', type: 'line' },
+    { id: 'place', type: 'symbol' },
+  ];
+  render(<RouteMap {...props} segments={segments} />);
+  act(() => mocks.handlers.get('load')?.());
+  expect(mocks.source).toHaveBeenCalledWith(RELIEF_SOURCE_ID, reliefDemSource);
+  const hillshade = mocks.layer.mock.calls.find((call) => call[0]?.id === RELIEF_LAYER_ID);
+  expect(hillshade?.[0]).toMatchObject({ type: 'hillshade', source: RELIEF_SOURCE_ID });
+  expect(hillshade?.[1]).toBe('road');
+  await user.click(screen.getByRole('button', { name: 'More map tools' }));
+  const toggle = screen.getByRole('button', { name: 'Show terrain shading' });
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(toggle).toHaveTextContent('Shading on');
+  expect(
+    screen.getByText(
+      'Public terrain shading under the roads. Route heights, ascent and the elevation profile stay unchanged.',
+    ),
+  ).toBeVisible();
+  expect(props.onAdd).not.toHaveBeenCalled();
+  expect(props.onMove).not.toHaveBeenCalled();
+  expect(segments).toEqual([
+    [
+      [0, 0],
+      [1, 0],
+    ],
+  ]);
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(toggle).toHaveTextContent('Shading off');
+  expect(mocks.removedLayers).toEqual([RELIEF_LAYER_ID]);
+  expect(mocks.removedSources).toEqual([RELIEF_SOURCE_ID]);
+  expect(mocks.extraData.has(RELIEF_SOURCE_ID)).toBe(false);
+  mocks.setStyle.mockImplementationOnce(() => {
+    mocks.extraData.delete(RELIEF_SOURCE_ID);
+    mocks.reliefInstalled = false;
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
+  act(() => mocks.handlers.get('style.load')?.());
+  expect(mocks.source.mock.calls.filter((call) => call[0] === RELIEF_SOURCE_ID)).toHaveLength(1);
+  await user.click(toggle);
+  mocks.setStyle.mockImplementationOnce(() => {
+    mocks.extraData.delete(RELIEF_SOURCE_ID);
+    mocks.reliefInstalled = false;
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Standard' }));
+  act(() => mocks.handlers.get('style.load')?.());
+  expect(mocks.source.mock.calls.filter((call) => call[0] === RELIEF_SOURCE_ID)).toHaveLength(3);
+  act(() => mocks.handlers.get('error')?.({ sourceId: RELIEF_SOURCE_ID }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  act(() => mocks.handlers.get('error')?.());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Some map tiles could not load');
 });

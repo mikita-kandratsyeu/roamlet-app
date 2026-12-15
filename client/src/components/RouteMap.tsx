@@ -18,6 +18,15 @@ import { initialMapView } from '../domain/mapView';
 import { mapPadding } from '../domain/mapPadding';
 import { locationAccuracy } from '../domain/locationAccuracy';
 import { buildRouteSlope } from '../domain/routeSlope';
+import { zoomScaledPixels } from '../domain/mapLineWidth';
+import {
+  RELIEF_LAYER_ID,
+  RELIEF_SOURCE_ID,
+  reliefAnchor,
+  reliefDemSource,
+  reliefHillshadePaint,
+  reliefSourceId,
+} from '../domain/mapRelief';
 import {
   loadPreferences,
   savePreferences,
@@ -51,6 +60,7 @@ import {
   Library,
   MoreHorizontal,
   Mountain,
+  MountainSnow,
 } from 'lucide-react';
 import { waypointKind } from './waypointStyle';
 import { routeLineColors, useTheme } from '../theme';
@@ -90,7 +100,9 @@ function mapFitPadding(container: HTMLElement | null) {
       comparisonToolbar ??
       region?.querySelector<HTMLElement>('.map-style-picker')?.getBoundingClientRect(),
     controls: region?.querySelector<HTMLElement>('.map-extra-controls')?.getBoundingClientRect(),
-    editingToolbar: region?.querySelector<HTMLElement>('.map-editing-toolbar')?.getBoundingClientRect(),
+    editingToolbar: region
+      ?.querySelector<HTMLElement>('.map-editing-toolbar')
+      ?.getBoundingClientRect(),
     compactPlanner,
   });
 }
@@ -149,6 +161,7 @@ export function RouteMap(props: Props) {
   );
   const accuracyId = useId();
   const slopeDescriptionId = useId();
+  const reliefDescriptionId = useId();
   const { resolvedTheme, look } = useTheme();
   const { manualDrawing, editable, onUndo, onRedo, canUndo, canRedo, online = true } = props;
   const container = useRef<HTMLDivElement>(null);
@@ -215,11 +228,15 @@ export function RouteMap(props: Props) {
   );
   const [toolsOpen, setToolsOpen] = useState(false);
   const [slopeEnabled, setSlopeEnabled] = useState(true);
+  const [reliefEnabled, setReliefEnabled] = useState(true);
   const slope = useMemo(
-    () => props.slopeElevationSource
-      ? { ...buildRouteSlope(props.segments),
-          partial: props.segments.some((segment) => segment.some((point) => point.length !== 3)) }
-      : { available: false, features: [], partial: false },
+    () =>
+      props.slopeElevationSource
+        ? {
+            ...buildRouteSlope(props.segments),
+            partial: props.segments.some((segment) => segment.some((point) => point.length !== 3)),
+          }
+        : { available: false, features: [], partial: false },
     [props.segments, props.slopeElevationSource],
   );
   const slopeAvailable = slope.available && !props.routeStale && !props.comparisonMode;
@@ -292,14 +309,7 @@ export function RouteMap(props: Props) {
       );
     };
     const observer = new ResizeObserver(measure);
-    for (const element of [
-      region,
-      toolbar,
-      ...attribution,
-      stylePicker,
-      controls,
-      reopen,
-    ]) {
+    for (const element of [region, toolbar, ...attribution, stylePicker, controls, reopen]) {
       if (element) observer.observe(element);
     }
     measure();
@@ -342,7 +352,14 @@ export function RouteMap(props: Props) {
   });
   useEffect(() => {
     lineDrag.current?.cancel();
-  }, [props.segments, props.waypoints, props.editable, props.comparisonMode, props.routeStale, insertionEnabled]);
+  }, [
+    props.segments,
+    props.waypoints,
+    props.editable,
+    props.comparisonMode,
+    props.routeStale,
+    insertionEnabled,
+  ]);
   useEffect(() => {
     setReady(false);
     setMapError('');
@@ -520,21 +537,25 @@ export function RouteMap(props: Props) {
           id: 'route-casing',
           type: 'line',
           source: 'route',
-          paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.95 },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': zoomScaledPixels(8),
+            'line-opacity': 0.95,
+          },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
         instance.addLayer({
           id: 'route-hit',
           type: 'line',
           source: 'route',
-          paint: { 'line-width': 28, 'line-opacity': 0 },
+          paint: { 'line-width': zoomScaledPixels(28, 28), 'line-opacity': 0 },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
         instance.addLayer({
           id: 'route-line',
           type: 'line',
           source: 'route',
-          paint: { 'line-color': '#286046', 'line-width': 4 },
+          paint: { 'line-color': '#286046', 'line-width': zoomScaledPixels(4) },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
       }
@@ -557,7 +578,11 @@ export function RouteMap(props: Props) {
           id: 'route-comparison-casing',
           type: 'line',
           source: 'route-comparison',
-          paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.85 },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': zoomScaledPixels(8),
+            'line-opacity': 0.85,
+          },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
         instance.addLayer({
@@ -565,7 +590,7 @@ export function RouteMap(props: Props) {
           type: 'line',
           source: 'route-comparison',
           filter: ['!=', ['get', 'direct'], true],
-          paint: { 'line-color': ['get', 'color'], 'line-width': 4 },
+          paint: { 'line-color': ['get', 'color'], 'line-width': zoomScaledPixels(4) },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
         instance.addLayer({
@@ -573,14 +598,22 @@ export function RouteMap(props: Props) {
           type: 'line',
           source: 'route-comparison',
           filter: ['==', ['get', 'direct'], true],
-          paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-dasharray': [2, 2] },
+          paint: {
+            'line-color': ['get', 'color'],
+            'line-width': zoomScaledPixels(4),
+            'line-dasharray': [2, 2],
+          },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
         instance.addLayer({
           id: 'route-highlight-line',
           type: 'line',
           source: 'route-highlight',
-          paint: { 'line-color': '#ab43c0', 'line-width': 8, 'line-opacity': 0.85 },
+          paint: {
+            'line-color': '#ab43c0',
+            'line-width': zoomScaledPixels(8),
+            'line-opacity': 0.85,
+          },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
       }
@@ -590,7 +623,11 @@ export function RouteMap(props: Props) {
           type: 'line',
           source: 'route-proposal',
           filter: ['==', ['geometry-type'], 'LineString'],
-          paint: { 'line-color': '#8849bb', 'line-width': 4, 'line-dasharray': [2, 2] },
+          paint: {
+            'line-color': '#8849bb',
+            'line-width': zoomScaledPixels(4),
+            'line-dasharray': [2, 2],
+          },
         });
         instance.addLayer({
           id: 'route-proposal-point',
@@ -611,7 +648,11 @@ export function RouteMap(props: Props) {
             id: 'route-alternatives-line',
             type: 'line',
             source: 'route-alternatives',
-            paint: { 'line-color': '#77857d', 'line-width': 3, 'line-opacity': 0.35 },
+            paint: {
+              'line-color': '#77857d',
+              'line-width': zoomScaledPixels(3),
+              'line-opacity': 0.35,
+            },
             layout: { 'line-cap': 'round', 'line-join': 'round' },
           },
           'route-casing',
@@ -620,7 +661,11 @@ export function RouteMap(props: Props) {
           id: 'route-direct-line',
           type: 'line',
           source: 'route-direct',
-          paint: { 'line-color': '#bc6a20', 'line-width': 4, 'line-dasharray': [2, 2] },
+          paint: {
+            'line-color': '#bc6a20',
+            'line-width': zoomScaledPixels(4),
+            'line-dasharray': [2, 2],
+          },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
         instance.addLayer(
@@ -628,7 +673,11 @@ export function RouteMap(props: Props) {
             id: 'route-hover',
             type: 'line',
             source: 'route',
-            paint: { 'line-color': '#52a87a', 'line-width': 14, 'line-opacity': 0 },
+            paint: {
+              'line-color': '#52a87a',
+              'line-width': zoomScaledPixels(14),
+              'line-opacity': 0,
+            },
             layout: { 'line-cap': 'round', 'line-join': 'round' },
           },
           'route-line',
@@ -637,7 +686,11 @@ export function RouteMap(props: Props) {
           id: 'route-drag-preview-line',
           type: 'line',
           source: 'route-drag-preview',
-          paint: { 'line-color': '#bc6a20', 'line-width': 4, 'line-dasharray': [2, 2] },
+          paint: {
+            'line-color': '#bc6a20',
+            'line-width': zoomScaledPixels(4),
+            'line-dasharray': [2, 2],
+          },
           layout: { 'line-cap': 'round', 'line-join': 'round' },
         });
         instance.addLayer({
@@ -709,7 +762,8 @@ export function RouteMap(props: Props) {
       setLoading(false);
     });
     instance.on('style.load', installRouteLayers);
-    instance.on('error', () => {
+    instance.on('error', (event) => {
+      if (reliefSourceId(event) === RELIEF_SOURCE_ID) return;
       window.clearTimeout(timeout);
       setLoading(false);
       if (fallbackSavedStyle()) return;
@@ -717,11 +771,13 @@ export function RouteMap(props: Props) {
         'Some map tiles could not load. The map provider may be unavailable even if other internet services work. No offline map is stored.',
       );
     });
-    let lookup: {
-      segments: Props['segments'];
-      waypoints: Props['waypoints'];
-      find: ReturnType<typeof createRouteInsertionLookup>;
-    } | undefined;
+    let lookup:
+      | {
+          segments: Props['segments'];
+          waypoints: Props['waypoints'];
+          find: ReturnType<typeof createRouteInsertionLookup>;
+        }
+      | undefined;
     const findInsertion = (coordinate: Coordinate) => {
       const { segments, waypoints } = latest.current;
       if (lookup?.segments !== segments || lookup.waypoints !== waypoints) {
@@ -742,8 +798,12 @@ export function RouteMap(props: Props) {
         return;
       if (event.point && event.originalEvent?.type.startsWith('touch')) {
         const now = Date.now();
-        if (lastTouchClick && now - lastTouchClick.time < 350 &&
-          Math.hypot(event.point.x - lastTouchClick.x, event.point.y - lastTouchClick.y) < 8) return;
+        if (
+          lastTouchClick &&
+          now - lastTouchClick.time < 350 &&
+          Math.hypot(event.point.x - lastTouchClick.x, event.point.y - lastTouchClick.y) < 8
+        )
+          return;
         lastTouchClick = { x: event.point.x, y: event.point.y, time: now };
       }
       const coordinate: Coordinate = [event.lngLat.lng, event.lngLat.lat];
@@ -815,7 +875,9 @@ export function RouteMap(props: Props) {
           canvas.style.cursor =
             latest.current.manualDrawing && latest.current.editable ? 'crosshair' : '';
       },
-      (until) => { suppressClickUntil.current = until; },
+      (until) => {
+        suppressClickUntil.current = until;
+      },
       findInsertion,
     );
     lineDrag.current = drag;
@@ -850,6 +912,28 @@ export function RouteMap(props: Props) {
     map.current.setPaintProperty('route-line', 'line-color', colors.line);
   }, [ready, resolvedTheme, look]);
   useEffect(() => {
+    const instance = map.current;
+    if (!instance || !ready) return;
+    if (!reliefEnabled) {
+      if (instance.getLayer(RELIEF_LAYER_ID)) instance.removeLayer(RELIEF_LAYER_ID);
+      if (instance.getSource(RELIEF_SOURCE_ID)) instance.removeSource(RELIEF_SOURCE_ID);
+      return;
+    }
+    if (!instance.getSource(RELIEF_SOURCE_ID))
+      instance.addSource(RELIEF_SOURCE_ID, reliefDemSource);
+    if (!instance.getLayer(RELIEF_LAYER_ID)) {
+      const layer = {
+        id: RELIEF_LAYER_ID,
+        type: 'hillshade' as const,
+        source: RELIEF_SOURCE_ID,
+        paint: reliefHillshadePaint,
+      };
+      const before = reliefAnchor(instance.getStyle()?.layers);
+      if (before) instance.addLayer(layer, before);
+      else instance.addLayer(layer);
+    }
+  }, [ready, reliefEnabled]);
+  useEffect(() => {
     if (!ready || !map.current) return;
     const source = map.current.getSource('route') as maplibregl.GeoJSONSource | undefined;
     source?.setData(lineFeatures(props.segments));
@@ -864,16 +948,19 @@ export function RouteMap(props: Props) {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
       });
-      instance.addLayer({
-        id: 'route-slope-line',
-        type: 'line',
-        source: 'route-slope',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': ['interpolate', ['linear'], ['get', 'grade'], ...slopeColorStops.flat()],
-          'line-width': 5,
+      instance.addLayer(
+        {
+          id: 'route-slope-line',
+          type: 'line',
+          source: 'route-slope',
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: {
+            'line-color': ['interpolate', ['linear'], ['get', 'grade'], ...slopeColorStops.flat()],
+            'line-width': zoomScaledPixels(5),
+          },
         },
-      }, 'route-comparison-casing');
+        'route-comparison-casing',
+      );
       source = instance.getSource('route-slope') as maplibregl.GeoJSONSource | undefined;
     }
     source?.setData({ type: 'FeatureCollection', features: slopeActive ? slope.features : [] });
@@ -885,7 +972,8 @@ export function RouteMap(props: Props) {
   }, [ready, props.directSegments]);
   useEffect(() => {
     if (!ready || !map.current) return;
-    const source = map.current.getSource('route-alternatives') as maplibregl.GeoJSONSource | undefined;
+    const source = map.current.getSource('route-alternatives') as
+      maplibregl.GeoJSONSource | undefined;
     source?.setData(
       lineFeatures(
         (props.alternativeSegments ?? []).flatMap((segments, index) =>
@@ -896,7 +984,8 @@ export function RouteMap(props: Props) {
   }, [ready, props.alternativeSegments, props.selectedAlternativeIndex]);
   useEffect(() => {
     if (!ready || !map.current) return;
-    const source = map.current.getSource('route-annotations') as maplibregl.GeoJSONSource | undefined;
+    const source = map.current.getSource('route-annotations') as
+      maplibregl.GeoJSONSource | undefined;
     source?.setData(routeAnnotations(props.segments, zoom));
   }, [ready, props.segments, zoom]);
   useEffect(() => {
@@ -906,7 +995,8 @@ export function RouteMap(props: Props) {
   }, [ready, insertionPreview]);
   useEffect(() => {
     if (!ready || !map.current) return;
-    const source = map.current.getSource('route-drag-preview') as maplibregl.GeoJSONSource | undefined;
+    const source = map.current.getSource('route-drag-preview') as
+      maplibregl.GeoJSONSource | undefined;
     source?.setData(lineFeatures(dragPreview ? [dragPreview] : []));
   }, [ready, dragPreview]);
   useEffect(() => {
@@ -921,7 +1011,8 @@ export function RouteMap(props: Props) {
   }, [ready, props.highlightSegments, props.routeStale]);
   useEffect(() => {
     if (!ready || !map.current) return;
-    const source = map.current.getSource('route-comparison') as maplibregl.GeoJSONSource | undefined;
+    const source = map.current.getSource('route-comparison') as
+      maplibregl.GeoJSONSource | undefined;
     source?.setData({
       type: 'FeatureCollection',
       features: (props.comparisonLayers ?? []).flatMap(({ segments, color, dashed }) =>
@@ -959,7 +1050,11 @@ export function RouteMap(props: Props) {
   }, [ready, props.comparisonMode, props.routeStale]);
   useEffect(() => {
     if (!ready || !map.current) return;
-    map.current.setPaintProperty('route-hover', 'line-opacity', routeHovered && editable ? 0.25 : 0);
+    map.current.setPaintProperty(
+      'route-hover',
+      'line-opacity',
+      routeHovered && editable ? 0.25 : 0,
+    );
   }, [ready, routeHovered, editable]);
   useEffect(() => {
     setInsertionPreview(null);
@@ -990,8 +1085,9 @@ export function RouteMap(props: Props) {
       setInsertionPreview(null);
       setRouteHovered(false);
       suppressClickUntil.current = Date.now() + 250;
-      if (map.current) map.current.getCanvas().style.cursor =
-        latest.current.manualDrawing && latest.current.editable ? 'crosshair' : '';
+      if (map.current)
+        map.current.getCanvas().style.cursor =
+          latest.current.manualDrawing && latest.current.editable ? 'crosshair' : '';
     };
     const markers = props.waypoints.map((point, index) => {
       const element = document.createElement('button');
@@ -1033,8 +1129,11 @@ export function RouteMap(props: Props) {
         const coordinate: Coordinate = [position.lng, position.lat];
         const previous = current.waypoints[index - 1];
         const next = current.waypoints[index + 1];
-        const coordinates = [...(previous ? [previous.coordinate] : []), coordinate,
-          ...(next ? [next.coordinate] : [])];
+        const coordinates = [
+          ...(previous ? [previous.coordinate] : []),
+          coordinate,
+          ...(next ? [next.coordinate] : []),
+        ];
         setDragPreview(coordinates.length >= 2 ? coordinates : null);
         setInsertionPreview(coordinate);
         setRouteHovered(false);
@@ -1064,7 +1163,8 @@ export function RouteMap(props: Props) {
           marker.setLngLat([point.coordinate[0], point.coordinate[1]]);
           return;
         }
-        if (!latest.current.editable || latest.current.lockedWaypointIds?.includes(point.id)) return;
+        if (!latest.current.editable || latest.current.lockedWaypointIds?.includes(point.id))
+          return;
         const position = marker.getLngLat();
         latest.current.onMove(point.id, [position.lng, position.lat]);
       });
@@ -1461,7 +1561,9 @@ export function RouteMap(props: Props) {
       )}
 
       <div
-        className={compactControls ? 'map-extra-controls map-control-surface' : 'map-extra-controls'}
+        className={
+          compactControls ? 'map-extra-controls map-control-surface' : 'map-extra-controls'
+        }
         role="group"
         aria-label={t('Map controls')}
       >
@@ -1531,6 +1633,35 @@ export function RouteMap(props: Props) {
               </div>
               {compactControls && navigationControls}
               {compactControls && editingControls}
+              <section className="map-slope-tools" aria-label={t('Terrain shading')}>
+                <Button
+                  variant="outline"
+                  className="map-control map-slope-toggle"
+                  aria-label={t('Show terrain shading')}
+                  aria-pressed={reliefEnabled}
+                  aria-describedby={reliefDescriptionId}
+                  disabled={!ready}
+                  onClick={() => setReliefEnabled((enabled) => !enabled)}
+                >
+                  <span className="map-slope-icon" aria-hidden="true">
+                    <MountainSnow className="size-5" />
+                  </span>
+                  <span className="map-slope-toggle-label">
+                    <span>{t('Show terrain shading')}</span>
+                    <small aria-hidden="true">
+                      {reliefEnabled ? t('Shading on') : t('Shading off')}
+                    </small>
+                  </span>
+                  <span className="map-slope-switch" aria-hidden="true">
+                    <span />
+                  </span>
+                </Button>
+                <p id={reliefDescriptionId} className="map-slope-description">
+                  {t(
+                    'Public terrain shading under the roads. Route heights, ascent and the elevation profile stay unchanged.',
+                  )}
+                </p>
+              </section>
               {!props.comparisonMode && (
                 <section className="map-slope-tools" aria-label={t('Route slope')}>
                   <Button
@@ -1548,8 +1679,11 @@ export function RouteMap(props: Props) {
                     <span className="map-slope-toggle-label">
                       <span>{t('Color route by slope')}</span>
                       <small aria-hidden="true">
-                        {!slopeAvailable ? t('Unavailable')
-                          : slopeActive ? t('Coloring enabled') : t('Coloring disabled')}
+                        {!slopeAvailable
+                          ? t('Unavailable')
+                          : slopeActive
+                            ? t('Coloring enabled')
+                            : t('Coloring disabled')}
                       </small>
                     </span>
                     <span className="map-slope-switch" aria-hidden="true">
@@ -1558,29 +1692,48 @@ export function RouteMap(props: Props) {
                   </Button>
                   <p id={slopeDescriptionId} className="map-slope-description">
                     {slopeAvailable
-                      ? t('Estimated grade over a 100 m window. Saved heights and geometry are unchanged.')
-                      : t('Needs a current route with known GPX or OpenRouteService height sections.')}
+                      ? t(
+                          'Estimated grade over a 100 m window. Saved heights and geometry are unchanged.',
+                        )
+                      : t(
+                          'Needs a current route with known GPX or OpenRouteService height sections.',
+                        )}
                   </p>
                   {slopeActive && (
                     <div className="map-slope-legend" role="group" aria-label={t('Slope legend')}>
                       <div
                         className="map-slope-ramp"
                         aria-hidden="true"
-                        style={{ background: `linear-gradient(to right, ${slopeColorStops
-                          .map(([grade, color]) => `${color} ${((grade + 10) / 20) * 100}%`)
-                          .join(', ')})` }}
+                        style={{
+                          background: `linear-gradient(to right, ${slopeColorStops
+                            .map(([grade, color]) => `${color} ${((grade + 10) / 20) * 100}%`)
+                            .join(', ')})`,
+                        }}
                       />
                       <div className="map-slope-labels">
-                        <span>{t('Downhill')}<small>≤{formatNumber(-10)}%</small></span>
-                        <span>{t('Flat')}<small>{formatNumber(-1)}…+{formatNumber(1)}%</small></span>
-                        <span>{t('Uphill')}<small>≥+{formatNumber(10)}%</small></span>
+                        <span>
+                          {t('Downhill')}
+                          <small>≤{formatNumber(-10)}%</small>
+                        </span>
+                        <span>
+                          {t('Flat')}
+                          <small>
+                            {formatNumber(-1)}…+{formatNumber(1)}%
+                          </small>
+                        </span>
+                        <span>
+                          {t('Uphill')}
+                          <small>≥+{formatNumber(10)}%</small>
+                        </span>
                       </div>
                       <p className="map-slope-description">
                         {t('Grades are planning estimates, not a safety assessment.')}
                       </p>
                       {slope.partial && (
                         <p className="map-slope-description">
-                          {t('Only sections with known heights are colored. Missing heights are not estimated.')}
+                          {t(
+                            'Only sections with known heights are colored. Missing heights are not estimated.',
+                          )}
                         </p>
                       )}
                       {props.slopeElevationSource === 'openrouteservice' && (
@@ -1602,22 +1755,24 @@ export function RouteMap(props: Props) {
         </Popover.Root>
       </div>
       <div className={`map-bottom-toolbar${props.editingToolbar ? ' map-editing-toolbar' : ''}`}>
-        {props.editingToolbar ?? <div className="map-bottom-leading">
-          {ready && props.editable && (
-            <div className="map-drawing-tools">
-              <div className="map-hint">
-                <MousePointer2 size={16} aria-hidden="true" />
-                <span>
-                  {dragPreview
-                    ? t('Preview only — release to apply. Escape cancels.')
-                    : props.manualDrawing
-                      ? t('Click to draw straight lines. Drag points to adjust.')
-                      : t('Click to add a stop. Drag a stop or the route.')}
-                </span>
+        {props.editingToolbar ?? (
+          <div className="map-bottom-leading">
+            {ready && props.editable && (
+              <div className="map-drawing-tools">
+                <div className="map-hint">
+                  <MousePointer2 size={16} aria-hidden="true" />
+                  <span>
+                    {dragPreview
+                      ? t('Preview only — release to apply. Escape cancels.')
+                      : props.manualDrawing
+                        ? t('Click to draw straight lines. Drag points to adjust.')
+                        : t('Click to add a stop. Drag a stop or the route.')}
+                  </span>
+                </div>
               </div>
-            </div>
-          )}
-        </div>}
+            )}
+          </div>
+        )}
       </div>
     </section>
   );
