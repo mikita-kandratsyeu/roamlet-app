@@ -1097,7 +1097,12 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   const arrow = (await model.locator('svg').boundingBox())!;
   expect(field.x + field.width - arrow.x - arrow.width).toBeGreaterThanOrEqual(12);
   await page.keyboard.press('Enter');
-  await expect(modelOptions).toHaveText(['gpt-6-luna', 'gpt-6-sol']);
+  await expect(modelOptions).toHaveText([
+    'gpt-6-luna',
+    'gpt-6-sol',
+    'gpt-6.2-sol',
+    'gpt-6.3-astra',
+  ]);
   await page.keyboard.press('Escape');
   await expect(model).toBeFocused();
   await expect(
@@ -1144,9 +1149,16 @@ test('AI review is opt-in and sends only the previewed route summary', async ({
   await expect(modelOptions).toHaveText([
     'openai/gpt-6-luna',
     'openai/gpt-6-sol',
+    'openai/gpt-6.2-sol',
+    'openai/gpt-6.3-astra',
+    'anthropic/claude-sonnet-5.5',
     'google/gemini-3.1-flash-lite',
     'google/gemini-2.5-flash-lite',
+    'google/gemini-4-neon',
+    'deepseek/deepseek-v4.1-flash',
+    'moonshotai/kimi-k3.1-pro',
     'xiaomi/mimo-v2.6-flash',
+    'z-ai/glm-5.4',
   ]);
   await page
     .getByRole('menuitemradio', { name: 'google/gemini-3.1-flash-lite', exact: true })

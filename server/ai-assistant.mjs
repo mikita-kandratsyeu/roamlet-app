@@ -1085,12 +1085,26 @@ export function createAiAssistantHandler({
               : input.provider === 'openrouter'
                 ? {
                     max_tokens: tokenLimit,
-                    reasoning: { effort: 'none' },
+                    reasoning: {
+                      effort:
+                        input.model === 'openai/gpt-6.2-sol' ||
+                        input.model === 'openai/gpt-6.3-astra' ||
+                        input.model === 'google/gemini-4-neon' ||
+                        input.model === 'anthropic/claude-sonnet-5.5' ||
+                        input.model === 'deepseek/deepseek-v4.1-flash' ||
+                        input.model === 'moonshotai/kimi-k3.1-pro' ||
+                        input.model === 'z-ai/glm-5.4'
+                          ? 'low'
+                          : 'none',
+                    },
                   }
                 : {
                     store: false,
                     max_completion_tokens: tokenLimit,
-                    reasoning_effort: 'none',
+                    reasoning_effort:
+                      input.model === 'gpt-6.2-sol' || input.model === 'gpt-6.3-astra'
+                        ? 'low'
+                        : 'none',
                   }),
             ...(withTools && { tools: [...tools.values()].map(({ definition }) => definition) }),
             messages:

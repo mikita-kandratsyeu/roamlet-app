@@ -95,10 +95,19 @@ test('social media suggestions send only allowlisted route facts and validate th
 test('all AI providers can run bounded local chat tools before replying', async (t) => {
   const providers = [
     ['openai', 'gpt-6-luna', 'https://api.openai.com/v1/chat/completions'],
+    ['openai', 'gpt-6.2-sol', 'https://api.openai.com/v1/chat/completions'],
+    ['openai', 'gpt-6.3-astra', 'https://api.openai.com/v1/chat/completions'],
     ['openrouter', 'openai/gpt-6-luna', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'openai/gpt-6.2-sol', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'openai/gpt-6.3-astra', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'anthropic/claude-sonnet-5.5', 'https://openrouter.ai/api/v1/chat/completions'],
     ['openrouter', 'google/gemini-3.1-flash-lite', 'https://openrouter.ai/api/v1/chat/completions'],
     ['openrouter', 'google/gemini-2.5-flash-lite', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'google/gemini-4-neon', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'deepseek/deepseek-v4.1-flash', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'moonshotai/kimi-k3.1-pro', 'https://openrouter.ai/api/v1/chat/completions'],
     ['openrouter', 'xiaomi/mimo-v2.6-flash', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['openrouter', 'z-ai/glm-5.4', 'https://openrouter.ai/api/v1/chat/completions'],
     ['deepseek', 'deepseek-flash', 'https://api.deepseek.com/chat/completions'],
   ];
   for (const [provider, model, endpoint] of providers) {
@@ -114,7 +123,24 @@ test('all AI providers can run bounded local chat tools before replying', async 
           assert.ok(!payload.stream);
           requests.push(payload);
           if (provider === 'openrouter') {
-            assert.deepEqual(payload.reasoning, { effort: 'none' });
+            const lowReasoningModels = [
+              'openai/gpt-6.2-sol',
+              'openai/gpt-6.3-astra',
+              'anthropic/claude-sonnet-5.5',
+              'google/gemini-4-neon',
+              'deepseek/deepseek-v4.1-flash',
+              'moonshotai/kimi-k3.1-pro',
+              'z-ai/glm-5.4',
+            ];
+            assert.deepEqual(payload.reasoning, {
+              effort: lowReasoningModels.includes(model) ? 'low' : 'none',
+            });
+          }
+          if (provider === 'openai') {
+            assert.equal(
+              payload.reasoning_effort,
+              model === 'gpt-6.2-sol' || model === 'gpt-6.3-astra' ? 'low' : 'none',
+            );
           }
           if (provider === 'deepseek') {
             assert.deepEqual(payload.thinking, { type: 'disabled' });
