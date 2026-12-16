@@ -84,28 +84,6 @@
   height: 18px;
 }
 
-.route-chat-pin-label {
-  display: none;
-}
-
-@media (width > 360px) {
-  .route-chat-header .route-chat-pin {
-    display: inline-flex;
-    flex-basis: auto;
-    width: auto;
-    gap: 6px;
-    padding-inline: 8px;
-  }
-
-  .route-chat-pin-label {
-    display: inline;
-  }
-
-  .route-chat-pin-count {
-    inset-block-start: -4px;
-  }
-}
-
 .route-chat-title {
   flex: 1;
   min-width: 0;

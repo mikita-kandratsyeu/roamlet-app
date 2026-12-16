@@ -402,11 +402,13 @@ it('shows request errors in Sonner and keeps the question available to retry', a
   const answer = await screen.findByText('Allow extra time.');
   expect(answer).toBeVisible();
   await user.type(input, 'An unsent draft');
-  await user.click(screen.getByRole('button', { name: 'Clear chat' }));
+  await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Clear chat' }));
   const confirmation = screen.getByRole('dialog', { name: 'Clear chat?' });
   await user.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
   expect(answer).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Clear chat' }));
+  await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Clear chat' }));
   await user.click(
     within(screen.getByRole('dialog', { name: 'Clear chat?' })).getByRole('button', {
       name: 'Clear chat',
@@ -543,8 +545,9 @@ it('keeps older replies and pinned conditions locally but sends only current bou
   vi.stubGlobal('fetch', fetcher);
   const { rerender } = render(<AiRouteChat {...props} />);
   const user = userEvent.setup();
-  const pinned = screen.getByRole('button', { name: 'Pinned conditions' });
-  await user.click(pinned);
+  const actions = screen.getByRole('button', { name: 'More chat actions' });
+  await user.click(actions);
+  await user.click(screen.getByRole('menuitem', { name: 'Pinned conditions' }));
   const editor = screen.getByRole('dialog', { name: 'Pinned conditions' });
   expect(within(editor).getByPlaceholderText('For example: avoid steep climbs')).toBeVisible();
   expect(within(editor).getByText(/go to OpenAI only when you send a chat message/)).toBeVisible();
@@ -592,13 +595,15 @@ it('keeps older replies and pinned conditions locally but sends only current bou
     'Fourth question',
   ]);
   expect(latest.conditions).toEqual(['At most four hours', 'No steep climbs']);
-  await user.click(screen.getByRole('button', { name: 'Clear chat' }));
+  await user.click(actions);
+  await user.click(screen.getByRole('menuitem', { name: 'Clear chat' }));
   await user.click(
     within(screen.getByRole('dialog', { name: 'Clear chat?' })).getByRole('button', {
       name: 'Clear chat',
     }),
   );
-  await user.click(pinned);
+  await user.click(actions);
+  await user.click(screen.getByRole('menuitem', { name: 'Pinned conditions' }));
   expect(
     within(screen.getByRole('dialog', { name: 'Pinned conditions' })).getByRole('textbox', {
       name: 'Condition 1',

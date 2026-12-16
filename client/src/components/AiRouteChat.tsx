@@ -15,6 +15,7 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
   Mountain,
   Pin,
   RefreshCw,
@@ -54,6 +55,12 @@ import { AiRouteSummaryPreview } from './AiRouteReview';
 import { AiNamedRouteProposal } from './AiNamedRouteProposal';
 import { Dialog } from './Dialog';
 import { Button } from './ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 import { Kbd } from './ui/kbd';
 import { Textarea } from './ui/textarea';
 
@@ -259,7 +266,7 @@ export function AiRouteChat({
   const focusPlaces = useRef(false);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const cancelClear = useRef<HTMLButtonElement>(null);
-  const conditionsButton = useRef<HTMLButtonElement>(null);
+  const chatActionsButton = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const focusAfterRefresh = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
@@ -544,50 +551,48 @@ export function AiRouteChat({
         >
           {expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
         </Button>
-        {!garageBikes && (
-          <Button
-            ref={conditionsButton}
-            className="route-chat-header-action route-chat-pin mobile-sheet-resize relative"
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label={t('Pinned conditions')}
-            title={t('Pinned conditions')}
-            aria-haspopup="dialog"
-            onClick={() => setEditConditions(true)}
-          >
-            <Pin aria-hidden="true" />
-            <span className="route-chat-pin-label">{t('Conditions')}</span>
-            {conditionCount > 0 && (
-              <span
-                className="route-chat-pin-count absolute end-0.5 top-0.5 grid size-3.5 place-items-center rounded-full bg-primary text-[10px] leading-none text-primary-foreground"
-                aria-hidden="true"
-              >
-                {conditionCount}
-              </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={chatActionsButton}
+              className="route-chat-header-action mobile-sheet-resize"
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t('More chat actions')}
+              title={t('More chat actions')}
+            >
+              <MoreHorizontal aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {!garageBikes && (
+              <DropdownMenuItem onSelect={() => setEditConditions(true)}>
+                <Pin aria-hidden="true" />
+                {t('Pinned conditions')}
+                {conditionCount > 0 && (
+                  <span className="ml-auto text-xs text-muted-foreground">{conditionCount}</span>
+                )}
+              </DropdownMenuItem>
             )}
-          </Button>
-        )}
-        <Button
-          className="route-chat-header-action mobile-sheet-resize"
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t('Clear chat')}
-          title={t('Clear chat')}
-          disabled={
-            !turns.length &&
-            !chat.draft &&
-            !chat.stale &&
-            !pending &&
-            !error &&
-            !reversedPreview &&
-            !conditionCount
-          }
-          onClick={() => setConfirmClear(true)}
-        >
-          <Trash2 aria-hidden="true" />
-        </Button>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={
+                !turns.length &&
+                !chat.draft &&
+                !chat.stale &&
+                !pending &&
+                !error &&
+                !reversedPreview &&
+                !conditionCount
+              }
+              onSelect={() => setConfirmClear(true)}
+            >
+              <Trash2 aria-hidden="true" />
+              {t('Clear chat')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button
           className="route-chat-header-action route-chat-desktop-close"
           type="button"
@@ -1149,7 +1154,7 @@ export function AiRouteChat({
             'Tell the assistant what matters to you. It can use these conditions in future replies without you having to repeat them, even after you change the route.',
           )}
           compact
-          returnFocusRef={conditionsButton}
+          returnFocusRef={chatActionsButton}
           onClose={() => setEditConditions(false)}
           footer={<Button onClick={() => setEditConditions(false)}>{t('Done')}</Button>}
         >
