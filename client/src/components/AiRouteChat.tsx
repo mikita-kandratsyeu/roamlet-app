@@ -519,9 +519,6 @@ export function AiRouteChat({
                 <strong>{title}</strong>
                 <small>{modelLabel}</small>
               </span>
-              <span className="mobile-sheet-collapse-icon" aria-hidden="true">
-                <ChevronDown size={18} />
-              </span>
             </Button>
           </h2>
           <span>{modelLabel}</span>
