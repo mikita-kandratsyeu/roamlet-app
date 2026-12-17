@@ -25,11 +25,16 @@ export function AiRouteExport({
   personalTime?: PersonalTimeOptions;
   actionsContainer?: HTMLElement | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [includeSensitive, setIncludeSensitive] = useState(false);
   const aiExport = useMemo(
-    () => buildAiExport(route, { personalTime, includeSensitive, translate: t }),
-    [route, personalTime, includeSensitive, t],
+    () =>
+      buildAiExport(route, {
+        personalTime,
+        includeSensitive,
+        responseLanguage: i18n.resolvedLanguage === 'ru' ? 'ru' : 'en',
+      }),
+    [route, personalTime, includeSensitive, i18n.resolvedLanguage],
   );
   const text = aiExport.text;
   const contents = useMemo(

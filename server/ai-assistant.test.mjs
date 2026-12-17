@@ -60,6 +60,7 @@ test('social media suggestions send only allowlisted route facts and validate th
     accent: 'teal',
     metrics: ['distanceMetres'],
   };
+  let systemPrompt = '';
   let output = suggestion;
   let calls = 0;
   const handler = createAiAssistantHandler({
@@ -69,6 +70,7 @@ test('social media suggestions send only allowlisted route facts and validate th
       const payload = JSON.parse(body);
       assert.deepEqual(JSON.parse(payload.messages[1].content), facts);
       assert.match(payload.messages[0].content, /Russian/);
+      systemPrompt = payload.messages[0].content;
       assert.equal(payload.tools, undefined);
       calls++;
       return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] });
@@ -81,6 +83,7 @@ test('social media suggestions send only allowlisted route facts and validate th
   const result = await request(handler, operation);
   assert.equal(result.status, 200);
   assert.deepEqual(result.body, { suggestion });
+  assert.doesNotMatch(systemPrompt, /[А-Яа-яЁё]/);
   for (output of [
     { ...suggestion, template: 'elevation' },
     { ...suggestion, metrics: ['ascentMetres'] },
@@ -300,6 +303,7 @@ test('AI check sends no route and reviews forward only the approved summary', as
   assert.equal(upstream[1].store, false);
   assert.equal(upstream[1].reasoning_effort, 'none');
   assert.match(upstream[1].messages[0].content, /Russian/);
+  assert.doesNotMatch(upstream[1].messages[0].content, /[А-Яа-яЁё]/);
   assert.deepEqual(JSON.parse(upstream[1].messages[1].content.split('\n')[1]), review.summary);
   const custom = await request(handler, { ...check, model: 'gpt-4.1-mini' });
   assert.equal(custom.status, 400);
@@ -370,17 +374,19 @@ test('route chat forwards only bounded dialogue and maps only targets present in
   });
   const [system, ...dialogue] = upstream[1].messages;
   assert.equal(system.role, 'system');
+  assert.doesNotMatch(system.content, /[А-Яа-яЁё]/);
   assert.match(system.content, /if it straddles the limit, say the plan may fit but could overrun/);
   assert.match(system.content, /Use concise Markdown in the "text" value/);
   assert.deepEqual(JSON.parse(system.content.split('Route facts: ')[1]), {
     activity: 'hiking',
     geometry: 'continuous',
-    recordedDistance: '2 км',
-    estimatedMovingTime: '4 мин',
-    plannedPauseTime: '45 мин',
-    estimatedTotalWithPauses: { lower: '48 мин', upper: '50 мин' },
-    stages: { count: 2, longest: { number: 2, distance: '1,2 км' } },
+    recordedDistance: '2 km',
+    estimatedMovingTime: '4 min',
+    plannedPauseTime: '45 min',
+    estimatedTotalWithPauses: { lower: '48 min', upper: '50 min' },
+    stages: { count: 2, longest: { number: 2, distance: '1.2 km' } },
   });
+  assert.doesNotMatch(system.content, /[А-Яа-яЁё]/);
   assert.deepEqual(dialogue, messages);
   const conditions = ['At most four hours', 'Avoid steep climbs'];
   assert.equal((await request(handler, { ...chat, conditions })).status, 200);
@@ -448,6 +454,7 @@ test('comparison chat sends only numbered saved metrics and never returns action
   });
   const [system, ...dialogue] = upstream[0];
   assert.match(system.content, /not directly comparable across activities/);
+  assert.doesNotMatch(system.content, /[А-Яа-яЁё]/);
   assert.match(system.content, /which route fits each priority and why/);
   assert.match(system.content, /Use concise Markdown in the "text" value/);
   assert.deepEqual(JSON.parse(system.content.split('Comparison facts: ')[1]), [
@@ -517,6 +524,7 @@ test('garage chat sends only allowlisted bike facts and rejects mixed contexts',
   const [system, ...dialogue] = upstream[0];
   assert.match(system.content, /bicycle garage assistant/);
   assert.match(system.content, /enough detail to act on it/);
+  assert.doesNotMatch(system.content, /[А-Яа-яЁё]/);
   assert.match(system.content, /Use concise Markdown in the "text" value/);
   assert.doesNotMatch(system.content, /one or two sentences/);
   assert.deepEqual(JSON.parse(system.content.split('Garage facts: ')[1]), garageBikes);
@@ -818,8 +826,8 @@ test('chat proposes only place names and cities supplied in user messages', asyn
 });
 
 test('DeepSeek can reuse a validated place from its tool call without repeating it in the reply', async () => {
-  const original = 'аэропорту Гомель';
-  const proposed = { name: 'Аэропорт Гомель', sourceName: original };
+  const original = 'North Harbor';
+  const proposed = { name: 'North Harbor', sourceName: original };
   let sourceName = original;
   let finalPlaces;
   let toolResult;
@@ -856,7 +864,7 @@ test('DeepSeek can reuse a validated place from its tool call without repeating 
           {
             message: {
               content: JSON.stringify({
-                text: 'Проверьте точку перед добавлением.',
+                text: 'Review the stop before adding it.',
                 target: null,
                 edit: { op: 'append', stop: 'L1' },
                 ...(finalPlaces && { placeQueries: finalPlaces }),
@@ -1030,7 +1038,7 @@ test('ambiguous compound route edits still use the model', async () => {
 });
 
 test('an explicit placement question retains the quoted stop when the model only replies in text', async () => {
-  let content = 'Куда поставить остановку?';
+  let content = 'Where should I place the stop?';
   const handler = createAiAssistantHandler({
     enabled: () => true,
     placeKey: () => assert.fail('Asking for placement must not start geocoding.'),
@@ -1043,34 +1051,34 @@ test('an explicit placement question retains the quoted stop when the model only
     summary: null,
     pointCount: 2,
     messages: [
-      { role: 'user', content: 'Добавь «Аэропорт Гомель», но сперва спроси, куда его поставить.' },
+      { role: 'user', content: 'Add «North Harbor», but first ask where to place it.' },
     ],
   };
   const result = await request(handler, chat);
   assert.deepEqual(result.body.answer, {
-    text: 'Куда поставить остановку?',
+    text: 'Where should I place the stop?',
     target: null,
-    pendingPlace: { name: 'Аэропорт Гомель' },
+    pendingPlace: { name: 'North Harbor' },
   });
   const ambiguous = await request(handler, {
     ...chat,
     messages: [
       {
         role: 'user',
-        content: 'Добавь «Северный парк» или «Южный парк», но сперва спроси, куда его поставить.',
+        content: 'Add «North Park» or «South Park», but first ask where to place it.',
       },
     ],
   });
   assert.equal(ambiguous.body.answer.pendingPlace, undefined);
 
   content = JSON.stringify({
-    text: 'Предлагаю добавить её в конец.',
+    text: 'I suggest adding it at the end.',
     edit: { op: 'append', stop: 'L1' },
-    placeQueries: [{ name: 'Аэропорт Гомель' }],
+    placeQueries: [{ name: 'North Harbor' }],
   });
   const premature = await request(handler, chat);
   assert.equal(premature.body.answer.plan, undefined);
-  assert.deepEqual(premature.body.answer.pendingPlace, { name: 'Аэропорт Гомель' });
+  assert.deepEqual(premature.body.answer.pendingPlace, { name: 'North Harbor' });
 });
 
 test('explicit endpoints on an empty draft remain a searchable proposal if the model omits the plan', async () => {
@@ -1540,10 +1548,10 @@ test('AI comparison forwards only timing values and rejects identifying fields a
       assert.match(payload.messages[0].content, /Do not assume a deadline/);
       assert.deepEqual(JSON.parse(payload.messages[1].content.split('\n')[1]), {
         activity: 'hiking',
-        current: { moving: '1 ч', pauses: '10 мин', totalRange: '1 ч 5 мин – 1 ч 20 мин' },
-        alternative: { moving: '1 ч', pauses: '15 мин', totalRange: '1 ч 10 мин – 1 ч 25 мин' },
+        current: { moving: '1 h', pauses: '10 min', totalRange: '1 h 5 min – 1 h 20 min' },
+        alternative: { moving: '1 h', pauses: '15 min', totalRange: '1 h 10 min – 1 h 25 min' },
         shorterUpperBound: 'current',
-        upperBoundDifference: '5 мин',
+        upperBoundDifference: '5 min',
         alternativeMovingTime: 'unchanged',
         alternativePauseTime: 'longer',
       });

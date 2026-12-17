@@ -228,8 +228,8 @@ it('adapts starting questions and previews a reversal locally without editing th
 
 it('keeps a proposed stop private and requires a preview before applying changes', async () => {
   await i18n.changeLanguage('en');
-  const coordinate: Coordinate = [37.64001, 55.73001];
-  const point = { id: 'first', name: 'Private map stop', coordinate };
+  const coordinate: Coordinate = [0.001, 0.002];
+  const point = { id: 'first', name: 'Neutral test stop', coordinate };
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
     Response.json({
       answer: { text: 'Here are the stops.', target: null, plan: ['P1', 'C1'] },
@@ -247,7 +247,7 @@ it('keeps a proposed stop private and requires a preview before applying changes
   const preview = await screen.findByRole('button', { name: 'Preview stops on map' });
   const sent = String(fetcher.mock.calls[0]?.[1]?.body);
   expect(JSON.parse(sent)).toMatchObject({ summary: null, pointCount: 1 });
-  expect(sent).not.toMatch(/Private map stop|37\.64001|55\.73001/);
+  expect(sent).not.toMatch(/Neutral test stop|0\.001|0\.002/);
   expect(screen.queryByRole('button', { name: 'Apply stops' })).not.toBeInTheDocument();
   expect(planning.onPreview).not.toHaveBeenCalled();
   await user.click(preview);

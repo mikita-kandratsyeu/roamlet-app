@@ -81,20 +81,20 @@ test('live route chat with the selected provider', async (t) => {
 
     await t.test('appends a named stop without moving the existing two', async () => {
       const answer = await chat(
-        'Добавь «Аэропорт Гомель» последней остановкой. Первые две точки не меняй.',
+        'Add “North Harbor” as the last stop. Keep the first two stops unchanged.',
         2,
       );
       assert.deepEqual(answer.plan, ['P1', 'P2', 'L1']);
-      assert.equal(answer.placeQueries?.[0]?.name.toLowerCase(), 'аэропорт гомель');
+      assert.equal(answer.placeQueries?.[0]?.name.toLowerCase(), 'north harbor');
     });
 
     await t.test('asks for placement without producing an actionable plan', async () => {
       const answer = await chat(
-        'Добавь «Аэропорт Гомель», но сперва спроси, куда его поставить.',
+        'Add “North Harbor”, but ask where to place it first.',
         2,
       );
       assert.equal(answer.plan, undefined);
-      assert.equal(answer.pendingPlace?.name.toLowerCase(), 'аэропорт гомель');
+      assert.equal(answer.pendingPlace?.name.toLowerCase(), 'north harbor');
     });
 
     await t.test('swaps only the requested stops', async () => {
@@ -104,7 +104,7 @@ test('live route chat with the selected provider', async (t) => {
     });
 
     await t.test('does not prepare actionable stops for a read-only route', async () => {
-      const answer = await chat('Добавь «Аэропорт Гомель» последней остановкой.');
+      const answer = await chat('Add “North Harbor” as the last stop.');
       assert.equal(answer.plan, undefined);
       assert.equal(answer.placeQueries, undefined);
       assert.equal(answer.pendingPlace, undefined);

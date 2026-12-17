@@ -175,12 +175,15 @@ it('supports toast dismissal and removes owned notifications on close', async ()
   await waitFor(() => expect(screen.queryByText(copiedMessage)).not.toBeInTheDocument());
 });
 
-it('localizes the interface and request to Russian', async () => {
+it('localizes the interface while keeping the exported prompt in English', async () => {
   await i18n.changeLanguage('ru');
   render(<AiRouteExport route={route} />);
   expect(
     screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Предпросмотр запроса' }).value,
-  ).toContain('Проанализируй запланированный маршрут');
+  ).toContain('Analyze this planned route');
+  expect(
+    screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Предпросмотр запроса' }).value,
+  ).toContain('Reply in Russian.');
   expect(screen.getByRole('button', { name: 'Скачать Markdown' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Скопировать для ИИ' })).toBeVisible();
   expect(screen.getByText('Что попадёт в запрос')).toBeVisible();

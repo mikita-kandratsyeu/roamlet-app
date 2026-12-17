@@ -101,7 +101,7 @@ it('warns when a numbered search only found broader fallback places', async () =
     'fetch',
     vi.fn(async () =>
       Response.json({
-        matches: [{ label: 'Gomel, HO, Belarus', coordinate: [30.9754, 52.4345] }],
+        matches: [{ label: 'North Harbor, Testland', coordinate: [0.12, 0.34] }],
         addressFallback: true,
       }),
     ),
@@ -110,14 +110,16 @@ it('warns when a numbered search only found broader fallback places', async () =
   render(<PlaceSearch onAdd={vi.fn()} replacing={false} />);
   await user.type(
     screen.getByRole('textbox', { name: 'Search by place name' }),
-    '4 Lenin Square, Gomel',
+    '4 Example Square, North Harbor',
   );
   await user.click(screen.getByRole('button', { name: 'Search' }));
 
   expect(
     await screen.findByText('No exact address found. Showing broader place results.'),
   ).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Add Gomel, HO, Belarus as a stop' })).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Add North Harbor, Testland as a stop' }),
+  ).toBeVisible();
 });
 
 it('notifies invalid input through Sonner and clears the query without sending it', async () => {

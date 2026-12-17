@@ -172,11 +172,11 @@ function validTimeScenario(value) {
   );
 }
 
-function comparisonFacts({ activity, current, alternative }, language) {
+function comparisonFacts({ activity, current, alternative }) {
   const describe = (scenario) => ({
-    moving: readableTime(scenario.movingSeconds, language),
-    pauses: readableTime(scenario.pauseSeconds, language),
-    totalRange: `${readableTime(scenario.lowerSeconds, language)} – ${readableTime(scenario.upperSeconds, language)}`,
+    moving: readableTime(scenario.movingSeconds, 'en'),
+    pauses: readableTime(scenario.pauseSeconds, 'en'),
+    totalRange: `${readableTime(scenario.lowerSeconds, 'en')} – ${readableTime(scenario.upperSeconds, 'en')}`,
   });
   const relation = (difference) =>
     difference === 0 ? 'unchanged' : difference < 0 ? 'shorter' : 'longer';
@@ -186,7 +186,7 @@ function comparisonFacts({ activity, current, alternative }, language) {
     current: describe(current),
     alternative: describe(alternative),
     shorterUpperBound: difference === 0 ? 'neither' : difference < 0 ? 'alternative' : 'current',
-    upperBoundDifference: readableTime(Math.abs(difference), language),
+    upperBoundDifference: readableTime(Math.abs(difference), 'en'),
     alternativeMovingTime: relation(alternative.movingSeconds - current.movingSeconds),
     alternativePauseTime: relation(alternative.pauseSeconds - current.pauseSeconds),
   };
@@ -444,12 +444,12 @@ function validRequest(input) {
   );
 }
 
-function chatRouteFacts(summary, language) {
+function chatRouteFacts(summary) {
   if (!summary) return null;
-  const time = (seconds) => readableTime(seconds, language);
-  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 3 });
-  const distance = (metres) => `${number.format(metres / 1000)} ${language === 'ru' ? 'км' : 'km'}`;
-  const metres = (value) => `${number.format(value)} ${language === 'ru' ? 'м' : 'm'}`;
+  const time = (seconds) => readableTime(seconds, 'en');
+  const number = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
+  const distance = (metres) => `${number.format(metres / 1000)} km`;
+  const metres = (value) => `${number.format(value)} m`;
   const { totalRange, waypointPauses, stages, climbs } = summary.details ?? {};
   return {
     activity: summary.activity,
@@ -534,9 +534,9 @@ Conversation:
 
 Route proposals:
 ${planning}
-${input.pointCount === undefined ? '' : `For stops named by the user, use prepare_place_search when available. When it succeeds, omit "placeQueries" in the final reply and refer to the prepared list in its existing order as L1, L2, etc. Include only places needed by the plan when calling the tool. Without a successful tool result, provide "placeQueries" (up to ${CHAT_PLACE_LIMIT} objects) for the L references in the final plan. Use exact spans from user messages for "name" and optional "city". If you normalize or translate either field, also supply the exact original span as "sourceName" or "sourceCity" respectively. For example, for "к аэропорту Гомель" use {"name":"аэропорту Гомель"}, or {"name":"Аэропорт Гомель","sourceName":"аэропорту Гомель"}. City is optional: a place name alone is enough to offer a search. Do not add a city by inference or extract it from the place name; include it separately only if the user gave it as a location qualifier. These stops need a separate search and user selection; do not say you searched, selected or added them. You can mix P, C and L references.`}
+${input.pointCount === undefined ? '' : `For stops named by the user, use prepare_place_search when available. When it succeeds, omit "placeQueries" in the final reply and refer to the prepared list in its existing order as L1, L2, etc. Include only places needed by the plan when calling the tool. Without a successful tool result, provide "placeQueries" (up to ${CHAT_PLACE_LIMIT} objects) for the L references in the final plan. Use exact spans from user messages for "name" and optional "city". If you normalize or translate either field, also supply the exact original span as "sourceName" or "sourceCity" respectively. Preserve the user's exact wording, or provide a normalized name together with its exact sourceName. City is optional: a place name alone is enough to offer a search. Do not add a city by inference or extract it from the place name; include it separately only if the user gave it as a location qualifier. These stops need a separate search and user selection; do not say you searched, selected or added them. You can mix P, C and L references.`}
 
-Route facts: ${JSON.stringify(chatRouteFacts(input.summary, input.language))}`,
+Route facts: ${JSON.stringify(chatRouteFacts(input.summary))}`,
       },
       ...input.messages.map((message, index) =>
         input.conditions && index === input.messages.length - 1
@@ -569,7 +569,7 @@ function comparisonChatPrompt(routes, language) {
     routeNumber: index + 1,
     ...metrics,
     ...(durationSeconds !== undefined && {
-      savedDuration: readableTime(durationSeconds, language),
+      savedDuration: readableTime(durationSeconds, 'en'),
     }),
   }));
   return `You are Roamlet's read-only hiking and cycling comparison assistant. Reply in ${language === 'ru' ? 'Russian' : 'English'}. Return only a JSON object with Markdown-capable string "text" and "target": null. Never return map actions or edit plans.
@@ -1122,7 +1122,7 @@ export function createAiAssistantHandler({
                       },
                       {
                         role: 'user',
-                        content: `${question}\n${JSON.stringify(comparing ? comparisonFacts(input.comparison, input.language) : input.summary)}`,
+                        content: `${question}\n${JSON.stringify(comparing ? comparisonFacts(input.comparison) : input.summary)}`,
                       },
                     ]),
           }),
