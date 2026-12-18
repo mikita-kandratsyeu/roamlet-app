@@ -151,13 +151,13 @@ test('legacy safety acknowledgement does not open the map before document accept
   const popup = page.waitForEvent('popup');
   await dialog.getByRole('link', { name: 'Privacy policy' }).click();
   const document = await popup;
-  await expect(document.getByRole('heading', { name: 'Roamlet Privacy policy' })).toBeVisible();
+  await expect(document.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
   expect(await document.evaluate(() => window.scrollY)).toBe(0);
   await expect(document.locator('a[href$=".docx"]')).toHaveCount(0);
   await expect(document.locator('main > section[lang="ru"]')).toBeHidden();
   await document.getByRole('link', { name: 'Русский' }).click();
   await expect(
-    document.getByRole('heading', { name: 'Политика конфиденциальности Roamlet' }),
+    document.getByRole('heading', { name: 'Политика конфиденциальности' }),
   ).toBeVisible();
   expect(await document.evaluate(() => window.scrollY)).toBe(0);
   await expect(document.locator('main > section[lang="en"]')).toBeHidden();
@@ -172,7 +172,7 @@ test('legacy safety acknowledgement does not open the map before document accept
   await document
     .getByRole('link', { name: 'English' })
     .evaluate((link: HTMLAnchorElement) => link.click());
-  await expect(document.getByRole('heading', { name: 'Roamlet Privacy policy' })).toBeVisible();
+  await expect(document.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
   expect(await document.evaluate(() => window.scrollY)).toBe(scrollBeforeSwitch);
   await document.close();
   expect(mapRequests).toEqual([]);
@@ -191,6 +191,9 @@ test('legal documents keep a readable layout across languages, themes and narrow
     const document = page.locator('main > section:visible');
     await expect(document).toHaveCount(1);
     await expect(document.getByRole('heading', { level: 1 })).toBeVisible();
+    const englishTitle = path === 'terms' ? 'Terms of use' : 'Privacy policy';
+    await expect(document.getByRole('heading', { name: englishTitle })).toBeVisible();
+    await expect(page).toHaveTitle(englishTitle);
     await expect(document.locator('.document-heading')).toBeVisible();
     await expect(document.locator('h2').first()).toBeVisible();
     await expect(page.locator('link[href="legal.css"]')).toHaveCount(1);
@@ -206,7 +209,9 @@ test('legal documents keep a readable layout across languages, themes and narrow
     await expect(document).toBeVisible();
 
     await page.getByRole('link', { name: 'Русский' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const russianTitle = path === 'terms' ? 'Условия использования' : 'Политика конфиденциальности';
+    await expect(page.getByRole('heading', { name: russianTitle })).toBeVisible();
+    await expect(page).toHaveTitle(path === 'terms' ? 'Terms of use' : 'Privacy policy');
     await page.setViewportSize({ width: 320, height: 580 });
     expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(320);
     const layout = await page.locator('main > section:visible').evaluate((element) => {
@@ -214,17 +219,30 @@ test('legal documents keep a readable layout across languages, themes and narrow
       const headingElement = element.querySelector('.document-heading');
       if (!headingElement) throw new Error('Missing document heading');
       const heading = headingElement.getBoundingClientRect();
+      const title = headingElement.querySelector('h1');
+      if (!title) throw new Error('Missing document title');
       return {
         cardLeft: card.left,
         cardRight: card.right,
         headingLeft: heading.left,
         headingRight: heading.right,
+        titleFits: title.scrollWidth <= title.clientWidth,
+        titleWhiteSpace: getComputedStyle(title).whiteSpace,
+        titleLines: title.querySelectorAll('span').length,
       };
     });
     expect(layout.cardLeft).toBeGreaterThanOrEqual(0);
     expect(layout.cardRight).toBeLessThanOrEqual(320);
     expect(layout.headingLeft).toBeGreaterThanOrEqual(layout.cardLeft);
     expect(layout.headingRight).toBeLessThanOrEqual(layout.cardRight);
+    expect(layout.titleFits).toBe(true);
+    if (path === 'privacy') {
+      expect(layout.titleWhiteSpace).toBe('normal');
+      expect(layout.titleLines).toBe(2);
+    } else {
+      expect(layout.titleWhiteSpace).toBe('nowrap');
+      expect(layout.titleLines).toBe(0);
+    }
   }
 });
 

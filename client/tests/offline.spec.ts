@@ -219,13 +219,13 @@ test('legal pages and their styles stay available offline', async ({ page, conte
   await context.setOffline(true);
 
   await page.goto('/legal/privacy.html#ru');
-  await expect(page.getByRole('heading', { name: 'Политика конфиденциальности Roamlet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Политика конфиденциальности' })).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.locator('main > section[lang="en"]')).toBeHidden();
   await expect(page.locator('a[href$=".docx"]')).toHaveCount(0);
 
   await page.goto('/legal/terms.html#en');
-  await expect(page.getByRole('heading', { name: 'Roamlet Terms of use' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Terms of use' })).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.locator('main > section[lang="ru"]')).toBeHidden();
   await expect(page.locator('a[href$=".docx"]')).toHaveCount(0);
