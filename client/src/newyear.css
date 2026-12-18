@@ -1,15 +1,121 @@
 /* Festive new-year look: palette accents + global snow (pointer-events-none). */
 
+:root[data-look='newyear'] {
+  --glass-shine: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ring) 14%, transparent),
+    transparent 44%,
+    color-mix(in srgb, var(--primary) 8%, transparent)
+  );
+}
+
+:root[data-look='vice'] {
+  --glass-shine: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--secondary) 20%, transparent),
+    transparent 44%,
+    color-mix(in srgb, var(--primary) 12%, transparent)
+  );
+}
+
 html[data-look='newyear'] body {
   background:
-    radial-gradient(ellipse 120% 80% at 50% -20%, color-mix(in srgb, var(--ring) 22%, transparent), transparent),
+    radial-gradient(
+      ellipse 58% 42% at 8% 0%,
+      color-mix(in srgb, var(--ring) 16%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 62% 48% at 92% 0%,
+      color-mix(in srgb, var(--primary) 12%, transparent),
+      transparent
+    ),
     linear-gradient(
       168deg,
       var(--background) 0%,
-      color-mix(in srgb, var(--accent) 55%, var(--background)) 48%,
+      color-mix(in srgb, var(--accent) 68%, var(--background)) 48%,
       var(--background) 100%
     );
   background-attachment: fixed;
+}
+
+html[data-look='vice'] body {
+  background:
+    radial-gradient(
+      ellipse 68% 48% at 0% 100%,
+      color-mix(in srgb, var(--secondary) 66%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 72% 52% at 100% 0%,
+      color-mix(in srgb, var(--primary) 13%, transparent),
+      transparent
+    ),
+    linear-gradient(
+      145deg,
+      var(--background),
+      color-mix(in srgb, var(--accent) 36%, var(--background)) 54%,
+      var(--background)
+    );
+  background-attachment: fixed;
+}
+
+html[data-look='newyear'] body .app-header {
+  border-bottom-color: color-mix(in srgb, var(--ring) 34%, var(--border));
+}
+
+html[data-look='newyear'] :is(.planner, .dialog, .header-menu-panel) {
+  border-color: color-mix(in srgb, var(--ring) 26%, var(--border));
+}
+
+html[data-look='newyear'] body .planner {
+  box-shadow:
+    var(--shadow-surface),
+    inset 0 2px 0 color-mix(in srgb, var(--ring) 32%, transparent);
+}
+
+html[data-look='vice'] body .app-header {
+  border-bottom-color: color-mix(in srgb, var(--primary) 24%, var(--border));
+}
+
+html[data-look='vice'] :is(.planner, .dialog, .header-menu-panel) {
+  border-color: color-mix(in srgb, var(--primary) 24%, var(--border));
+}
+
+html[data-look='vice'] body .planner {
+  box-shadow:
+    var(--shadow-surface),
+    inset 0 2px 0 color-mix(in srgb, var(--primary) 32%, transparent),
+    inset 1px 0 0 color-mix(in srgb, var(--secondary) 22%, transparent);
+}
+
+.settings-look-newyear:not([aria-pressed='true']) {
+  border-color: color-mix(in srgb, #d4a017 34%, var(--border));
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in srgb, #c41e3a 6%, var(--surface)),
+    var(--surface) 62%,
+    color-mix(in srgb, #d4a017 9%, var(--surface))
+  );
+}
+
+.settings-look-vice:not([aria-pressed='true']) {
+  border-color: color-mix(in srgb, #e0127a 30%, var(--border));
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in srgb, #0e7c82 7%, var(--surface)),
+    var(--surface) 58%,
+    color-mix(in srgb, #e0127a 7%, var(--surface))
+  );
+}
+
+.settings-look-newyear:not([aria-pressed='true']) svg:first-child {
+  color: color-mix(in srgb, #c41e3a 74%, #d4a017);
+}
+
+.settings-look-vice:not([aria-pressed='true']) svg:first-child {
+  color: #e0127a;
+  filter: drop-shadow(4px 0 0 color-mix(in srgb, #0e7c82 56%, transparent));
 }
 
 .newyear-snow {
@@ -46,6 +152,7 @@ html[data-look='newyear'] body {
   content: '❄';
   display: block;
   text-shadow: 0 0 8px color-mix(in srgb, var(--ring) 50%, white);
+  transform-origin: center;
 }
 
 @keyframes newyear-snow-fall {

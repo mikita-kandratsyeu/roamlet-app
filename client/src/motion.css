@@ -125,7 +125,15 @@
   }
 
   html[data-look='newyear'] .app-header {
-    box-shadow: 0 1px 0 color-mix(in srgb, var(--ring) 28%, transparent);
+    animation: newyear-header-glow 4.8s ease-in-out infinite alternate;
+  }
+
+  html[data-look='vice'] .app-header {
+    animation: vice-header-glow 4.2s ease-in-out infinite alternate;
+  }
+
+  html[data-look='newyear'] .newyear-snowflake.is-star::before {
+    animation: newyear-snow-twinkle 2.6s ease-in-out infinite alternate;
   }
 
   @media (hover: hover) {
@@ -249,6 +257,41 @@
     text-shadow:
       0 0 16px color-mix(in srgb, var(--ring) 55%, transparent),
       0 0 28px color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+}
+
+@keyframes newyear-header-glow {
+  from {
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--ring) 18%, transparent);
+  }
+  to {
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--ring) 42%, transparent),
+      0 4px 22px color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+}
+
+@keyframes newyear-snow-twinkle {
+  from {
+    opacity: 0.55;
+    scale: 0.82;
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ring) 32%, transparent));
+  }
+  to {
+    opacity: 1;
+    scale: 1.08;
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--ring) 76%, white));
+  }
+}
+
+@keyframes vice-header-glow {
+  from {
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+  to {
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--primary) 42%, transparent),
+      0 4px 24px color-mix(in srgb, var(--secondary) 16%, transparent);
   }
 }
 
