@@ -156,7 +156,9 @@ test('legacy safety acknowledgement does not open the map before document accept
   await expect(document.locator('a[href$=".docx"]')).toHaveCount(0);
   await expect(document.locator('main > section[lang="ru"]')).toBeHidden();
   await document.getByRole('link', { name: 'Русский' }).click();
-  await expect(document.getByRole('heading', { name: 'Политика конфиденциальности Roamlet' })).toBeVisible();
+  await expect(
+    document.getByRole('heading', { name: 'Политика конфиденциальности Roamlet' }),
+  ).toBeVisible();
   expect(await document.evaluate(() => window.scrollY)).toBe(0);
   await expect(document.locator('main > section[lang="en"]')).toBeHidden();
   await document.setViewportSize({ width: 320, height: 580 });
@@ -167,7 +169,9 @@ test('legacy safety acknowledgement does not open the map before document accept
     return window.scrollY;
   });
   expect(scrollBeforeSwitch).toBe(180);
-  await document.getByRole('link', { name: 'English' }).evaluate((link: HTMLAnchorElement) => link.click());
+  await document
+    .getByRole('link', { name: 'English' })
+    .evaluate((link: HTMLAnchorElement) => link.click());
   await expect(document.getByRole('heading', { name: 'Roamlet Privacy policy' })).toBeVisible();
   expect(await document.evaluate(() => window.scrollY)).toBe(scrollBeforeSwitch);
   await document.close();
@@ -175,6 +179,53 @@ test('legacy safety acknowledgement does not open the map before document accept
   const mapRequest = page.waitForRequest('**/__fixtures__/map-style.json');
   await acceptDocuments(dialog);
   await mapRequest;
+});
+
+test('legal documents keep a readable layout across languages, themes and narrow screens', async ({
+  page,
+}) => {
+  for (const path of ['terms', 'privacy']) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(`/legal/${path}.html#en`);
+    const document = page.locator('main > section:visible');
+    await expect(document).toHaveCount(1);
+    await expect(document.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(document.locator('.document-heading')).toBeVisible();
+    await expect(document.locator('h2').first()).toBeVisible();
+    await expect(page.locator('link[href="legal.css"]')).toHaveCount(1);
+
+    const lightBackground = await page
+      .locator('body')
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const darkBackground = await page
+      .locator('body')
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(darkBackground).not.toBe(lightBackground);
+    await expect(document).toBeVisible();
+
+    await page.getByRole('link', { name: 'Русский' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 580 });
+    expect(await page.locator('html').evaluate((element) => element.scrollWidth)).toBe(320);
+    const layout = await page.locator('main > section:visible').evaluate((element) => {
+      const card = element.getBoundingClientRect();
+      const headingElement = element.querySelector('.document-heading');
+      if (!headingElement) throw new Error('Missing document heading');
+      const heading = headingElement.getBoundingClientRect();
+      return {
+        cardLeft: card.left,
+        cardRight: card.right,
+        headingLeft: heading.left,
+        headingRight: heading.right,
+      };
+    });
+    expect(layout.cardLeft).toBeGreaterThanOrEqual(0);
+    expect(layout.cardRight).toBeLessThanOrEqual(320);
+    expect(layout.headingLeft).toBeGreaterThanOrEqual(layout.cardLeft);
+    expect(layout.headingRight).toBeLessThanOrEqual(layout.cardRight);
+  }
 });
 
 test('failed storage does not trap the current opening', async ({ page }) => {
