@@ -56,9 +56,9 @@
 }
 
 .onboarding-story-safety .onboarding-art {
-  align-self: center;
+  align-self: start;
+  margin-block-start: clamp(56px, 10vh, 80px);
   height: clamp(240px, 40dvh, 318px);
-  transform: translateY(-clamp(24px, 8vh, 64px));
 }
 
 .onboarding-art > svg {
@@ -481,12 +481,11 @@
   }
 
   .onboarding-art {
-    height: clamp(116px, 22dvh, 176px);
+    height: clamp(104px, 20dvh, 168px);
   }
 
   .onboarding-story-safety .onboarding-art {
-    height: clamp(116px, 22dvh, 176px);
-    transform: none;
+    height: clamp(104px, 20dvh, 168px);
   }
 
   .onboarding-story-safety .onboarding-copy h3 {
@@ -520,6 +519,53 @@
   .onboarding-art,
   .onboarding-notice svg {
     display: none;
+  }
+
+  .onboarding-story-safety .onboarding-copy h3 {
+    margin-block-end: 0;
+    font-size: 0.95rem;
+    line-height: 1.1;
+  }
+
+  .onboarding-story-safety .onboarding-notice {
+    padding: 2px 6px;
+  }
+
+  .onboarding-story-safety .onboarding-notice p {
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+
+  .onboarding-story-safety .onboarding-legal {
+    gap: 3px;
+    margin-block-start: 4px;
+  }
+
+  .onboarding-story-safety .onboarding-map-disclosure {
+    margin-block-start: 0;
+    font-size: 0.7rem;
+    line-height: 1.2;
+  }
+
+  .onboarding-story-safety .onboarding-legal-links {
+    margin-block-end: 0;
+    gap: 3px;
+  }
+
+  .onboarding-story-safety .onboarding-legal-links a {
+    min-height: 40px;
+    padding: 3px 8px;
+    font-size: 0.75rem;
+  }
+
+  .onboarding-dialog .dialog-body .onboarding-consent {
+    min-height: 40px;
+    padding: 4px 8px;
+  }
+
+  .onboarding-story-safety .onboarding-consent span {
+    font-size: 0.75rem;
+    line-height: 1.2;
   }
 }
 

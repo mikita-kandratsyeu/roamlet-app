@@ -53,6 +53,7 @@ for (const language of ['en', 'ru']) {
       await expect(confirm).toBeFocused();
       await expect(confirm).toBeDisabled();
       await expect(dialog.getByRole('button')).toHaveCount(1);
+      const viewport = page.viewportSize()!;
       if (testInfo.project.name === 'desktop') {
         const [art, safetyHeading, notice] = await Promise.all([
           dialog.locator('.onboarding-art').boundingBox(),
@@ -68,6 +69,50 @@ for (const language of ['en', 'ru']) {
           const bounds = await link.boundingBox();
           expect(bounds!.height).toBeGreaterThanOrEqual(44);
         }
+      } else if (viewport.height <= 480) {
+        const bodyBounds = await dialog.locator('.dialog-body').boundingBox();
+        const footerBounds = await dialog.locator('.dialog-footer').boundingBox();
+        const layout = await dialog.evaluate((element) => {
+          const consentBounds = Array.from(element.querySelectorAll('.onboarding-consent')).map(
+            (consent) => consent.getBoundingClientRect(),
+          );
+          const checkboxBounds = Array.from(element.querySelectorAll('.onboarding-consent input'))
+            .map((input) => input.getBoundingClientRect())
+            .map((box, index) =>
+              Math.abs(
+                box.top +
+                  box.height / 2 -
+                  (consentBounds[index].top + consentBounds[index].height / 2),
+              ),
+            );
+          const body = element.querySelector('.dialog-body');
+          if (!body) throw new Error('Missing onboarding body');
+          return {
+            checkboxOffsets: checkboxBounds,
+          };
+        });
+        await dialog.locator('.onboarding-consent').last().scrollIntoViewIfNeeded();
+        const scrollLayout = await dialog.evaluate((element) => {
+          const body = element.querySelector('.dialog-body');
+          const footer = element.querySelector('.dialog-footer');
+          const consent = element.querySelector('.onboarding-consent:nth-of-type(2)');
+          if (!body || !footer || !consent) throw new Error('Missing onboarding scroll region');
+          const bodyBounds = body.getBoundingClientRect();
+          const consentBounds = consent.getBoundingClientRect();
+          const footerBounds = footer.getBoundingClientRect();
+          return {
+            bodyScrollable: body.scrollHeight > body.clientHeight,
+            consentVisible:
+              consentBounds.top >= bodyBounds.top && consentBounds.bottom <= bodyBounds.bottom,
+            footerVisible: footerBounds.bottom <= window.innerHeight,
+          };
+        });
+        expect(footerBounds!.y).toBeGreaterThan(bodyBounds!.y);
+        expect(footerBounds!.y + footerBounds!.height).toBeLessThanOrEqual(viewport.height);
+        expect(scrollLayout.bodyScrollable).toBe(true);
+        expect(scrollLayout.consentVisible).toBe(true);
+        expect(scrollLayout.footerVisible).toBe(true);
+        expect(layout.checkboxOffsets.every((offset) => offset <= 1)).toBe(true);
       }
       for (const checkbox of [acceptTerms, readPrivacy]) {
         const layout = await checkbox.evaluate((input) => {
@@ -97,7 +142,6 @@ for (const language of ['en', 'ru']) {
       await expect(confirm).toBeFocused();
       const bounds = await dialog.boundingBox();
       const buttonBounds = await confirm.boundingBox();
-      const viewport = page.viewportSize()!;
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
       expect(bounds!.y).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
