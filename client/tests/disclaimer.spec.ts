@@ -53,6 +53,22 @@ for (const language of ['en', 'ru']) {
       await expect(confirm).toBeFocused();
       await expect(confirm).toBeDisabled();
       await expect(dialog.getByRole('button')).toHaveCount(1);
+      if (testInfo.project.name === 'desktop') {
+        const [art, safetyHeading, notice] = await Promise.all([
+          dialog.locator('.onboarding-art').boundingBox(),
+          dialog.getByRole('heading', { name: 'Plan with care' }).boundingBox(),
+          dialog.getByRole('note').boundingBox(),
+        ]);
+        expect(art).not.toBeNull();
+        expect(safetyHeading).not.toBeNull();
+        expect(notice).not.toBeNull();
+        expect(art!.y - safetyHeading!.y).toBeLessThanOrEqual(110);
+        expect(notice!.y).toBeGreaterThan(safetyHeading!.y + safetyHeading!.height);
+        for (const link of await dialog.locator('.onboarding-legal-links a').all()) {
+          const bounds = await link.boundingBox();
+          expect(bounds!.height).toBeGreaterThanOrEqual(44);
+        }
+      }
       for (const checkbox of [acceptTerms, readPrivacy]) {
         const layout = await checkbox.evaluate((input) => {
           const label = input.closest('label')!;

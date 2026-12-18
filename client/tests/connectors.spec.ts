@@ -550,7 +550,7 @@ test('route chat leaves the map available and retains messages when collapsed', 
   await expect(chat.getByRole('log')).toBeEmpty();
   await expect(map).toBeInViewport();
   await chooseSetting(page, 'Dark');
-  await chooseSetting(page, 'Welcome to Vice City', 'button');
+  await chooseSetting(page, 'Vice City', 'button');
   await chooseSetting(page, 'Русский');
   const russianChat = page.getByRole('complementary', { name: 'Чат о маршруте' });
   const privacy = russianChat.getByText('Приватность', { exact: true });

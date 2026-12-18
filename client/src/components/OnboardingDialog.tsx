@@ -137,7 +137,7 @@ export function OnboardingDialog({
         </div>
       }
     >
-      <div className="onboarding-story">
+      <div className={`onboarding-story${safety ? ' onboarding-story-safety' : ''}`}>
         <div
           className="onboarding-art"
           data-scene={safety ? 'safety' : index}

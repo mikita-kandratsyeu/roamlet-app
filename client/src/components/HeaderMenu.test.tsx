@@ -257,7 +257,7 @@ it('toggles visual styles exclusively without leaving settings', async () => {
   await ui.openSettings();
   const { user } = ui;
   const newYear = screen.getByRole('button', { name: 'New Year' });
-  const vice = screen.getByRole('button', { name: 'Welcome to Vice City' });
+  const vice = screen.getByRole('button', { name: 'Vice City' });
   const cobalt = screen.getByRole('button', { name: 'Cobalt' });
   expect(newYear).toHaveAttribute('aria-pressed', 'false');
   await user.click(newYear);
