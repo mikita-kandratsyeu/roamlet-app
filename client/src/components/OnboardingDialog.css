@@ -58,7 +58,7 @@
 .onboarding-story-safety .onboarding-art {
   align-self: center;
   height: clamp(240px, 40dvh, 318px);
-  translate: 0 -clamp(16px, 5vh, 40px);
+  transform: translateY(-clamp(24px, 8vh, 64px));
 }
 
 .onboarding-art > svg {
@@ -486,7 +486,7 @@
 
   .onboarding-story-safety .onboarding-art {
     height: clamp(116px, 22dvh, 176px);
-    translate: none;
+    transform: none;
   }
 
   .onboarding-story-safety .onboarding-copy h3 {
