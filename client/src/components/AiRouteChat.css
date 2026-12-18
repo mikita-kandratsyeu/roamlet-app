@@ -378,6 +378,10 @@
   margin-block-start: 0;
 }
 
+.route-chat-answer > .sr-only:first-child + :not(.sr-only) {
+  margin-block-start: 0;
+}
+
 .route-chat-answer > :last-child {
   margin-block-end: 0;
 }
