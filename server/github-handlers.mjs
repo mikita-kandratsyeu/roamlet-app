@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { isUnencryptedBackup, UNENCRYPTED_BACKUP_PREFIX } from '../shared/backup-metadata.mjs';
-import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
+import { createRequestLogger, requestLogger, setRequestId } from './request-logging.mjs';
 import {
   createGithubClient,
   fileEntry,
@@ -65,11 +65,13 @@ export function createGithubHandler({
   fetcher = globalThis.fetch,
   now = Date.now,
   timeoutMs,
-  logger = connectorLogger,
+  logger = requestLogger,
 } = {}) {
   const client = createGithubClient(fetcher);
   return async function githubHandler(req, res) {
+    const requestId = setRequestId(res);
     const started = performance.now();
+    const log = createRequestLogger({ logger, requestId, started });
     headers(res);
     const lifetime = requestLifetime(req, res, timeoutMs);
     let config;
@@ -329,16 +331,15 @@ export function createGithubHandler({
       return json(res, 200, { backup: entry });
     } catch (error) {
       const safe = error instanceof GithubError ? error : new GithubError();
-      logConnectorFailure(
-        logger,
-        'github',
-        actionName,
-        callback ? callbackStage : 'request',
-        callback ? callbackReason : 'failed',
-        safe,
-        safe.status,
-        started,
-      );
+      log({
+        subsystem: 'connector',
+        provider: 'github',
+        action: actionName,
+        stage: callback ? callbackStage : 'request',
+        reason: callback ? callbackReason : 'failed',
+        code: safe.code,
+        status: safe.status,
+      });
       if (callback) {
         if (config) res.setHeader('Set-Cookie', cookie(config, 'state', '', 0));
         return redirect(res, '/?connectors=github&github=error');

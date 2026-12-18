@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { validPlaceQuery } from '../shared/ai-chat.mjs';
-import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
+import { createRequestLogger, requestLogger, setRequestId } from './request-logging.mjs';
 import { routingApiKey } from './routing-config.mjs';
 import { RequestError } from './routing-contract.mjs';
 import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
@@ -113,13 +113,23 @@ export async function readProviderJson(response, signal) {
 export function createPlaceSearchHandler({
   fetcher = (...args) => globalThis.fetch(...args),
   getApiKey = routingApiKey,
-  logger = connectorLogger,
+  logger = requestLogger,
   timeout = 15_000,
 } = {}) {
   return async (req, res) => {
+    const requestId = setRequestId(res);
     const started = performance.now();
+    const log = createRequestLogger({ logger, requestId, started });
     const fail = (status, code, message, stage = 'request') => {
-      logConnectorFailure(logger, 'ors', 'place-search', stage, code, { code }, status, started);
+      log({
+        subsystem: 'connector',
+        provider: 'ors',
+        action: 'place-search',
+        stage,
+        reason: code,
+        code,
+        status,
+      });
       return reply(res, status, { error: { code, message } });
     };
     const invalid = 'Invalid place search request.';

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
+import { createRequestLogger, requestLogger, setRequestId } from './request-logging.mjs';
 import { headers, json, redirect, requestLifetime, sameOrigin } from './github-http.mjs';
 import { object } from './google-drive-client.mjs';
 import {
@@ -62,11 +62,13 @@ export function createGoogleCalendarHandler({
   fetcher = globalThis.fetch,
   now = Date.now,
   timeoutMs,
-  logger = connectorLogger,
+  logger = requestLogger,
 } = {}) {
   const client = createGoogleCalendarClient(fetcher);
   return async function googleCalendarHandler(req, res) {
+    const requestId = setRequestId(res);
     const started = performance.now();
+    const log = createRequestLogger({ logger, requestId, started });
     headers(res);
     const lifetime = requestLifetime(req, res, timeoutMs);
     let config;
@@ -225,16 +227,15 @@ export function createGoogleCalendarHandler({
       );
     } catch (error) {
       const safe = error instanceof ConnectorError ? error : new ConnectorError();
-      logConnectorFailure(
-        logger,
-        'google-calendar',
-        actionName,
+      log({
+        subsystem: 'connector',
+        provider: 'google-calendar',
+        action: actionName,
         stage,
-        'failed',
-        safe,
-        safe.status,
-        started,
-      );
+        reason: 'failed',
+        code: safe.code,
+        status: safe.status,
+      });
       if (callback) {
         if (config) setCookies(cookie(config, 'state', '', 0));
         return redirect(res, '/?connectors=google-calendar&calendar=error');

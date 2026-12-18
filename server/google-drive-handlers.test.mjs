@@ -178,6 +178,7 @@ async function invoke(
   };
   onResponse?.(res, req);
   await handler(req, res);
+  assert.match(responseHeaders['x-request-id'], /^[\da-f-]{36}$/);
   assert.equal(responseHeaders['cache-control'], 'no-store');
   assert.equal(responseHeaders['referrer-policy'], 'no-referrer');
   assert.equal(responseHeaders['x-content-type-options'], 'nosniff');
@@ -1354,7 +1355,9 @@ test('connector failure logs are safe, success produces no logs, logger errors a
   assert.equal(result.status, 502);
   assert.equal(logs.length, 1);
   const entry = logs[0];
-  assert.equal(entry.event, 'connector_failure');
+  assert.equal(entry.event, 'api_failure');
+  assert.equal(entry.subsystem, 'connector');
+  assert.equal(entry.requestId, result.headers['x-request-id']);
   assert.equal(entry.provider, 'google-drive');
   assert.equal(entry.action, 'list');
   assert.equal(entry.stage, 'request');
@@ -1414,7 +1417,9 @@ test('callback failure logs include stage and reason', async () => {
   assert.ok(String(result.headers.location).includes('google=error'));
   assert.equal(logs.length, 1);
   const entry = logs[0];
-  assert.equal(entry.event, 'connector_failure');
+  assert.equal(entry.event, 'api_failure');
+  assert.equal(entry.subsystem, 'connector');
+  assert.equal(entry.requestId, result.headers['x-request-id']);
   assert.equal(entry.provider, 'google-drive');
   assert.equal(entry.action, 'callback');
   assert.equal(entry.stage, 'state');

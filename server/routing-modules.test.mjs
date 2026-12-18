@@ -157,6 +157,7 @@ test('both endpoints log only sanitized failure metadata and never successes', a
   });
   assert.equal(rejectedConfig.statusCode, 405);
   assert.equal(rejectedConfig.headers.allow, 'GET');
+  assert.match(rejectedConfig.headers['x-request-id'], /^[\da-f-]{36}$/);
   const forbiddenConfig = await invoke(handlers.configHandler, {
     method: 'GET',
     headers: { 'sec-fetch-site': 'cross-site', authorization: 'injected-key' },
@@ -171,11 +172,11 @@ test('both endpoints log only sanitized failure metadata and never successes', a
   assert.equal(failedRoute.statusCode, 503);
   assert.equal(failedRoute.data.error.code, 'UPSTREAM_RATE_LIMITED');
   assert.equal(logs.length, 4);
-  for (const [index, status, category, event] of [
-    [0, 405, 'invalid_request', 'routing_config_request'],
-    [1, 403, 'invalid_request', 'routing_config_request'],
-    [2, 405, 'invalid_request', 'routing_request'],
-    [3, 503, 'upstream_rate_limited', 'routing_request'],
+  for (const [index, status, category] of [
+    [0, 405, 'invalid_request'],
+    [1, 403, 'invalid_request'],
+    [2, 405, 'invalid_request'],
+    [3, 503, 'upstream_rate_limited'],
   ]) {
     const entry = logs[index];
     assert.deepEqual(Object.keys(entry), [
@@ -183,9 +184,11 @@ test('both endpoints log only sanitized failure metadata and never successes', a
       'requestId',
       'durationMs',
       'status',
+      'subsystem',
       'category',
     ]);
-    assert.equal(entry.event, event);
+    assert.equal(entry.event, 'api_failure');
+    assert.equal(entry.subsystem, 'routing');
     assert.match(entry.requestId, /^[\da-f-]{36}$/);
     assert.ok(Number.isInteger(entry.durationMs) && entry.durationMs >= 0);
     assert.equal(entry.status, status);

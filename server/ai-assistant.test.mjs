@@ -43,6 +43,7 @@ async function request(handler, body, overrides = {}) {
     json = JSON.parse(value);
   };
   await handler(req, res);
+  assert.match(headers['X-Request-Id'], /^[\da-f-]{36}$/);
   return { status: res.statusCode, headers, body: json, events };
 }
 
@@ -1050,9 +1051,7 @@ test('an explicit placement question retains the quoted stop when the model only
     language: 'ru',
     summary: null,
     pointCount: 2,
-    messages: [
-      { role: 'user', content: 'Add «North Harbor», but first ask where to place it.' },
-    ],
+    messages: [{ role: 'user', content: 'Add «North Harbor», but first ask where to place it.' }],
   };
   const result = await request(handler, chat);
   assert.deepEqual(result.body.answer, {
@@ -1337,6 +1336,7 @@ test('AI proxy reports known failure categories without exposing credentials or 
     const result = await request(handler, review);
     assert.equal(result.status, status);
     assert.equal(result.body.error.code, code);
+    assert.equal(logs.at(-1).requestId, result.headers['X-Request-Id']);
     assert.ok(!JSON.stringify(result).includes(key));
   }
   response = new Response('a'.repeat(32_769));
@@ -1345,6 +1345,17 @@ test('AI proxy reports known failure categories without exposing credentials or 
   assert.deepEqual(
     logs.map((entry) => entry.code),
     ['auth', 'not-found', 'quota', 'unavailable'],
+  );
+  assert.deepEqual(
+    logs.slice(0, 3).map(({ modelProvider, stage }) => [modelProvider, stage]),
+    [
+      ['openai', 'provider-response'],
+      ['openai', 'provider-response'],
+      ['openai', 'provider-response'],
+    ],
+  );
+  assert.ok(
+    logs.every((entry) => entry.event === 'api_failure' && entry.subsystem === 'connector'),
   );
 });
 

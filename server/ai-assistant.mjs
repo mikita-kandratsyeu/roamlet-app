@@ -28,7 +28,7 @@ import {
   SOCIAL_TONES,
   readSocialSuggestion,
 } from '../shared/ai-social.mjs';
-import { connectorLogger, logConnectorFailure } from './connector-logging.mjs';
+import { createRequestLogger, requestLogger, setRequestId } from './request-logging.mjs';
 import { RequestError } from './routing-contract.mjs';
 import { header, readBody, reply, sameOrigin } from './routing-http.mjs';
 import { routingApiKey } from './routing-config.mjs';
@@ -937,15 +937,19 @@ function readChatChoice(choice, chat, input, preparedPlaces) {
 export function createAiAssistantHandler({
   fetcher = (...args) => globalThis.fetch(...args),
   enabled = () => process.env.AI_ASSISTANT_ENABLED === '1',
-  logger = connectorLogger,
+  logger = requestLogger,
   timeout = 15_000,
   sessionKey = () => aiSessionKey(process.env.AI_ASSISTANT_SESSION_SECRET),
   now = Date.now,
   placeKey = routingApiKey,
 } = {}) {
   return async (req, res) => {
+    const requestId = setRequestId(res);
     const started = performance.now();
     let action = 'unknown';
+    let modelProvider;
+    let stage = 'request';
+    const log = createRequestLogger({ logger, requestId, started });
     let streaming = false;
     const acceptsNdjson = () =>
       header(req, 'accept')
@@ -967,8 +971,17 @@ export function createAiAssistantHandler({
       if (!streaming) return reply(res, status, body);
       res.end(`${JSON.stringify(body)}\n`);
     };
-    const fail = (status, code, stage = 'request') => {
-      logConnectorFailure(logger, 'ai-assistant', action, stage, code, { code }, status, started);
+    const fail = (status, code, failureStage = stage) => {
+      log({
+        subsystem: 'connector',
+        provider: 'ai-assistant',
+        modelProvider,
+        action,
+        stage: failureStage,
+        reason: code,
+        code,
+        status,
+      });
       finish(status, { error: { code, message: errors[code] } });
     };
     const progress = (event) => {
@@ -994,6 +1007,8 @@ export function createAiAssistantHandler({
     }
     if (!validRequest(input)) return fail(400, 'invalid-data');
     action = input.action;
+    if (input.action !== 'find-places' && isAllowedAiModel(input.provider, input.model))
+      modelProvider = input.provider;
     const scope = aiSessionScope(req);
     const clearSession = () => {
       if (scope) res.setHeader('Set-Cookie', aiSessionCookies(scope));
@@ -1051,6 +1066,7 @@ export function createAiAssistantHandler({
     try {
       if (res.destroyed) return;
       if (action === 'find-places') {
+        stage = 'place-search';
         const key = placeKey();
         if (!key) return fail(503, 'places-not-configured');
         const results = await Promise.all(
@@ -1074,8 +1090,9 @@ export function createAiAssistantHandler({
           ? 'Compare these two time scenarios.'
           : 'Review this route plan.';
       const tools = chat ? chatTools(input) : new Map();
-      const requestProvider = (messages, withTools) =>
-        fetcher(ENDPOINTS[input.provider], {
+      const requestProvider = (messages, withTools) => {
+        stage = 'provider-request';
+        return fetcher(ENDPOINTS[input.provider], {
           method: 'POST',
           headers: { Authorization: authorization, 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1129,16 +1146,20 @@ export function createAiAssistantHandler({
           redirect: 'error',
           signal,
         });
-      const readChoice = (providerResponse) =>
-        readProviderJson(providerResponse, signal).then((data) => data?.choices?.[0]);
+      };
+      const readChoice = (providerResponse) => {
+        stage = 'provider-response';
+        return readProviderJson(providerResponse, signal).then((data) => data?.choices?.[0]);
+      };
       const providerFailure = (response) => {
         void response.body?.cancel().catch(() => {});
         if (response.status === 401 || response.status === 403)
-          return fail(401, 'auth', 'provider');
+          return fail(401, 'auth', 'provider-response');
         if (response.status === 429 || (input.provider !== 'openai' && response.status === 402))
-          return fail(429, 'quota', 'provider');
-        if ([400, 404, 422].includes(response.status)) return fail(422, 'not-found', 'provider');
-        return fail(502, 'unavailable', 'provider');
+          return fail(429, 'quota', 'provider-response');
+        if ([400, 404, 422].includes(response.status))
+          return fail(422, 'not-found', 'provider-response');
+        return fail(502, 'unavailable', 'provider-response');
       };
       const response = await requestProvider(
         social ? socialMessages(input.language, input.facts) : null,
@@ -1152,7 +1173,7 @@ export function createAiAssistantHandler({
       if (chat && (choice?.finish_reason === 'tool_calls' || choice?.message?.tool_calls)) {
         const calls = readToolCalls(choice.message?.tool_calls, tools);
         if (!calls || choice.finish_reason !== 'tool_calls')
-          return fail(502, 'invalid-chat', 'provider');
+          return fail(502, 'invalid-chat', 'provider-response');
         const results = calls.map(({ id, function: fn, run }) => {
           const result = run(parseModelObject(fn.arguments));
           if (fn.name === 'prepare_place_search' && result) preparedPlaces = result.places;
@@ -1216,7 +1237,7 @@ export function createAiAssistantHandler({
           )
             result.answer.planUnavailable = true;
         }
-        if (!result.answer) return fail(502, result.error ?? 'invalid-chat', 'provider');
+        if (!result.answer) return fail(502, result.error ?? 'invalid-chat', 'provider-response');
         return finish(200, { answer: result.answer });
       }
       const text = choice?.message?.content;
@@ -1225,21 +1246,21 @@ export function createAiAssistantHandler({
           choice?.finish_reason !== 'length' && typeof text === 'string' && text.length <= MAX_TEXT
             ? readSocialSuggestion(parseModelObject(text), input.facts)
             : null;
-        if (!suggestion) return fail(502, 'invalid-social', 'provider');
+        if (!suggestion) return fail(502, 'invalid-social', 'provider-response');
         return reply(res, 200, { suggestion });
       }
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
-        return fail(502, detailed ? 'invalid-review' : 'unavailable', 'provider');
+        return fail(502, detailed ? 'invalid-review' : 'unavailable', 'provider-response');
       }
       if (comparing) {
-        if (text.length > 1200) return fail(502, 'unavailable', 'provider');
+        if (text.length > 1200) return fail(502, 'unavailable', 'provider-response');
         const explanation = normalizeComparisonDurations(text.trim(), input.language);
-        if (explanation.length > 1200) return fail(502, 'unavailable', 'provider');
+        if (explanation.length > 1200) return fail(502, 'unavailable', 'provider-response');
         return reply(res, 200, { explanation });
       }
       if (detailed) {
         const review = readStructuredReview(text);
-        if (!review) return fail(502, 'invalid-review', 'provider');
+        if (!review) return fail(502, 'invalid-review', 'provider-response');
         return reply(res, 200, { review });
       }
       if (!check) return reply(res, 200, { text: text.trim() });
@@ -1274,11 +1295,9 @@ export function createAiAssistantHandler({
       if (disconnected.signal.aborted) return;
       if (action === 'find-places') {
         disconnected.abort();
-        return fail(deadline.aborted ? 504 : 502, 'places-unavailable', 'provider');
+        return fail(deadline.aborted ? 504 : 502, 'places-unavailable', 'place-search');
       }
-      return deadline.aborted
-        ? fail(504, 'timeout', 'provider')
-        : fail(502, 'unavailable', 'provider');
+      return deadline.aborted ? fail(504, 'timeout', stage) : fail(502, 'unavailable', stage);
     } finally {
       res.removeListener('close', onClose);
     }

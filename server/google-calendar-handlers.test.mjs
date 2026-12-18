@@ -138,6 +138,7 @@ async function invoke(
     res.writableEnded = true;
   };
   await handler(req, res);
+  assert.match(out['x-request-id'], /^[\da-f-]{36}$/);
   assert.equal(out['cache-control'], 'no-store');
   assert.equal(out['referrer-policy'], 'no-referrer');
   assert.equal(out['x-content-type-options'], 'nosniff');
@@ -557,7 +558,9 @@ test('provider errors are safe, bounded and metadata-only; no retries on permiss
     const fx = fixture({
       insert: () => new Response(JSON.stringify({ secret: TOKEN, contents: event() }), { status }),
     });
-    error(await publish(fx), code, expected);
+    const result = await publish(fx);
+    error(result, code, expected);
+    assert.equal(fx.logs.at(-1).requestId, result.headers['x-request-id']);
     assert.equal(fx.calls.filter((call) => call.key === 'insert').length, 1);
     assert.ok(!JSON.stringify(fx.logs).includes(event().summary));
     assert.ok(!JSON.stringify(fx.logs).includes(TOKEN));

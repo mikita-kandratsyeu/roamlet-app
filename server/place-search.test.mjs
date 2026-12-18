@@ -26,6 +26,7 @@ async function request(handler, body, headers = {}) {
     },
     res,
   );
+  assert.match(responseHeaders.get('X-Request-Id'), /^[\da-f-]{36}$/);
   return { status: res.statusCode, headers: responseHeaders, result };
 }
 
@@ -182,5 +183,6 @@ test('rejects foreign origins and extra route data before reaching the provider'
   const unavailable = await request(handler, { query });
   assert.equal(unavailable.status, 503);
   assert.equal(unavailable.result.error.code, 'places-not-configured');
+  assert.equal(logs.at(-1).requestId, unavailable.headers.get('X-Request-Id'));
   assert.doesNotMatch(JSON.stringify(logs), /Private query/);
 });

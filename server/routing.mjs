@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { performance } from 'node:perf_hooks';
+import { createRequestLogger, setRequestId } from './request-logging.mjs';
 import { createOrsClient } from './ors-client.mjs';
 import { RequestError, validateBody } from './routing-contract.mjs';
 import { routingApiKey } from './routing-config.mjs';
@@ -13,29 +12,20 @@ const ROUTE_FAILURE_CATEGORIES = new Set([
   'upstream_timeout',
 ]);
 
-function logFailure(logger, event, requestId, started, res, category) {
+function logFailure(log, res, category) {
   if (res.statusCode < 400 || !Number.isInteger(res.statusCode)) return;
-  try {
-    logger({
-      event,
-      requestId,
-      durationMs: Math.round(performance.now() - started),
-      status: res.statusCode,
-      category,
-    });
-  } catch {
-    // Observability must not change the API response.
-  }
+  log({ subsystem: 'routing', status: res.statusCode, category });
 }
 
 export function createRoutingHandlers({
   getApiKey = routingApiKey,
   requestRoute = createOrsClient(),
-  logger = (entry) => console.info(JSON.stringify(entry)),
+  logger,
 } = {}) {
   async function configHandler(req, res) {
-    const requestId = randomUUID();
+    const requestId = setRequestId(res);
     const started = performance.now();
+    const log = createRequestLogger({ logger, requestId, started });
     let category = 'invalid_request';
     try {
       if (!sameOrigin(req)) return failure(res, 403);
@@ -48,15 +38,15 @@ export function createRoutingHandlers({
       category = 'internal_failure';
       return failure(res, 502);
     } finally {
-      logFailure(logger, 'routing_config_request', requestId, started, res, category);
+      logFailure(log, res, category);
     }
   }
 
   async function routeHandler(req, res) {
-    const requestId = randomUUID();
+    const requestId = setRequestId(res);
     const started = performance.now();
+    const log = createRequestLogger({ logger, requestId, started });
     let category = 'invalid_request';
-    res.setHeader('X-Request-Id', requestId);
     try {
       if (!sameOrigin(req)) return failure(res, 403);
       if (req.method !== 'POST') {
@@ -90,7 +80,7 @@ export function createRoutingHandlers({
       category = 'internal_failure';
       return failure(res, 502);
     } finally {
-      logFailure(logger, 'routing_request', requestId, started, res, category);
+      logFailure(log, res, category);
     }
   }
 
