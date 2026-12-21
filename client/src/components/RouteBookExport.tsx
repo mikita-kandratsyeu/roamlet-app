@@ -89,11 +89,13 @@ export function RouteBookExport({
   route,
   personalTime,
   onPrint,
+  printMapInColor = false,
   showToolbar = true,
 }: {
   route: PlannedRoute;
   personalTime?: PersonalTimeOptions;
   onPrint: () => void;
+  printMapInColor?: boolean;
   showToolbar?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -198,7 +200,9 @@ export function RouteBookExport({
       return (
         <time dateTime={value}>
           {clock.format(new Date(`${value}:00Z`))}
-          {offset != null ? ` ${formatUtcOffset(offset)}` : ''}
+          {offset != null && (
+            <span className="roadbook-time-offset">{formatUtcOffset(offset)}</span>
+          )}
         </time>
       );
     },
@@ -312,12 +316,18 @@ export function RouteBookExport({
         </div>
       )}
       <div className="roadbook-stage">
-        <article className="roadbook-print-sheet">
+        <article
+          className={`roadbook-print-sheet${printMapInColor ? ' roadbook-print-sheet--color-map' : ''}`}
+        >
           <header className="roadbook-header">
             <div className="roadbook-brandbar">
               <BrandMark />
               <span className="roadbook-wordmark">Roamlet</span>
               <p className="roadbook-kicker">{t('Route roadbook')}</p>
+            </div>
+            <div className="roadbook-running-header" aria-hidden="true">
+              <span>Roamlet</span>
+              <strong>{route.name.trim() || t('Untitled adventure')}</strong>
             </div>
             <div className="roadbook-title-row">
               <div className="roadbook-title-copy">
@@ -373,10 +383,17 @@ export function RouteBookExport({
 
           <section className="roadbook-section" aria-label={t('Route map')}>
             <h2>{t('Route map')}</h2>
-            <ExportRouteMap segments={route.segments} />
+            <ExportRouteMap
+              segments={route.segments}
+              waypoints={route.waypoints.map((waypoint) => waypoint.coordinate)}
+              showMapScale
+            />
           </section>
 
-          <section className="roadbook-section" aria-label={t('Elevation profile')}>
+          <section
+            className="roadbook-section roadbook-elevation-section"
+            aria-label={t('Elevation profile')}
+          >
             <h2>{t('Elevation profile')}</h2>
             {hasElevation && elevation ? (
               <>
@@ -556,12 +573,18 @@ export function RouteBookExport({
                         }`}
                         aria-hidden="true"
                       >
-                        {waypoint.stopKind ? <StopIcon kind={waypoint.stopKind} /> : index + 1}
+                        {index + 1}
                       </span>
                       <div className="roadbook-stop-content">
                         <p className="roadbook-stop-role">
                           {role}
-                          {waypoint.stopKind && ` · ${t(stopLabels[waypoint.stopKind])}`}
+                          {waypoint.stopKind && (
+                            <>
+                              {' · '}
+                              {t(stopLabels[waypoint.stopKind])}
+                              <StopIcon kind={waypoint.stopKind} />
+                            </>
+                          )}
                         </p>
                         <h3>{waypoint.name.trim() || coordinates(waypoint.coordinate)}</h3>
                         {waypoint.name.trim() && (

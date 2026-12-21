@@ -10,7 +10,19 @@ import { generateRouteCard } from '../services/routeCard';
 vi.mock('../services/routeCard', () => ({ generateRouteCard: vi.fn() }));
 
 vi.mock('./ExportRouteMap', () => ({
-  ExportRouteMap: () => <figure aria-label="Route map preview" />,
+  ExportRouteMap: ({
+    waypoints = [],
+    showMapScale = false,
+  }: {
+    waypoints?: unknown[];
+    showMapScale?: boolean;
+  }) => (
+    <figure
+      aria-label="Route map preview"
+      data-waypoint-count={waypoints.length}
+      data-map-scale={showMapScale}
+    />
+  ),
 }));
 
 const route: PlannedRoute = {
@@ -94,9 +106,18 @@ describe('ExportDialog', () => {
     render(<ExportDialog route={snapshot} onDownload={onDownload} onClose={vi.fn()} />);
     await chooseExportFormat(user, 'Roadbook');
     expect(screen.getByRole('article')).toBeVisible();
-    expect(within(screen.getByRole('article')).getByRole('heading', { name: 'Forest walk' })).toBeVisible();
+    expect(
+      within(screen.getByRole('article')).getByRole('heading', { name: 'Forest walk' }),
+    ).toBeVisible();
     expect(screen.getByRole('figure', { name: 'Route map preview' })).toBeVisible();
+    expect(screen.getByRole('figure', { name: 'Route map preview' })).toHaveAttribute(
+      'data-waypoint-count',
+      '2',
+    );
     expect(screen.getByRole('img', { name: 'Elevation profile from 600 to 630 m' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Elevation profile' })).toHaveClass(
+      'roadbook-elevation-section',
+    );
     expect(screen.getByText('Trailhead')).toBeVisible();
     expect(screen.getByText('Shelter')).toBeVisible();
     expect(screen.getByText('Pause: 10 min')).toBeVisible();
@@ -107,11 +128,15 @@ describe('ExportDialog', () => {
     expect(
       screen.getByText('Pace from original time', { selector: 'dt' }).nextElementSibling,
     ).toHaveTextContent('74.4 km/h');
-    expect(screen.getByText('Total pauses', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
-      '10 min',
-    );
+    expect(
+      screen.getByText('Total pauses', { selector: 'dt' }).nextElementSibling,
+    ).toHaveTextContent('10 min');
     expect(screen.getByText('Set a local departure time to print arrivals.')).toBeVisible();
     expect(document.body).toHaveClass('roamlet-roadbook-printing');
+    const colorMapToggle = screen.getByRole('checkbox', { name: 'Print map in color' });
+    expect(colorMapToggle).not.toBeChecked();
+    await user.click(colorMapToggle);
+    expect(screen.getByRole('article')).toHaveClass('roadbook-print-sheet--color-map');
     await user.click(screen.getByRole('button', { name: 'Print roadbook' }));
     expect(print).toHaveBeenCalledOnce();
     expect(onDownload).not.toHaveBeenCalled();
@@ -137,13 +162,20 @@ describe('ExportDialog', () => {
         return 0;
       },
     };
-    vi.stubGlobal('open', vi.fn(() => popup));
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => popup),
+    );
     render(<ExportDialog route={route} onDownload={vi.fn()} onClose={vi.fn()} />);
     await chooseExportFormat(user, 'Roadbook');
+    await user.click(screen.getByRole('checkbox', { name: 'Print map in color' }));
     await user.click(screen.getByRole('button', { name: 'Print roadbook' }));
     expect(print).toHaveBeenCalledOnce();
     expect(popup.document.write).toHaveBeenCalledWith(
       expect.stringContaining('class="roamlet-roadbook-printing"'),
+    );
+    expect(popup.document.write).toHaveBeenCalledWith(
+      expect.stringContaining('roadbook-print-sheet--color-map'),
     );
     vi.unstubAllGlobals();
   });
@@ -172,11 +204,13 @@ describe('ExportDialog', () => {
       />,
     );
     await chooseExportFormat(user, 'Roadbook');
-    expect(screen.getByText('Start · Water stop')).toBeVisible();
-    expect(screen.getByText('Start · Water stop').closest('li')?.querySelector('svg')).not.toBeNull();
+    const stopRole = screen.getByText(/Start/).closest('.roadbook-stop-role');
+    expect(stopRole).toHaveTextContent('Start');
+    expect(stopRole?.querySelector('svg')).not.toBeNull();
     const timeFor = (label: string) =>
       screen.getByText(label, { selector: 'dt' }).nextElementSibling?.querySelector('time');
     expect(timeFor('Departure')).toHaveAttribute('datetime', '2026-06-01T08:00');
+    expect(timeFor('Departure')?.querySelector('.roadbook-time-offset')).toHaveTextContent(/^UTC/);
     expect(timeFor('Finish')).toHaveAttribute('datetime', '2026-06-01T08:20');
     expect(screen.getAllByRole('time').map((item) => item.getAttribute('datetime'))).toEqual([
       '2026-06-01T08:00',
@@ -185,7 +219,9 @@ describe('ExportDialog', () => {
       '2026-06-01T08:10',
       '2026-06-01T08:20',
     ]);
-    expect(screen.queryByText('Set a local departure time to print arrivals.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Set a local departure time to print arrivals.'),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText('Your moving time')).not.toBeInTheDocument();
   });
 
@@ -253,7 +289,9 @@ describe('ExportDialog', () => {
     expect(screen.getByText('How to import into Komoot').closest('details')).not.toHaveAttribute(
       'open',
     );
-    expect(screen.getByText('How to import into Strava').closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByText('How to import into Strava').closest('details')).not.toHaveAttribute(
+      'open',
+    );
     expect(onDownload).not.toHaveBeenCalled();
   });
 
@@ -282,19 +320,28 @@ describe('ExportDialog', () => {
     expect(heroValue('Elevation loss')).toHaveTextContent('0 m');
   });
 
-  it.each(['gpx', 'openrouteservice'] as const)('shows available heights, including zero, for %s', (source) => {
-    const snapshot: PlannedRoute = {
-      ...route,
-      source,
-      ...(source === 'openrouteservice' ? { elevationSource: 'openrouteservice' as const } : {}),
-      stats: { ...route.stats, ascent: 30, descent: 0 },
-    };
-    render(<ExportDialog route={snapshot} onDownload={vi.fn()} onClose={vi.fn()} />);
-    const hero = screen.getByLabelText('Route preview').querySelector('.export-gpx-hero-stats');
-    expect(hero).toBeTruthy();
-    expect(within(hero as HTMLElement).getByText('Elevation gain', { selector: 'dt' }).nextElementSibling).toHaveTextContent('30 m');
-    expect(within(hero as HTMLElement).getByText('Elevation loss', { selector: 'dt' }).nextElementSibling).toHaveTextContent('0 m');
-  });
+  it.each(['gpx', 'openrouteservice'] as const)(
+    'shows available heights, including zero, for %s',
+    (source) => {
+      const snapshot: PlannedRoute = {
+        ...route,
+        source,
+        ...(source === 'openrouteservice' ? { elevationSource: 'openrouteservice' as const } : {}),
+        stats: { ...route.stats, ascent: 30, descent: 0 },
+      };
+      render(<ExportDialog route={snapshot} onDownload={vi.fn()} onClose={vi.fn()} />);
+      const hero = screen.getByLabelText('Route preview').querySelector('.export-gpx-hero-stats');
+      expect(hero).toBeTruthy();
+      expect(
+        within(hero as HTMLElement).getByText('Elevation gain', { selector: 'dt' })
+          .nextElementSibling,
+      ).toHaveTextContent('30 m');
+      expect(
+        within(hero as HTMLElement).getByText('Elevation loss', { selector: 'dt' })
+          .nextElementSibling,
+      ).toHaveTextContent('0 m');
+    },
+  );
 
   it.each(['missing', 'partial', 'manual', 'legacy-mapbox'] as const)(
     'does not claim elevation metrics for %s heights',
@@ -302,8 +349,26 @@ describe('ExportDialog', () => {
       const snapshot: PlannedRoute = {
         ...route,
         stats: { ...route.stats, ascent: 30, descent: 0 },
-        ...(kind === 'missing' ? { segments: [[[11, 47], [12, 48]]] } : {}),
-        ...(kind === 'partial' ? { segments: [[[11, 47, 100], [12, 48]]] } : {}),
+        ...(kind === 'missing'
+          ? {
+              segments: [
+                [
+                  [11, 47],
+                  [12, 48],
+                ],
+              ],
+            }
+          : {}),
+        ...(kind === 'partial'
+          ? {
+              segments: [
+                [
+                  [11, 47, 100],
+                  [12, 48],
+                ],
+              ],
+            }
+          : {}),
         ...(kind === 'manual' ? { source: 'manual' } : {}),
         ...(kind === 'legacy-mapbox' ? { source: 'mapbox' } : {}),
       };
@@ -374,13 +439,26 @@ describe('ExportDialog', () => {
     const summary = screen.getByText('How to import into Strava');
     await user.click(summary);
     expect(summary.closest('details')).toHaveAttribute('open');
-    expect(screen.getByText('How to import into Komoot').closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByText('How to import into Komoot').closest('details')).not.toHaveAttribute(
+      'open',
+    );
     const link = screen.getByRole('link', { name: 'Strava import instructions' });
-    expect(link).toHaveAttribute('href', 'https://support.strava.com/en-us/articles/15402061-how-do-i-create-a-route-from-a-gpx-file');
+    expect(link).toHaveAttribute(
+      'href',
+      'https://support.strava.com/en-us/articles/15402061-how-do-i-create-a-route-from-a-gpx-file',
+    );
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(screen.getByText('Import the downloaded file yourself. Roamlet does not send routes to Strava.')).toBeVisible();
-    expect(screen.getByText('These steps create a route, not a recorded activity. Strava may require a subscription for route creation.')).toBeVisible();
+    expect(
+      screen.getByText(
+        'Import the downloaded file yourself. Roamlet does not send routes to Strava.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        'These steps create a route, not a recorded activity. Strava may require a subscription for route creation.',
+      ),
+    ).toBeVisible();
     expect(onDownload).not.toHaveBeenCalled();
   });
 
@@ -428,7 +506,9 @@ describe('ExportDialog', () => {
     expect(within(dialog).getByText('Как импортировать в Komoot')).toBeVisible();
     expect(within(dialog).getByText('Как импортировать в Strava')).toBeVisible();
     const details = within(dialog).getByLabelText('Данные маршрута');
-    expect(within(details).getByText('Точки трека', { selector: 'dt' }).nextElementSibling).toHaveTextContent('2');
+    expect(
+      within(details).getByText('Точки трека', { selector: 'dt' }).nextElementSibling,
+    ).toHaveTextContent('2');
     expect(within(dialog).getByText('12,4 км')).toBeVisible();
   });
 });

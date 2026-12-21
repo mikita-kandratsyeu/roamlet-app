@@ -118,6 +118,10 @@
   border-bottom: 1px solid var(--sheet-line);
 }
 
+.roadbook-running-header {
+  display: none;
+}
+
 .roadbook-mark {
   flex: 0 0 auto;
   width: 28px;
@@ -292,6 +296,22 @@
   font-weight: 700;
 }
 
+.roadbook-time-offset {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 4px;
+  border: 1px solid #d5ded8;
+  border-radius: 4px;
+  background: #f1f4f1;
+  color: #43544a;
+  font-size: 0.72em;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.25;
+  vertical-align: 0.08em;
+  white-space: nowrap;
+}
+
 .roadbook-section {
   gap: 10px;
 }
@@ -349,7 +369,7 @@
 }
 
 .roadbook-print-sheet .export-route-map {
-  height: 280px;
+  height: 520px;
   border: 0;
   border-radius: 12px;
   background: #eef2ee;
@@ -557,8 +577,13 @@
   }
 
   .roadbook-print-sheet .export-route-map {
-    height: min(48dvh, 300px);
+    height: min(48dvh, 420px);
     min-height: 220px;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-climbs li {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
 
@@ -613,6 +638,53 @@
     overflow: visible !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-running-header {
+    position: fixed;
+    top: -12mm;
+    right: 0;
+    left: 0;
+    display: flex !important;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8mm;
+    margin: 0 0 5mm !important;
+    padding-bottom: 2mm;
+    border-bottom: 0.3mm solid #111;
+    color: #111 !important;
+    font-size: 8pt;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-running-header strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @page {
+    margin: 22mm 12mm 17mm;
+    @bottom-right {
+      content: 'Roamlet · ' counter(page);
+      color: #111;
+      font: 8pt sans-serif;
+    }
+  }
+
+  @supports (position: running(roadbook-header)) {
+    @page {
+      @top-center {
+        content: element(roadbook-header);
+      }
+    }
+
+    body.roamlet-roadbook-printing .roadbook-running-header {
+      position: running(roadbook-header);
+      top: auto;
+      right: auto;
+      left: auto;
+      margin: 0 !important;
+    }
   }
 
   body.roamlet-roadbook-printing #root,
@@ -695,13 +767,17 @@
     display: block;
     height: 3.5mm;
     margin-bottom: 5mm;
-    background: #173b30;
+    background: #111;
   }
 
   body.roamlet-roadbook-printing .roadbook-header,
   body.roamlet-roadbook-printing .roadbook-section,
   body.roamlet-roadbook-printing .roadbook-footer {
     margin-bottom: 6mm !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-running-header {
+    margin-bottom: 0 !important;
   }
 
   body.roamlet-roadbook-printing .roadbook-toolbar,
@@ -713,12 +789,21 @@
     display: none !important;
   }
 
-  body.roamlet-roadbook-printing .roadbook-header,
   body.roamlet-roadbook-printing .roadbook-notes,
-  body.roamlet-roadbook-printing .roadbook-section:has(.export-route-map),
-  body.roamlet-roadbook-printing .roadbook-section:has(.roadbook-elevation-chart),
-  body.roamlet-roadbook-printing .roadbook-climbs li {
+  body.roamlet-roadbook-printing .roadbook-section:has(.export-route-map) {
+    break-inside: auto;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-elevation-section {
+    break-before: page;
+    page-break-before: always;
     break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-section > h2 {
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   body.roamlet-roadbook-printing .roadbook-header h1 {
@@ -809,6 +894,15 @@
     text-align: right !important;
   }
 
+  body.roamlet-roadbook-printing .roadbook-time-offset {
+    padding: 0.3mm 1mm;
+    border-color: #555 !important;
+    border-radius: 1mm;
+    background: #fff !important;
+    color: #111 !important;
+    font-size: 7pt;
+  }
+
   body.roamlet-roadbook-printing .roadbook-title-row {
     align-items: center !important;
     margin-bottom: 1mm !important;
@@ -848,8 +942,8 @@
 
   body.roamlet-roadbook-printing .roadbook-print-sheet .export-route-map {
     display: block !important;
-    height: 72mm !important;
-    min-height: 72mm !important;
+    height: 140mm !important;
+    min-height: 140mm !important;
     border: 0 !important;
     border-radius: 2mm !important;
     box-shadow: inset 0 0 0 0.3mm #e3e8e4 !important;
@@ -868,6 +962,64 @@
     visibility: visible !important;
   }
 
+  body.roamlet-roadbook-printing .export-route-map-scale--screen {
+    display: none !important;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-scale--print {
+    display: grid !important;
+    right: auto;
+    bottom: 3mm;
+    left: 3mm;
+    background: #fff !important;
+    color: #111 !important;
+    box-shadow: none !important;
+    outline: 0.25mm solid #111;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-north {
+    background: #fff !important;
+    color: #111 !important;
+    box-shadow: none !important;
+    outline: 0.25mm solid #111;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-waypoint circle {
+    fill: #111 !important;
+    stroke: #fff !important;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-waypoint text {
+    fill: #fff !important;
+  }
+
+  body.roamlet-roadbook-printing
+    .export-route-map-waypoint.is-start
+    .export-route-map-waypoint-marker {
+    fill: #fff !important;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-waypoint.is-start text {
+    fill: #111 !important;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-line {
+    stroke: #111 !important;
+    filter: none !important;
+    stroke-width: 1.1mm !important;
+    paint-order: stroke;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-endpoint.is-start {
+    fill: #fff !important;
+    stroke: #111 !important;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-endpoint.is-finish {
+    fill: #111 !important;
+    stroke: #fff !important;
+  }
+
   body.roamlet-roadbook-printing .export-route-map-capture {
     display: none !important;
   }
@@ -875,9 +1027,30 @@
   body.roamlet-roadbook-printing .export-route-map-print.is-captured {
     z-index: 1;
     object-fit: fill;
+    filter: grayscale(1);
   }
 
-  body.roamlet-roadbook-printing .export-route-map:has(.export-route-map-print.is-captured) .export-route-map-canvas {
+  body.roamlet-roadbook-printing
+    .roadbook-print-sheet--color-map
+    .export-route-map-print.is-captured {
+    filter: none;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-attribution {
+    right: 2mm;
+    bottom: 1mm;
+    background: #fff !important;
+    color: #111 !important;
+    font-size: 6pt;
+  }
+
+  body.roamlet-roadbook-printing .export-route-map-attribution a {
+    color: #111 !important;
+  }
+
+  body.roamlet-roadbook-printing
+    .export-route-map:has(.export-route-map-print.is-captured)
+    .export-route-map-canvas {
     display: none !important;
   }
 
@@ -905,12 +1078,63 @@
   }
 
   body.roamlet-roadbook-printing .roadbook-stop-marker.is-start {
-    background: #286046 !important;
-    color: #fff !important;
+    border: 2px solid #111 !important;
+    background: #fff !important;
+    color: #111 !important;
+    outline: 1px solid #111 !important;
+    outline-offset: -4px;
   }
 
   body.roamlet-roadbook-printing .roadbook-stop-marker.is-finish {
-    background: #c75146 !important;
-    color: #fff !important;
+    border: 2px solid #111 !important;
+    background: #111 !important;
+    color: #111 !important;
+    box-shadow: inset 0 0 0 2px #fff !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-elevation-up,
+  body.roamlet-roadbook-printing .roadbook-elevation-down,
+  body.roamlet-roadbook-printing .roadbook-stop-day,
+  body.roamlet-roadbook-printing .roadbook-activity {
+    color: #111 !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-metrics > div,
+  body.roamlet-roadbook-printing .roadbook-climbs li {
+    background: #fff !important;
+    border-color: #444 !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-tags li,
+  body.roamlet-roadbook-printing .roadbook-activity {
+    border: 0.25mm solid #444 !important;
+    background: #fff !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-elevation-chart {
+    background: #fff !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-chart-grid {
+    stroke: #aaa !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-chart-line {
+    stroke: #111 !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-elevation-chart defs linearGradient,
+  body.roamlet-roadbook-printing .roadbook-elevation-chart path[fill^='url('] {
+    display: none !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-stops li:not(:last-child)::before {
+    background: #555 !important;
+  }
+
+  body.roamlet-roadbook-printing .roadbook-stop-marker:not(.is-start, .is-finish) {
+    border-color: #111 !important;
+    background: #fff !important;
+    color: #111 !important;
   }
 }

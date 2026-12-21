@@ -95,6 +95,7 @@ export function ExportDialog({
 }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<ExportMode>('gpx');
+  const [printMapInColor, setPrintMapInColor] = useState(false);
   const [actionsContainer, setActionsContainer] = useState<HTMLDivElement | null>(null);
   const [filename, setFilename] = useState(() => gpxFilename(route.name));
   const [error, setError] = useState<string | null>(null);
@@ -181,7 +182,19 @@ export function ExportDialog({
         </div>
       }
       footer={
-        <div className="export-dialog-footer">
+        <div
+          className={`export-dialog-footer${mode === 'roadbook' ? ' export-dialog-footer--roadbook' : ''}`}
+        >
+          {mode === 'roadbook' && (
+            <label className="export-map-color-toggle">
+              <input
+                type="checkbox"
+                checked={printMapInColor}
+                onChange={(event) => setPrintMapInColor(event.currentTarget.checked)}
+              />
+              <span>{t('Print map in color')}</span>
+            </label>
+          )}
           <div className="export-dialog-footer__actions" ref={setActionsContainer}>
             {mode === 'gpx' ? (
               <Button
@@ -224,6 +237,7 @@ export function ExportDialog({
             <RouteBookExport
               route={route}
               personalTime={personalTime}
+              printMapInColor={printMapInColor}
               showToolbar={false}
               onPrint={printRoadbook}
             />

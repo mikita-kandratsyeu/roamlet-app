@@ -136,6 +136,39 @@
   width: 100%;
 }
 
+.export-dialog-footer--roadbook {
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.export-map-color-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--foreground);
+  font-size: var(--font-size-control);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.export-map-color-toggle input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.export-map-color-toggle:has(input:focus-visible) {
+  border-radius: 4px;
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
 .export-dialog-footer__hint {
   margin: 0;
   font-size: var(--font-size-helper);
@@ -234,6 +267,12 @@
 
   .export-dialog-footer {
     justify-content: stretch;
+  }
+
+  .export-dialog-footer--roadbook {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
   }
 
   .export-dialog-footer__actions {
@@ -485,12 +524,11 @@
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background:
-    linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--primary) 8%, var(--surface)),
-      var(--surface)
-    );
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--primary) 8%, var(--surface)),
+    var(--surface)
+  );
 }
 
 .roamlet-dialog .export-format-nav .planner-choice {
@@ -671,13 +709,139 @@
   text-align: center;
 }
 
+.export-route-map-north {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  width: 34px;
+  height: 44px;
+  place-content: center;
+  justify-items: center;
+  border: 1px solid #343a36;
+  border-radius: 6px;
+  background: #fff;
+  color: #111;
+  line-height: 1;
+  box-shadow: 0 1px 4px #0003;
+}
+
+.export-route-map-north span {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.export-route-map-north strong {
+  font-size: 10px;
+}
+
+.export-route-map-scale {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: #fff;
+  color: #111;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 4px #0003;
+}
+
+.export-route-map-scale--screen {
+  bottom: 8px;
+  left: 8px;
+}
+
+.export-route-map-scale--print {
+  display: none;
+}
+
+.export-route-map-scale > span {
+  height: 5px;
+  border: 1.5px solid #111;
+  border-top: 0;
+}
+
+.export-route-map-scale small {
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.export-route-map-waypoint circle {
+  stroke-width: 1.5;
+}
+
+.export-route-map-waypoint-outline {
+  fill: #fff;
+}
+
+.export-route-map-waypoint-marker {
+  fill: #111;
+  stroke: #111;
+}
+
+.export-route-map-waypoint.is-start .export-route-map-waypoint-marker {
+  fill: #fff;
+}
+
+.export-route-map-waypoint.is-start text {
+  fill: #111;
+}
+
+.export-route-map-line {
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+}
+
+.export-route-map-waypoint text {
+  fill: #fff;
+  font-family: sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.export-route-map-endpoint {
+  stroke: #111;
+  stroke-width: 2;
+}
+
+.export-route-map-endpoint.is-start {
+  fill: #fff;
+}
+
+.export-route-map-endpoint.is-finish {
+  fill: #111;
+}
+
+.export-route-map-attribution {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  z-index: 2;
+  padding: 1px 3px;
+  background: #ffffffd9;
+  color: #222;
+  font-size: 8px;
+  line-height: 1.2;
+}
+
+.export-route-map-attribution a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .export-route-map--outline svg {
   display: block;
 }
 
 .export-route-map-grid line {
-  stroke: color-mix(in srgb, var(--primary) 10%, var(--border));
-  stroke-width: 1;
+  stroke: #b8b8b8;
+  stroke-width: 0.8;
 }
 .export-route-map .maplibregl-ctrl-attrib {
   font-size: 10px;
