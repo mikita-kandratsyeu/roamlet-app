@@ -50,7 +50,7 @@ it('cancels a pending review when route geometry changes even with identical sum
   };
   const { rerender } = render(<AiRouteReview {...props} />);
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: 'Get quick review from OpenAI' }));
+  await user.click(screen.getByRole('button', { name: 'Get quick review' }));
   const request = fetcher.mock.calls[0]?.[1];
   expect(request?.signal?.aborted).toBe(false);
 
@@ -78,15 +78,10 @@ it('cancels a pending review when route geometry changes even with identical sum
 });
 
 it.each([
-  [
-    'en',
-    'Get quick review from OpenAI',
-    'Quick route review',
-    'Ask follow-up questions in Route chat',
-  ],
+  ['en', 'Get quick review', 'Quick route review', 'Ask follow-up questions in Route chat'],
   [
     'ru',
-    'Получить быструю оценку от OpenAI',
+    'Получить быструю оценку',
     'Быстрая оценка маршрута',
     'Задать уточняющие вопросы в чате о маршруте',
   ],

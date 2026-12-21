@@ -147,7 +147,7 @@
   "Hide API key": "Скрыть ключ API",
   "An internet connection is required to use the AI assistant.": "Для ИИ-помощника нужен интернет.",
   "Quick route review": "Быстрая оценка маршрута",
-  "Get quick review from {{provider}}": "Получить быструю оценку от {{provider}}",
+  "Get quick review": "Получить быструю оценку",
   "A quick review based on the summary above.": "Краткая оценка по сводке выше.",
   "Ask follow-up questions in Route chat": "Задать уточняющие вопросы в чате о маршруте",
   "Can you explain these recommendations in more detail?": "Можешь подробнее объяснить эти рекомендации?",

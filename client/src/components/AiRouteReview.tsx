@@ -138,7 +138,7 @@ function ReviewDialog({
                 ? t('Reviewing route plan')
                 : state.status === 'error'
                   ? t('Try again')
-                  : t('Get quick review from {{provider}}', { provider })}
+                  : t('Get quick review')}
             </Button>
           </div>
         )
