@@ -6,7 +6,7 @@ import { PlannerChoice } from './PlannerChoice';
 import { ExportRouteMap } from './ExportRouteMap';
 import { RouteCardExport } from './RouteCardExport';
 import { AiRouteExport } from './AiRouteExport';
-import { RouteBookExport, roadbookPageTitleCss } from './RouteBookExport';
+import { RouteBookExport } from './RouteBookExport';
 import type { PersonalTimeOptions } from '../domain/time';
 import { Notification } from './Notification';
 import { Button } from './ui/button';
@@ -103,32 +103,11 @@ export function ExportDialog({
   const shell = useRef<HTMLDivElement>(null);
   const { showElevation, heroDetails, technicalDetails, elevationGain } =
     useRouteExportFacts(route);
-  const routeTitle = route.name.trim() || t('Untitled adventure');
 
   useEffect(() => {
     if (mode !== 'roadbook') return;
     document.body.classList.add('roamlet-roadbook-printing');
-    const pageTitleStyle = shell.current?.querySelector<HTMLStyleElement>(
-      '[data-roadbook-page-title]',
-    );
-    if (!pageTitleStyle) {
-      document.body.classList.remove('roamlet-roadbook-printing');
-      throw new Error('Roadbook page title style is missing.');
-    }
-    const enablePageTitle = () => {
-      pageTitleStyle.type = 'text/css';
-    };
-    const disablePageTitle = () => {
-      pageTitleStyle.type = 'application/json';
-    };
-    window.addEventListener('beforeprint', enablePageTitle);
-    window.addEventListener('afterprint', disablePageTitle);
-    return () => {
-      window.removeEventListener('beforeprint', enablePageTitle);
-      window.removeEventListener('afterprint', disablePageTitle);
-      disablePageTitle();
-      document.body.classList.remove('roamlet-roadbook-printing');
-    };
+    return () => document.body.classList.remove('roamlet-roadbook-printing');
   }, [mode]);
 
   useLayoutEffect(() => {
@@ -158,14 +137,12 @@ export function ExportDialog({
       return;
     }
     setError(null);
-    const styles = [
-      ...document.querySelectorAll('link[rel="stylesheet"], style:not([data-roadbook-page-title])'),
-    ]
+    const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')]
       .map((node) => node.outerHTML)
       .join('');
     popup.document.open();
     popup.document.write(
-      `<!DOCTYPE html><html><head><meta charset="utf-8"><base href="${location.href}"><title>Roamlet</title>${styles}<style>${roadbookPageTitleCss(routeTitle)}.export-route-map-capture{display:none!important}</style></head><body class="roamlet-roadbook-printing">${sheet.outerHTML}</body></html>`,
+      `<!DOCTYPE html><html><head><meta charset="utf-8"><base href="${location.href}"><title>Roamlet</title>${styles}<style>.export-route-map-capture{display:none!important}</style></head><body class="roamlet-roadbook-printing">${sheet.outerHTML}</body></html>`,
     );
     popup.document.close();
     let started = false;

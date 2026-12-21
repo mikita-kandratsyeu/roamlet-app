@@ -107,10 +107,7 @@ describe('ExportDialog', () => {
     await chooseExportFormat(user, 'Roadbook');
     const article = screen.getByRole('article');
     expect(article).toBeVisible();
-    expect(article.querySelector('style[data-roadbook-page-title]')).toHaveAttribute(
-      'type',
-      'application/json',
-    );
+    expect(article.querySelector('.roadbook-running-header')).not.toBeInTheDocument();
     expect(
       within(screen.getByRole('article')).getByRole('heading', { name: 'Forest walk' }),
     ).toBeVisible();
@@ -184,9 +181,8 @@ describe('ExportDialog', () => {
     );
     const printHtml = vi.mocked(popup.document.write).mock.calls[0][0];
     const printHead = printHtml.slice(0, printHtml.indexOf('</head>'));
-    expect(printHead).toContain('<style>@supports not');
-    expect(printHead).toContain('@top-right');
-    expect(printHead).toContain('"Forest walk"');
+    expect(printHead).not.toMatch(/@top-(?:left|right|center)/);
+    expect(printHtml).not.toContain('roadbook-running-header');
     vi.unstubAllGlobals();
   });
 
