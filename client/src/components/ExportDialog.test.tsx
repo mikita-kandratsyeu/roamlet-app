@@ -105,7 +105,12 @@ describe('ExportDialog', () => {
     const onDownload = vi.fn();
     render(<ExportDialog route={snapshot} onDownload={onDownload} onClose={vi.fn()} />);
     await chooseExportFormat(user, 'Roadbook');
-    expect(screen.getByRole('article')).toBeVisible();
+    const article = screen.getByRole('article');
+    expect(article).toBeVisible();
+    expect(article.querySelector('style[data-roadbook-page-title]')).toHaveAttribute(
+      'type',
+      'application/json',
+    );
     expect(
       within(screen.getByRole('article')).getByRole('heading', { name: 'Forest walk' }),
     ).toBeVisible();
@@ -177,6 +182,11 @@ describe('ExportDialog', () => {
     expect(popup.document.write).toHaveBeenCalledWith(
       expect.stringContaining('roadbook-print-sheet--color-map'),
     );
+    const printHtml = vi.mocked(popup.document.write).mock.calls[0][0];
+    const printHead = printHtml.slice(0, printHtml.indexOf('</head>'));
+    expect(printHead).toContain('<style>@supports not');
+    expect(printHead).toContain('@top-right');
+    expect(printHead).toContain('"Forest walk"');
     vi.unstubAllGlobals();
   });
 

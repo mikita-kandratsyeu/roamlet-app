@@ -85,6 +85,24 @@ function elevationPaths(
   return { lines, areas };
 }
 
+function cssContentString(value: string) {
+  const normalized = value
+    .replace(/\p{Cc}/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  return JSON.stringify(normalized).replace(/</g, '\\3c ');
+}
+
+export function roadbookPageTitleCss(title: string) {
+  return `@supports not (position: running(roadbook-header)) {
+    @page {
+      @top-right {
+        content: ${cssContentString(title)};
+      }
+    }
+  }`;
+}
+
 export function RouteBookExport({
   route,
   personalTime,
@@ -129,6 +147,7 @@ export function RouteBookExport({
   const ascent = hasElevation ? elevation?.ascent : undefined;
   const descent = hasElevation ? elevation?.descent : undefined;
   const description = route.description.trim();
+  const routeTitle = route.name.trim() || t('Untitled adventure');
   const tags = (route.tags ?? []).map((tag) => tag.trim()).filter(Boolean);
   const personal = useMemo(
     () => (personalTime ? estimatePersonalTime(route, personalTime) : null),
@@ -319,6 +338,9 @@ export function RouteBookExport({
         <article
           className={`roadbook-print-sheet${printMapInColor ? ' roadbook-print-sheet--color-map' : ''}`}
         >
+          <style type="application/json" data-roadbook-page-title>
+            {roadbookPageTitleCss(routeTitle)}
+          </style>
           <header className="roadbook-header">
             <div className="roadbook-brandbar">
               <BrandMark />
@@ -327,11 +349,11 @@ export function RouteBookExport({
             </div>
             <div className="roadbook-running-header" aria-hidden="true">
               <span>Roamlet</span>
-              <strong>{route.name.trim() || t('Untitled adventure')}</strong>
+              <strong>{routeTitle}</strong>
             </div>
             <div className="roadbook-title-row">
               <div className="roadbook-title-copy">
-                <h1>{route.name.trim() || t('Untitled adventure')}</h1>
+                <h1>{routeTitle}</h1>
                 {!!tags.length && (
                   <ul className="roadbook-tags">
                     {tags.map((tag, index) => (

@@ -142,18 +142,33 @@
   gap: 16px;
 }
 
-.export-map-color-toggle {
+.roamlet-dialog .export-map-color-toggle {
   display: flex;
+  flex-direction: row;
   align-items: center;
+  justify-content: flex-start;
   gap: 10px;
   min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
   color: var(--foreground);
   font-size: var(--font-size-control);
   font-weight: 600;
+  line-height: 1.35;
   cursor: pointer;
 }
 
-.export-map-color-toggle input {
+.roamlet-dialog .export-map-color-toggle:has(input:checked) {
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+  background: var(--accent);
+}
+
+.roamlet-dialog .export-map-color-toggle input {
   flex: 0 0 18px;
   width: 18px;
   height: 18px;
@@ -163,10 +178,15 @@
   cursor: pointer;
 }
 
-.export-map-color-toggle:has(input:focus-visible) {
-  border-radius: 4px;
+.roamlet-dialog .export-map-color-toggle:has(input:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  .roamlet-dialog .export-map-color-toggle input {
+    accent-color: auto;
+  }
 }
 
 .export-dialog-footer__hint {

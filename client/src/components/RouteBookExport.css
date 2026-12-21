@@ -640,34 +640,36 @@
     -webkit-print-color-adjust: exact;
   }
 
-  body.roamlet-roadbook-printing .roadbook-running-header {
-    position: fixed;
-    top: -12mm;
-    right: 0;
-    left: 0;
-    display: flex !important;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8mm;
-    margin: 0 0 5mm !important;
-    padding-bottom: 2mm;
-    border-bottom: 0.3mm solid #111;
-    color: #111 !important;
-    font-size: 8pt;
-  }
-
-  body.roamlet-roadbook-printing .roadbook-running-header strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   @page {
     margin: 22mm 12mm 17mm;
     @bottom-right {
       content: 'Roamlet · ' counter(page);
       color: #111;
       font: 8pt sans-serif;
+    }
+  }
+
+  @supports not (position: running(roadbook-header)) {
+    @page {
+      @top-left {
+        content: 'Roamlet';
+        color: #111;
+        font: 8pt sans-serif;
+      }
+
+      @top-right {
+        color: #111;
+        font: 8pt sans-serif;
+        max-width: 100%;
+        overflow: hidden;
+        text-align: right;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+
+    body.roamlet-roadbook-printing .roadbook-running-header {
+      display: none !important;
     }
   }
 
@@ -680,10 +682,21 @@
 
     body.roamlet-roadbook-printing .roadbook-running-header {
       position: running(roadbook-header);
-      top: auto;
-      right: auto;
-      left: auto;
+      display: flex !important;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8mm;
       margin: 0 !important;
+      padding-bottom: 2mm;
+      border-bottom: 0.3mm solid #111;
+      color: #111 !important;
+      font-size: 8pt;
+    }
+
+    body.roamlet-roadbook-printing .roadbook-running-header strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 
