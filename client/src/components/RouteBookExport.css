@@ -637,7 +637,7 @@
   }
 
   @page {
-    margin: 22mm 12mm 17mm;
+    margin: 12mm 12mm 17mm;
     @bottom-right {
       content: 'Roamlet · ' counter(page);
       color: #111;
