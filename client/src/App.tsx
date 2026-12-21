@@ -150,7 +150,7 @@ const AiRouteReview = optionalLazy<
   () =>
     import('./components/AiRouteReview').then(({ AiRouteReview }) => ({ default: AiRouteReview })),
   'dialog',
-  'Review route plan',
+  'Quick route review',
 );
 const StorageConnections = optionalLazy<
   ComponentProps<typeof import('./components/StorageConnections').StorageConnections>
@@ -422,6 +422,7 @@ export default function App() {
   const [exportRoute, setExportRoute] = useState<PlannedRoute | null>(null);
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
   const [aiChatOpen, setAiChatOpen] = useState<boolean | null>(null);
+  const [aiChatInitialQuestion, setAiChatInitialQuestion] = useState('');
   const [aiChatFocus, setAiChatFocus] = useState<{
     route: PlannedRoute;
     segments: Coordinate[][];
@@ -2529,7 +2530,7 @@ export default function App() {
                         onSelect={() => setAiReviewOpen(true)}
                       >
                         <BotMessageSquare aria-hidden="true" />
-                        {t('Review route plan')}
+                        {t('Quick route review')}
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem
@@ -2716,6 +2717,8 @@ export default function App() {
               stopsMinutes={stopsMinutes}
               online={online}
               open={showAiChat}
+              initialQuestion={aiChatInitialQuestion}
+              onInitialQuestionChange={() => setAiChatInitialQuestion('')}
               onClearMap={() => {
                 setAiChatFocus(null);
                 setAiChatPreview(null);
@@ -2885,6 +2888,12 @@ export default function App() {
           online={online}
           returnFocusRef={routeActionsTrigger}
           onClose={() => setAiReviewOpen(false)}
+          onContinueInChat={(question) => {
+            setAiChatInitialQuestion(question);
+            setAiReviewOpen(false);
+            setAiChatOpen(true);
+            requestAnimationFrame(() => aiChatTrigger.current?.focus({ preventScroll: true }));
+          }}
         />
       )}
       {exportRoute && (!secondaryScreenOpen || libraryOpen) && (

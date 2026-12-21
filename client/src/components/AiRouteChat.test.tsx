@@ -83,6 +83,18 @@ it('opts the chat composer out of browser autofill', async () => {
   );
 });
 
+it('prefills but does not send a supplied follow-up question', async () => {
+  await i18n.changeLanguage('en');
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', fetcher);
+  render(<AiRouteChat {...props} initialQuestion="Explain the time buffer." />);
+
+  expect(await screen.findByRole('textbox', { name: 'Your question' })).toHaveValue(
+    'Explain the time buffer.',
+  );
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it('renders assistant Markdown safely with headings, lists, tables, and links', async () => {
   await i18n.changeLanguage('en');
   const text = [

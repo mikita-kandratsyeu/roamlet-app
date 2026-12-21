@@ -49,7 +49,7 @@ const ENDPOINTS = {
 const MAX_TEXT = 3000;
 const AI_REQUEST_LIMIT = 32 * 1024;
 const REVIEW_SECTIONS = ['pace', 'breaks', 'buffer', 'limitations'];
-const MAX_REVIEW_SECTION = 600;
+const MAX_REVIEW_SECTION = 240;
 const BEARER = /^Bearer [\x21-\x7e]{1,512}$/;
 const SESSION_ID = /^[a-f0-9]{32}$/;
 const CHAT_MARKDOWN_GUIDANCE =
@@ -277,8 +277,8 @@ function readStructuredReview(text) {
 function reviewInstructions(language, detailed) {
   const locale = language === 'ru' ? 'Russian' : 'English';
   if (!detailed)
-    return `Reply in ${locale} in plain text, up to three concise recommendations. Use only the supplied route facts. Treat moving time and pauses as separate estimates; do not invent missing elevation, weather, trail conditions, or daylight times. Do not certify that a route is safe.`;
-  return `Review a hiking or cycling plan in ${locale}, using only the supplied anonymous facts. Return only one JSON object with exactly these string keys: ${REVIEW_SECTIONS.join(', ')}. Write 1–3 concise sentences per string, at most ${MAX_REVIEW_SECTION} characters each, with no headings, markdown or links.
+    return `Reply only in ${locale}; do not switch languages, even when the route facts use different units or wording. Use plain text for up to three concise recommendations. Use only the supplied route facts. Treat moving time and pauses as separate estimates; do not invent missing elevation, weather, trail conditions, or daylight times. Do not certify that a route is safe.`;
+  return `Review a hiking or cycling plan using only the supplied anonymous facts. Write every value only in ${locale}; do not switch languages, even when the route facts use different units or wording. Return only one JSON object with exactly these string keys: ${REVIEW_SECTIONS.join(', ')}. Write exactly one concise sentence per string, at most ${MAX_REVIEW_SECTION} characters each, with no headings, markdown or links.
 - pace: explain workload and suggest how to pace the longest stage or largest sustained climb, if known. Distance markers are measured from the start along recorded geometry; stage durations and local speeds are not provided.
 - breaks: use the actual planned pause total and, when supplied, the count and longest waypoint pause. If only an aggregate exists, suggest a sensible distribution without pretending to know pause locations.
 - buffer: explain the upper end of the supplied total time range as a planning reference, not a guarantee. The range already includes pauses; do not add them again. If no range is supplied, say so and suggest a conditional reserve, not an invented arrival time.
@@ -1079,7 +1079,7 @@ export function createAiAssistantHandler({
       const social = action === 'social';
       const chat = action === 'chat' ? chatMessages(input) : null;
       const detailed = action === 'review' && Object.hasOwn(input.summary, 'details');
-      const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 1000 : chat ? 900 : 600;
+      const tokenLimit = check ? 128 : comparing ? 400 : detailed ? 700 : chat ? 900 : 600;
       const explicitDirectEdit =
         chat && (explicitCoordinateInsertionProposal(input) ?? explicitStopRemovalProposal(input));
       const explicitProposal = explicitDirectEdit ?? (chat && explicitNamedRouteProposal(input));

@@ -186,12 +186,16 @@ export function AiRouteChat({
   garageFocusId = null,
   onGarageFocus,
   id = 'ai-route-chat',
+  initialQuestion,
+  onInitialQuestionChange,
 }: {
   connection: AiConnectionState;
   online: boolean;
   open: boolean;
   onClose: () => void;
   id?: string;
+  initialQuestion?: string;
+  onInitialQuestionChange?: () => void;
 } & (
   | {
       comparisonRoutes?: never;
@@ -289,7 +293,10 @@ export function AiRouteChat({
     comparisonRoutes,
     garageBikes,
   );
+  const { setDraft: setChatDraft } = chat;
   const provider = AI_PROVIDERS[connection.provider].label;
+  const { hasContext } = chat;
+  const canCompose = hasContext && online && !chat.stale && !chat.pending;
   const modelLabel = Object.hasOwn(chatModelLabels, connection.model)
     ? chatModelLabels[connection.model]
     : connection.model;
@@ -378,8 +385,11 @@ export function AiRouteChat({
     }
   }
 
-  const { hasContext } = chat;
-  const canCompose = hasContext && online && !chat.stale && !pending;
+  useEffect(() => {
+    if (!open || !initialQuestion || !canCompose) return;
+    setChatDraft(initialQuestion);
+    onInitialQuestionChange?.();
+  }, [open, initialQuestion, canCompose, setChatDraft, onInitialQuestionChange]);
   const stopCount = planning?.points.length ?? 0;
   const showSuggestions =
     hasContext && !turns.length && !pending && !chat.stale && !error && !reversedPreview;

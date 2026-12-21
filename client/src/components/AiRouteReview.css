@@ -55,6 +55,21 @@
   overflow-wrap: anywhere;
 }
 
+.ai-review-intro {
+  margin: 0 0 12px;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-helper);
+}
+
+.ai-review-chat-link {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  justify-content: space-between;
+  white-space: normal;
+  text-align: start;
+}
+
 .ai-review-topic + .ai-review-topic,
 .ai-review-support {
   margin: 12px 0 0;

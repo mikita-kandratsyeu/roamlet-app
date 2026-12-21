@@ -1251,6 +1251,7 @@ test('detailed reviews forward bounded anonymous facts and require all four answ
   };
   let content = JSON.stringify(structured);
   let calls = 0;
+  let language = 'ru';
   const handler = createAiAssistantHandler({
     enabled: () => true,
     logger: () => {},
@@ -1258,6 +1259,10 @@ test('detailed reviews forward bounded anonymous facts and require all four answ
       calls++;
       const payload = JSON.parse(options.body);
       assert.deepEqual(JSON.parse(payload.messages[1].content.split('\n')[1]), summary);
+      assert.match(
+        payload.messages[0].content,
+        new RegExp(`only in ${language === 'ru' ? 'Russian' : 'English'}; do not switch languages`),
+      );
       assert.match(payload.messages[0].content, /already includes pauses/);
       assert.match(payload.messages[0].content, /pace, breaks, buffer, limitations/);
       assert.match(payload.messages[0].content, /one thing to verify before relying on the plan/);
@@ -1265,10 +1270,17 @@ test('detailed reviews forward bounded anonymous facts and require all four answ
     },
   });
   assert.deepEqual((await request(handler, { ...review, summary })).body, { review: structured });
+  language = 'en';
+  assert.deepEqual((await request(handler, { ...review, language, summary })).body, {
+    review: structured,
+  });
+  language = 'ru';
   content = `\`\`\`json\n${JSON.stringify(structured)}\n\`\`\``;
-  assert.deepEqual((await request(handler, { ...review, summary })).body, { review: structured });
+  assert.deepEqual((await request(handler, { ...review, language, summary })).body, {
+    review: structured,
+  });
   content = JSON.stringify({ pace: 'Incomplete advice' });
-  const incomplete = await request(handler, { ...review, summary });
+  const incomplete = await request(handler, { ...review, language, summary });
   assert.equal(incomplete.status, 502);
   assert.equal(incomplete.body.error.code, 'invalid-review');
   const { longest } = summary.details.stages;
@@ -1292,7 +1304,7 @@ test('detailed reviews forward bounded anonymous facts and require all four answ
     ).status,
     400,
   );
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
 });
 
 test('AI proxy rejects cross-origin requests and extra route or endpoint data before contacting a provider', async () => {

@@ -26,6 +26,7 @@ const route: PlannedRoute = {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  void i18n.changeLanguage('en');
 });
 
 it('cancels a pending review when route geometry changes even with identical summary fields', async () => {
@@ -45,10 +46,11 @@ it('cancels a pending review when route geometry changes even with identical sum
     online: true,
     returnFocusRef: { current: null },
     onClose: vi.fn(),
+    onContinueInChat: vi.fn(),
   };
   const { rerender } = render(<AiRouteReview {...props} />);
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: 'Send to OpenAI' }));
+  await user.click(screen.getByRole('button', { name: 'Get quick review from OpenAI' }));
   const request = fetcher.mock.calls[0]?.[1];
   expect(request?.signal?.aborted).toBe(false);
 
@@ -74,3 +76,60 @@ it('cancels a pending review when route geometry changes even with identical sum
   expect(screen.queryByText('Stale recommendation')).not.toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledOnce();
 });
+
+it.each([
+  [
+    'en',
+    'Get quick review from OpenAI',
+    'Quick route review',
+    'Ask follow-up questions in Route chat',
+  ],
+  [
+    'ru',
+    'Получить быструю оценку от OpenAI',
+    'Быстрая оценка маршрута',
+    'Задать уточняющие вопросы в чате о маршруте',
+  ],
+] as const)(
+  'keeps the review flow in %s and offers a chat follow-up',
+  async (language, submit, title, followUp) => {
+    await i18n.changeLanguage(language);
+    const response = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        review: {
+          pace: 'Pace review',
+          breaks: 'Break review',
+          buffer: 'Time buffer review',
+          limitations: 'Limits review',
+        },
+      }),
+    );
+    vi.stubGlobal('fetch', response);
+    const onContinueInChat = vi.fn();
+    render(
+      <AiRouteReview
+        connection={{ provider: 'openai', model: 'gpt-6-luna', key: 'synthetic' }}
+        route={route}
+        timing={{ moving: 1800, movingRange: { lower: 1500, upper: 2400 } }}
+        waypoints={route.waypoints}
+        stopsMinutes={2}
+        online
+        returnFocusRef={{ current: null }}
+        onClose={vi.fn()}
+        onContinueInChat={onContinueInChat}
+      />,
+    );
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: submit }));
+    expect(String(response.mock.calls[0]?.[1]?.body)).toContain(`"language":"${language}"`);
+    expect(await screen.findByRole('dialog', { name: title })).toBeVisible();
+    expect(screen.getByText('Pace review')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: followUp }));
+    expect(onContinueInChat).toHaveBeenCalledWith(
+      language === 'ru'
+        ? 'Можешь подробнее объяснить эти рекомендации?'
+        : 'Can you explain these recommendations in more detail?',
+    );
+  },
+);

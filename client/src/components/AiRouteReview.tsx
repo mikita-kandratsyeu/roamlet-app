@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { BotMessageSquare, Info, LoaderCircle } from 'lucide-react';
+import { ArrowRight, BotMessageSquare, Info, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../i18n';
 import type { PlannedRoute, Waypoint } from '../domain/types';
@@ -31,6 +31,7 @@ export function AiRouteReview({
   online,
   returnFocusRef,
   onClose,
+  onContinueInChat,
 }: {
   connection: AiConnectionState | null;
   route: PlannedRoute | null;
@@ -40,6 +41,7 @@ export function AiRouteReview({
   online: boolean;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  onContinueInChat: (question: string) => void;
 }) {
   const { i18n } = useTranslation();
   const language = i18n.resolvedLanguage === 'ru' ? 'ru' : 'en';
@@ -63,6 +65,7 @@ export function AiRouteReview({
       online={online}
       returnFocusRef={returnFocusRef}
       onClose={onClose}
+      onContinueInChat={onContinueInChat}
     />
   );
 }
@@ -74,6 +77,7 @@ function ReviewDialog({
   online,
   returnFocusRef,
   onClose,
+  onContinueInChat,
 }: {
   connection: AiConnectionState;
   summary: AiRouteSummary;
@@ -81,6 +85,7 @@ function ReviewDialog({
   online: boolean;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  onContinueInChat: (question: string) => void;
 }) {
   const { t } = useTranslation();
   const provider = AI_PROVIDERS[connection.provider].label;
@@ -102,7 +107,7 @@ function ReviewDialog({
   };
   return (
     <Dialog
-      title={t('Review route plan')}
+      title={t('Quick route review')}
       description={
         state.status === 'done'
           ? undefined
@@ -129,7 +134,11 @@ function ReviewDialog({
               }}
             >
               {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
-              {busy ? t('Reviewing route plan') : t('Send to {{provider}}', { provider })}
+              {busy
+                ? t('Reviewing route plan')
+                : state.status === 'error'
+                  ? t('Try again')
+                  : t('Get quick review from {{provider}}', { provider })}
             </Button>
           </div>
         )
@@ -137,6 +146,7 @@ function ReviewDialog({
     >
       {state.status === 'done' ? (
         <div className="ai-review-result">
+          <p className="ai-review-intro">{t('A quick review based on the summary above.')}</p>
           <section className="ai-review-card" aria-label={t('AI recommendations')} role="status">
             <h3 ref={previewHeading} tabIndex={-1}>
               <BotMessageSquare size={18} aria-hidden="true" />
@@ -149,6 +159,18 @@ function ReviewDialog({
               </div>
             ))}
           </section>
+          <Button
+            className="ai-review-chat-link"
+            variant="outline"
+            onClick={() => {
+              cancel();
+              onContinueInChat(t('Can you explain these recommendations in more detail?'));
+            }}
+          >
+            <BotMessageSquare size={16} aria-hidden="true" />
+            {t('Ask follow-up questions in Route chat')}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Button>
           <p className="ai-review-note">
             <Info size={16} aria-hidden="true" />
             {t('AI can make mistakes. Verify recommendations independently.')}
@@ -164,12 +186,12 @@ function ReviewDialog({
         </section>
       )}
       {state.status === 'error' ? (
-        <Notification title={t('Review route plan')} variant="error" message={t(state.message)} />
+        <Notification title={t('Quick route review')} variant="error" message={t(state.message)} />
       ) : (
         !online &&
         state.status !== 'done' && (
           <Notification
-            title={t('Review route plan')}
+            title={t('Quick route review')}
             variant="warning"
             message={t('An internet connection is required to use the AI assistant.')}
           />
