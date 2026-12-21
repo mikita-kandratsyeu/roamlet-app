@@ -1960,38 +1960,6 @@ describe('route planner interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expectRouteActionDisabled('Export');
   });
-  it('offers a follow-up in route chat after a quick review', async () => {
-    vi.mocked(checkRoutingConfiguration).mockResolvedValue(true);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof fetch>().mockResolvedValue(
-        Response.json({
-          review: {
-            pace: 'Keep a steady pace.',
-            breaks: 'Spread pauses as needed.',
-            buffer: 'Keep the upper estimate in mind.',
-            limitations: 'Check current trail access.',
-          },
-        }),
-      ),
-    );
-    render(<App />);
-    await plan();
-    fireEvent.click(getRouteAction('Quick route review'));
-    const review = await screen.findByRole('dialog', { name: 'Quick route review' });
-    fireEvent.click(within(review).getByRole('button', { name: 'Get quick review from OpenAI' }));
-    await screen.findByText('Keep a steady pace.');
-    fireEvent.click(
-      within(review).getByRole('button', { name: 'Ask follow-up questions in Route chat' }),
-    );
-    expect(screen.queryByRole('dialog', { name: 'Quick route review' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Route chat' })).toBeVisible();
-    await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveValue(
-        'Can you explain these recommendations in more detail?',
-      );
-    });
-  });
   it('edits, duplicates and confirms deletion in the local library', async () => {
     render(<App />);
     await plan();

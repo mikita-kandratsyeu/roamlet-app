@@ -422,7 +422,10 @@ export default function App() {
   const [exportRoute, setExportRoute] = useState<PlannedRoute | null>(null);
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
   const [aiChatOpen, setAiChatOpen] = useState<boolean | null>(null);
-  const [aiChatInitialQuestion, setAiChatInitialQuestion] = useState('');
+  const [initialRouteReview, setInitialRouteReview] = useState<{
+    question: string;
+    review: string;
+  } | null>(null);
   const [aiChatFocus, setAiChatFocus] = useState<{
     route: PlannedRoute;
     segments: Coordinate[][];
@@ -2717,8 +2720,8 @@ export default function App() {
               stopsMinutes={stopsMinutes}
               online={online}
               open={showAiChat}
-              initialQuestion={aiChatInitialQuestion}
-              onInitialQuestionChange={() => setAiChatInitialQuestion('')}
+              initialRouteReview={initialRouteReview ?? undefined}
+              onInitialRouteReviewConsumed={() => setInitialRouteReview(null)}
               onClearMap={() => {
                 setAiChatFocus(null);
                 setAiChatPreview(null);
@@ -2888,8 +2891,8 @@ export default function App() {
           online={online}
           returnFocusRef={routeActionsTrigger}
           onClose={() => setAiReviewOpen(false)}
-          onContinueInChat={(question) => {
-            setAiChatInitialQuestion(question);
+          onContinueInChat={(question, review) => {
+            setInitialRouteReview({ question, review });
             setAiReviewOpen(false);
             setAiChatOpen(true);
             requestAnimationFrame(() => aiChatTrigger.current?.focus({ preventScroll: true }));

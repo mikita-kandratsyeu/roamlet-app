@@ -41,7 +41,7 @@ export function AiRouteReview({
   online: boolean;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
-  onContinueInChat: (question: string) => void;
+  onContinueInChat: (question: string, review: string) => void;
 }) {
   const { i18n } = useTranslation();
   const language = i18n.resolvedLanguage === 'ru' ? 'ru' : 'en';
@@ -85,7 +85,7 @@ function ReviewDialog({
   online: boolean;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
-  onContinueInChat: (question: string) => void;
+  onContinueInChat: (question: string, review: string) => void;
 }) {
   const { t } = useTranslation();
   const provider = AI_PROVIDERS[connection.provider].label;
@@ -161,14 +161,23 @@ function ReviewDialog({
           </section>
           <Button
             className="ai-review-chat-link"
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               cancel();
-              onContinueInChat(t('Can you explain these recommendations in more detail?'));
+              onContinueInChat(
+                t('Can you explain these recommendations in more detail?'),
+                aiReviewSections
+                  .map((section) => `${labels[section]}: ${state.result[section]}`)
+                  .join('\n'),
+              );
             }}
           >
-            <BotMessageSquare size={16} aria-hidden="true" />
-            {t('Ask follow-up questions in Route chat')}
+            <span className="ai-review-chat-link__icon" aria-hidden="true">
+              <BotMessageSquare size={17} />
+            </span>
+            <span className="ai-review-chat-link__label">
+              {t('Ask follow-up questions in Route chat')}
+            </span>
             <ArrowRight size={16} aria-hidden="true" />
           </Button>
           <p className="ai-review-note">

@@ -83,15 +83,31 @@ it('opts the chat composer out of browser autofill', async () => {
   );
 });
 
-it('prefills but does not send a supplied follow-up question', async () => {
+it('shows the route review as the previous chat reply and pre-fills a follow-up', async () => {
   await i18n.changeLanguage('en');
   const fetcher = vi.fn<typeof fetch>();
   vi.stubGlobal('fetch', fetcher);
-  render(<AiRouteChat {...props} initialQuestion="Explain the time buffer." />);
-
-  expect(await screen.findByRole('textbox', { name: 'Your question' })).toHaveValue(
-    'Explain the time buffer.',
+  const review = {
+    question: 'Can you explain these recommendations in more detail?',
+    review: 'Time buffer: Leave an extra hour.\nLimits: Check access.',
+  };
+  const onConsumed = vi.fn();
+  render(
+    <AiRouteChat
+      {...props}
+      initialRouteReview={review}
+      onInitialRouteReviewConsumed={onConsumed}
+    />,
   );
+
+  expect(
+    await screen.findByText('Quick route review', { selector: '.route-chat-question' }),
+  ).toBeVisible();
+  expect(screen.getByText(/Time buffer: Leave an extra hour\./)).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveValue(
+    'Can you explain these recommendations in more detail?',
+  );
+  expect(onConsumed).toHaveBeenCalledOnce();
   expect(fetcher).not.toHaveBeenCalled();
 });
 

@@ -125,6 +125,9 @@ it.each([
       language === 'ru'
         ? 'Можешь подробнее объяснить эти рекомендации?'
         : 'Can you explain these recommendations in more detail?',
+      language === 'ru'
+        ? 'Темп и нагрузка: Pace review\nРаспределение пауз: Break review\nЗапас времени: Time buffer review\nЧто остаётся неизвестным: Limits review'
+        : 'Pace and effort: Pace review\nBreak planning: Break review\nTime buffer: Time buffer review\nWhat remains uncertain: Limits review',
     );
   },
 );

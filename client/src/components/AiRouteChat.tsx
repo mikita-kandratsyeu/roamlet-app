@@ -38,6 +38,7 @@ type GarageChatChoice = {
   maintenanceCount: number;
   note?: string;
 };
+type InitialRouteReview = { question: string; review: string };
 import { bikeTypeLabelKey } from './BikeTypeIcon';
 import type { AiComparisonRoute } from '../domain/comparison';
 import { formatDistance, formatDuration } from '../domain/format';
@@ -186,16 +187,16 @@ export function AiRouteChat({
   garageFocusId = null,
   onGarageFocus,
   id = 'ai-route-chat',
-  initialQuestion,
-  onInitialQuestionChange,
+  initialRouteReview,
+  onInitialRouteReviewConsumed,
 }: {
   connection: AiConnectionState;
   online: boolean;
   open: boolean;
   onClose: () => void;
   id?: string;
-  initialQuestion?: string;
-  onInitialQuestionChange?: () => void;
+  initialRouteReview?: InitialRouteReview;
+  onInitialRouteReviewConsumed?: () => void;
 } & (
   | {
       comparisonRoutes?: never;
@@ -207,6 +208,8 @@ export function AiRouteChat({
       waypoints: readonly Waypoint[];
       timing: AiReviewTiming | null;
       stopsMinutes: number;
+      initialRouteReview?: InitialRouteReview;
+      onInitialRouteReviewConsumed?: () => void;
       onClearMap: () => void;
       onShowOnMap: (segments: Coordinate[][]) => void;
       planning?: {
@@ -228,6 +231,8 @@ export function AiRouteChat({
       waypoints?: never;
       timing?: never;
       stopsMinutes?: never;
+      initialRouteReview?: never;
+      onInitialRouteReviewConsumed?: never;
       onClearMap?: never;
       onShowOnMap?: never;
       planning?: never;
@@ -242,6 +247,8 @@ export function AiRouteChat({
       waypoints?: never;
       timing?: never;
       stopsMinutes?: never;
+      initialRouteReview?: never;
+      onInitialRouteReviewConsumed?: never;
       onClearMap?: never;
       onShowOnMap?: never;
       planning?: never;
@@ -272,6 +279,7 @@ export function AiRouteChat({
   const cancelClear = useRef<HTMLButtonElement>(null);
   const chatActionsButton = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const handledInitialReview = useRef<InitialRouteReview | null>(null);
   const focusAfterRefresh = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
@@ -293,9 +301,9 @@ export function AiRouteChat({
     comparisonRoutes,
     garageBikes,
   );
-  const { setDraft: setChatDraft } = chat;
   const provider = AI_PROVIDERS[connection.provider].label;
   const { hasContext } = chat;
+  const { continueFromReview } = chat;
   const canCompose = hasContext && online && !chat.stale && !chat.pending;
   const modelLabel = Object.hasOwn(chatModelLabels, connection.model)
     ? chatModelLabels[connection.model]
@@ -312,6 +320,18 @@ export function AiRouteChat({
     }
   }, [open, chat.stale]);
   const { turns, pending, progress } = chat;
+  useEffect(() => {
+    if (
+      !open ||
+      !canCompose ||
+      !initialRouteReview ||
+      handledInitialReview.current === initialRouteReview
+    )
+      return;
+    handledInitialReview.current = initialRouteReview;
+    continueFromReview(initialRouteReview.question, initialRouteReview.review);
+    onInitialRouteReviewConsumed?.();
+  }, [canCompose, continueFromReview, initialRouteReview, onInitialRouteReviewConsumed, open]);
   const activePreview = !chat.stale ? planning?.preview : undefined;
   const reversedPreview = planning?.previewOrigin === 'reverse' ? planning.preview : undefined;
   const placeTurn = placeReview?.afterTurns === turns.length ? placeReview.index : turns.length - 1;
@@ -385,11 +405,6 @@ export function AiRouteChat({
     }
   }
 
-  useEffect(() => {
-    if (!open || !initialQuestion || !canCompose) return;
-    setChatDraft(initialQuestion);
-    onInitialQuestionChange?.();
-  }, [open, initialQuestion, canCompose, setChatDraft, onInitialQuestionChange]);
   const stopCount = planning?.points.length ?? 0;
   const showSuggestions =
     hasContext && !turns.length && !pending && !chat.stale && !error && !reversedPreview;

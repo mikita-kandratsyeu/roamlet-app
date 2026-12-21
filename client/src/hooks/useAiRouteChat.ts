@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CHAT_CONDITION_LIMIT,
   CHAT_HISTORY_TURNS,
@@ -53,9 +53,27 @@ export function useAiRouteChat(
     editablePoints?: readonly Waypoint[];
     invalidated?: 'route' | 'connection';
   } | null>(null);
+  const current = useRef({
+    connection,
+    editablePoints,
+    hasContext: false,
+    online,
+    revision: '',
+    route,
+    turnsLength: 0,
+  });
   const { state, run, reset } = useAiRequest<AiChatAnswer>();
   const revision = JSON.stringify(garageBikes ?? comparisonRoutes ?? summary) ?? '';
   const hasContext = Boolean(garageBikes?.length || comparisonRoutes || summary || editablePoints);
+  current.current = {
+    connection,
+    editablePoints,
+    hasContext,
+    online,
+    revision,
+    route,
+    turnsLength: turns.length,
+  };
   const connectionChanged = Boolean(
     context && (context.invalidated === 'connection' || context.connection !== connection),
   );
@@ -196,6 +214,32 @@ export function useAiRouteChat(
     setContext({ route, revision, connection, editablePoints });
   }
 
+  const continueFromReview = useCallback(
+    (question: string, review: string) => {
+      const value = current.current;
+      if (!value.hasContext || !value.online || !question.trim() || !review.trim()) return;
+      reset();
+      setFirstCurrentTurn(value.turnsLength);
+      setSubmittedQuestion('');
+      setContext({
+        route: value.route,
+        revision: value.revision,
+        connection: value.connection,
+        editablePoints: value.editablePoints,
+      });
+      setTurns((current) => [
+        ...current,
+        {
+          question: translateMessage('Quick route review'),
+          answer: { text: review, target: null },
+          proposal: null,
+        },
+      ]);
+      setDraft(question);
+    },
+    [reset],
+  );
+
   function clear() {
     reset();
     setContext(null);
@@ -220,6 +264,7 @@ export function useAiRouteChat(
     firstCurrentTurn,
     connectionChanged,
     continueWithRoute,
+    continueFromReview,
     clear,
     conditions,
     setConditions,
