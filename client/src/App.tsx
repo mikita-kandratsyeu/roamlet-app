@@ -2796,7 +2796,6 @@ export default function App() {
         <Library
           onClose={closeLibrary}
           onExport={(route) => {
-            setLibraryOpen(false);
             setExportRoute(route);
           }}
           onCompare={(routes) => {
@@ -2888,7 +2887,7 @@ export default function App() {
           onClose={() => setAiReviewOpen(false)}
         />
       )}
-      {exportRoute && !secondaryScreenOpen && (
+      {exportRoute && (!secondaryScreenOpen || libraryOpen) && (
         <ExportDialog
           route={exportRoute}
           connection={aiConnection}

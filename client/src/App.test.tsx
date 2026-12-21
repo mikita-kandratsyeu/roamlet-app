@@ -924,8 +924,9 @@ describe('route export', () => {
 
     openRouteAction('Saved weekend', 'Export');
     const dialog = await screen.findByRole('dialog', { name: 'Export route' });
-    expect(screen.queryByRole('region', { name: 'Saved routes' })).not.toBeInTheDocument();
+    expect(document.querySelector('.library-screen')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    expect(screen.getByRole('region', { name: 'Saved routes' })).toBeInTheDocument();
   });
 });
 
