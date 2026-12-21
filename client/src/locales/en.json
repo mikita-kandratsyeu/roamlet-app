@@ -1349,6 +1349,7 @@
   "Weather, wind, load and access are not inferred. Original route statistics remain unchanged.": "Weather, wind, load and access are not inferred. Original route statistics remain unchanged.",
   "Personal estimate unavailable for these inputs.": "Personal estimate unavailable for these inputs.",
   "Export": "Export",
+  "Export {{name}}": "Export {{name}}",
   "Route actions": "Route actions",
   "Export route": "Export route",
   "Route summary": "Route summary",

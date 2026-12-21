@@ -75,14 +75,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function openLibrary(onCompare?: (routes: PlannedRoute[]) => void) {
+async function openLibrary(
+  onCompare?: (routes: PlannedRoute[]) => void,
+  onExport?: (route: PlannedRoute) => void,
+) {
   const onClose = vi.fn();
   const onOpen = vi.fn();
-  render(<Library onClose={onClose} onOpen={onOpen} onCompare={onCompare} />);
+  render(<Library onClose={onClose} onOpen={onOpen} onCompare={onCompare} onExport={onExport} />);
   await screen.findByRole('list', { name: 'Saved routes' });
   return { onClose, onOpen };
 }
-async function chooseRouteAction(name: string, action: 'Edit' | 'Duplicate' | 'Delete') {
+async function chooseRouteAction(
+  name: string,
+  action: 'Edit' | 'Duplicate' | 'Delete' | 'Export',
+) {
   const user = userEvent.setup();
   const trigger = screen.getByRole('button', { name: `More actions for ${name}` });
   await user.click(trigger);
@@ -111,6 +117,22 @@ it('loads with search focus, route count, activity and distance, and reopens the
   expect(screen.getByRole('region', { name: 'Saved routes' })).toHaveAccessibleDescription(
     i18next.t('Good routes are worth keeping. Saved on this device, no account needed.'),
   );
+});
+
+it('exports a saved route through the provided route callback', async () => {
+  const user = userEvent.setup();
+  const onExport = vi.fn();
+  await openLibrary(undefined, onExport);
+  await user.click(screen.getByRole('button', { name: 'More actions for Alpine loop' }));
+  expect(screen.getAllByRole('menuitem').map((item) => item.getAttribute('aria-label'))).toEqual([
+    'Edit Alpine loop',
+    'Export Alpine loop',
+    'Duplicate Alpine loop',
+    'Delete Alpine loop',
+  ]);
+  await user.click(screen.getByRole('menuitem', { name: 'Export Alpine loop' }));
+  expect(onExport).toHaveBeenCalledOnce();
+  expect(onExport).toHaveBeenCalledWith(alpine);
 });
 
 it('sorts by name and shortest distance using accessible radio menu items', async () => {

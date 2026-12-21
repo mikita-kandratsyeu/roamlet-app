@@ -27,6 +27,7 @@ import {
   ChevronDown,
   MoreHorizontal,
   ArrowUpRight,
+  FileOutput,
   Upload,
   Download,
   Star,
@@ -189,10 +190,12 @@ function LibraryChoice({
 export function Library({
   onClose,
   onOpen,
+  onExport,
   onCompare,
 }: {
   onClose: () => void;
   onOpen: (route: PlannedRoute) => void;
+  onExport?: (route: PlannedRoute) => void;
   onCompare?: (routes: PlannedRoute[]) => void;
 }) {
   const { t } = useTranslation();
@@ -1129,6 +1132,19 @@ export function Library({
                               <Pencil size={18} aria-hidden="true" />
                               {t('Edit')}
                             </DropdownMenuItem>
+                            {onExport && (
+                              <DropdownMenuItem
+                                disabled={busy}
+                                aria-label={t('Export {{name}}', { name: route.name })}
+                                onSelect={() => {
+                                  suppressMenuFocus.current = true;
+                                  onExport(route);
+                                }}
+                              >
+                                <FileOutput size={18} aria-hidden="true" />
+                                {t('Export')}
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               disabled={busy}
                               aria-label={t('Duplicate {{name}}', { name: route.name })}

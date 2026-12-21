@@ -2795,6 +2795,10 @@ export default function App() {
       {libraryOpen && (
         <Library
           onClose={closeLibrary}
+          onExport={(route) => {
+            setLibraryOpen(false);
+            setExportRoute(route);
+          }}
           onCompare={(routes) => {
             setComparisonRoutes(routes);
           }}

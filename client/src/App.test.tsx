@@ -289,7 +289,7 @@ describe('first-visit disclaimer', () => {
 function openMenu() {
   fireEvent.keyDown(screen.getByRole('button', { name: /^(Menu|Меню)$/ }), { key: 'ArrowDown' });
 }
-function openRouteAction(routeName: string, action: 'Edit' | 'Duplicate' | 'Delete') {
+function openRouteAction(routeName: string, action: 'Edit' | 'Duplicate' | 'Delete' | 'Export') {
   const trigger = screen.getByRole('button', { name: `More actions for ${routeName}` });
   fireEvent.keyDown(trigger, { key: 'ArrowDown' });
   fireEvent.click(screen.getByRole('menuitem', { name: `${action} ${routeName}` }));
@@ -907,6 +907,25 @@ describe('route export', () => {
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test-export'), {
       timeout: 1500,
     });
+  });
+
+  it('opens the same route export dialog from a saved route action', async () => {
+    render(<App />);
+    await plan();
+    fireEvent.click(screen.getByRole('button', { name: 'Save route' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Route name' }), {
+      target: { value: 'Saved weekend' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save to library' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'My routes' }));
+    await screen.findByRole('button', { name: 'More actions for Saved weekend' });
+
+    openRouteAction('Saved weekend', 'Export');
+    const dialog = await screen.findByRole('dialog', { name: 'Export route' });
+    expect(screen.queryByRole('region', { name: 'Saved routes' })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
   });
 });
 
