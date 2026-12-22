@@ -203,6 +203,7 @@ test('modal button focus stays inside clipped bodies with contrast on filled act
                   rect.bottom + outset > clip.bottom,
               };
             });
+
             assert.equal(focus.outline, 'solid');
             assert.equal(focus.width, '2px');
             assert.equal(focus.offset, '-4px');
@@ -241,6 +242,39 @@ test('modal button focus stays inside clipped bodies with contrast on filled act
           await page.emulateMedia({ forcedColors: 'none' });
         }
       }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('wide dialogs use the mobile viewport through the planner mobile breakpoint', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<style>${css}
+      .fixed { position: fixed; top: 50%; left: 50%; }
+    </style>
+      <section class="dialog roamlet-dialog wide fixed">
+        <div class="dialog-header"><h2>Connections</h2></div>
+        <div class="dialog-body">Dialog content</div>
+      </section>`);
+
+    for (const width of [390, 560, 588, 700, 701]) {
+      await page.setViewportSize({ width, height: 844 });
+      const bounds = await page.locator('.roamlet-dialog').evaluate((dialog) => {
+        const rect = dialog.getBoundingClientRect();
+        return {
+          left: rect.left,
+          right: rect.right,
+          top: rect.top,
+          bottom: rect.bottom,
+        };
+      });
+      assert.ok(bounds.left >= 0 && bounds.right <= width, `${width}px horizontal bounds`);
+      assert.ok(bounds.top >= 0 && bounds.bottom <= 844, `${width}px vertical bounds`);
+      if (width <= 700)
+        assert.deepEqual(bounds, { left: 0, right: width, top: 0, bottom: 844 }, `${width}px`);
     }
   } finally {
     await browser.close();
