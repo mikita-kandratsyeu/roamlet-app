@@ -3,10 +3,6 @@
 }
 
 .dialog.roamlet-dialog {
-  inset: 0;
-  margin: auto;
-  transform: none;
-  translate: none;
   display: flex;
   flex-direction: column;
   width: calc(100vw - 48px);
@@ -429,5 +425,14 @@
   .roamlet-dialog.compact .dialog-body > .button-row {
     margin-top: 24px;
     padding-top: 0;
+  }
+}
+
+@media (min-width: 701px) {
+  .dialog.roamlet-dialog {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
 }

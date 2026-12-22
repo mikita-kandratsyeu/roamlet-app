@@ -262,7 +262,28 @@ test('wide dialogs use the mobile viewport through the planner mobile breakpoint
 
     for (const width of [390, 560, 588, 700, 701]) {
       await page.setViewportSize({ width, height: 844 });
-      const bounds = await page.locator('.roamlet-dialog').evaluate((dialog) => {
+      let bounds = await page.locator('.roamlet-dialog').evaluate((dialog) => {
+        const rect = dialog.getBoundingClientRect();
+        return {
+          left: rect.left,
+          right: rect.right,
+          top: rect.top,
+          bottom: rect.bottom,
+        };
+      });
+      assert.ok(bounds.left >= 0 && bounds.right <= width, `${width}px horizontal bounds`);
+      assert.ok(bounds.top >= 0 && bounds.bottom <= 844, `${width}px vertical bounds`);
+      if (width > 700) {
+        assert.ok(Math.abs((bounds.left + bounds.right) / 2 - width / 2) < 1, `${width}px center`);
+        assert.ok(Math.abs((bounds.top + bounds.bottom) / 2 - 422) < 1, `${width}px center`);
+        assert.ok(bounds.height < 844, 'desktop dialog should not fill the viewport');
+      }
+
+      await page.locator('.roamlet-dialog').evaluate((dialog) => {
+        dialog.classList.remove('wide');
+        dialog.classList.add('compact');
+      });
+      bounds = await page.locator('.roamlet-dialog').evaluate((dialog) => {
         const rect = dialog.getBoundingClientRect();
         return {
           left: rect.left,
@@ -275,6 +296,11 @@ test('wide dialogs use the mobile viewport through the planner mobile breakpoint
       assert.ok(bounds.top >= 0 && bounds.bottom <= 844, `${width}px vertical bounds`);
       if (width <= 700)
         assert.deepEqual(bounds, { left: 0, right: width, top: 0, bottom: 844 }, `${width}px`);
+      else {
+        assert.ok(Math.abs((bounds.left + bounds.right) / 2 - width / 2) < 1, `${width}px center`);
+        assert.ok(Math.abs((bounds.top + bounds.bottom) / 2 - 422) < 1, `${width}px center`);
+        assert.ok(bounds.height < 844, 'compact desktop dialog should not fill the viewport');
+      }
     }
   } finally {
     await browser.close();
