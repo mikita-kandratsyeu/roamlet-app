@@ -80,6 +80,7 @@ it('shows request metadata and omits route data from actionable failure notifica
   expect(descriptionText).toContain('HTTP 503');
   expect(descriptionText).toContain('Copy diagnostics');
   expect(descriptionText).toContain('Check provider limits');
+  expect(descriptionText.match(/routing-toast-action/g)).toHaveLength(2);
   expect(descriptionText).not.toContain('coordinates');
 });
 

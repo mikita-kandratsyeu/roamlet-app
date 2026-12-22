@@ -14,6 +14,19 @@ export function useRoutingToast(onRetry?: () => void, onCheckLimits?: () => void
   const current = useRef<AbortController | null>(null);
   const retry = useRef(onRetry);
   const checkLimits = useRef(onCheckLimits);
+  const actionButton = (label: string, action: () => void) =>
+    createElement(
+      'button',
+      {
+        type: 'button',
+        className: 'routing-toast-action',
+        onClick: (event: MouseEvent<HTMLButtonElement>) => {
+          event.preventDefault();
+          action();
+        },
+      },
+      label,
+    );
   useEffect(() => {
     retry.current = onRetry;
   }, [onRetry]);
@@ -64,7 +77,7 @@ export function useRoutingToast(onRetry?: () => void, onCheckLimits?: () => void
             id,
             description: createElement(
               'div',
-              null,
+              { className: 'routing-toast-content' },
               createElement('p', null, i18n.t(message)),
               diagnostics?.requestId &&
                 createElement(
@@ -72,62 +85,30 @@ export function useRoutingToast(onRetry?: () => void, onCheckLimits?: () => void
                   { className: 'mt-1 text-xs opacity-80' },
                   `${i18n.t('Request ID')}: ${diagnostics.requestId}${diagnostics.status ? ` · HTTP ${diagnostics.status}` : ''}`,
                 ),
-              retry.current &&
-                createElement(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'mt-2 underline underline-offset-2',
-                    onClick: (event: MouseEvent<HTMLButtonElement>) => {
-                      event.preventDefault();
-                      retry.current?.();
-                    },
-                  },
-                  i18n.t('Retry routing'),
-                ),
+              retry.current && actionButton(i18n.t('Retry routing'), () => retry.current?.()),
               diagnostics?.requestId &&
-                createElement(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'mt-2 underline underline-offset-2',
-                    onClick: async () => {
-                      if (!navigator.clipboard?.writeText) {
-                        toast.error(
-                          i18n.t('Clipboard is unavailable. Copy the request ID manually.'),
-                        );
-                        return;
-                      }
-                      try {
-                        await navigator.clipboard.writeText(
-                          [
-                            `${i18n.t('Request ID')}: ${diagnostics.requestId}`,
-                            diagnostics.status ? `HTTP ${diagnostics.status}` : '',
-                            i18n.t(message),
-                          ]
-                            .filter(Boolean)
-                            .join('\n'),
-                        );
-                        toast.success(i18n.t('Diagnostics copied'));
-                      } catch {
-                        toast.error(
-                          i18n.t('Clipboard is unavailable. Copy the request ID manually.'),
-                        );
-                      }
-                    },
-                  },
-                  i18n.t('Copy diagnostics'),
-                ),
+                actionButton(i18n.t('Copy diagnostics'), async () => {
+                  if (!navigator.clipboard?.writeText) {
+                    toast.error(i18n.t('Clipboard is unavailable. Copy the request ID manually.'));
+                    return;
+                  }
+                  try {
+                    await navigator.clipboard.writeText(
+                      [
+                        `${i18n.t('Request ID')}: ${diagnostics.requestId}`,
+                        diagnostics.status ? `HTTP ${diagnostics.status}` : '',
+                        i18n.t(message),
+                      ]
+                        .filter(Boolean)
+                        .join('\n'),
+                    );
+                    toast.success(i18n.t('Diagnostics copied'));
+                  } catch {
+                    toast.error(i18n.t('Clipboard is unavailable. Copy the request ID manually.'));
+                  }
+                }),
               diagnostics?.outcome === 'limited' &&
-                createElement(
-                  'button',
-                  {
-                    type: 'button',
-                    className: 'mt-2 underline underline-offset-2',
-                    onClick: () => checkLimits.current?.(),
-                  },
-                  i18n.t('Check provider limits'),
-                ),
+                actionButton(i18n.t('Check provider limits'), () => checkLimits.current?.()),
             ),
             duration: Infinity,
             dismissible: true,

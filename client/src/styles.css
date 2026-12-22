@@ -983,6 +983,32 @@ textarea::placeholder {
   min-width: 0;
   padding-top: 2px;
 }
+.roamlet-toast-description .routing-toast-content {
+  display: grid;
+  gap: 10px;
+}
+.routing-toast-action {
+  justify-self: start;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  color: var(--primary);
+  font: inherit;
+  line-height: 1.35;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+}
+.routing-toast-action:hover {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+}
+.routing-toast-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 .configuration-note .text-button {
   min-height: 36px;
   padding-inline: 10px;
