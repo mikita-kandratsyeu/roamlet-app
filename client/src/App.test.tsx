@@ -1157,10 +1157,13 @@ describe('route planner interactions', () => {
         available: false,
         diagnostics: { outcome: 'not-configured' },
       });
+      savePreferences({ planningMode: 'point' });
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
       render(<App />);
+      expect(await screen.findByText(i18n.t('Automatic routing is not configured'))).toBeVisible();
       expect(
-        await screen.findByText(i18n.t('Automatic routing is not configured on this server.')),
-      ).toBeInTheDocument();
+        screen.getByText(i18n.t('Manual planning, GPX and saved routes remain available.')),
+      ).toBeVisible();
       fireEvent.click(screen.getByRole('button', { name: i18n.t('Setup') }));
       const help = screen.getByRole('dialog');
       expect(within(help).getByRole('link', { name: 'OpenRouteService' })).toHaveAttribute(
