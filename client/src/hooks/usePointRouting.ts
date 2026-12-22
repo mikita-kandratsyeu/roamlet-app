@@ -15,7 +15,7 @@ import {
 } from '../domain/editorRouting';
 import { automaticPointCount } from '../domain/waypointLegs';
 import { normalizeRoutingOptions } from '../domain/routingOptions';
-import { routingProvider } from '../services/routing';
+import { routingDiagnostics, routingProvider, type RoutingDiagnostics } from '../services/routing';
 import i18n from '../i18n';
 import type { RoutingNotification } from './useRoutingToast';
 interface Options {
@@ -27,9 +27,17 @@ interface Options {
   setBusy: Dispatch<SetStateAction<boolean>>;
   setResult: Dispatch<SetStateAction<PlannedRoute | null>>;
   setRouteStale?: (stale: boolean) => void;
+  setRoutingHealth?: (health: RoutingDiagnostics) => void;
   onStart?: (controller: AbortController) => RoutingNotification;
   setNotice: Dispatch<
-    SetStateAction<{ text: string; error: boolean; kind?: 'routing' | 'map' } | null>
+    SetStateAction<{
+      text: string;
+      error: boolean;
+      kind?: 'routing' | 'map';
+      requestId?: string;
+      status?: number;
+      outcome?: RoutingDiagnostics['outcome'];
+    } | null>
   >;
 }
 export function usePointRouting({
@@ -41,10 +49,13 @@ export function usePointRouting({
   setBusy,
   setResult,
   setRouteStale,
+  setRoutingHealth,
   setNotice,
   onStart,
 }: Options) {
   const latest = useRef(snapshot);
+  const routingHealth = useRef(setRoutingHealth);
+  routingHealth.current = setRoutingHealth;
   const calculationKey = routingCalculationKey(snapshot);
   const identityKey = JSON.stringify([
     snapshot.identity,
@@ -145,6 +156,7 @@ export function usePointRouting({
               route(calculated, calculated.directSegments?.length ? 'mixed' : 'openrouteservice'),
             );
             setRouteStale?.(false);
+            routingHealth.current?.({ outcome: 'available' });
             notification?.success();
           }
         })
@@ -152,8 +164,15 @@ export function usePointRouting({
           if (!controller.signal.aborted) {
             const text =
               error instanceof Error ? error.message : 'Something went wrong. Please try again.';
-            setNotice({ text, error: true, kind: 'routing' });
-            notification?.error(text);
+            setNotice({
+              text,
+              error: true,
+              kind: 'routing',
+              ...routingDiagnostics(error),
+            });
+            const diagnostics = routingDiagnostics(error);
+            routingHealth.current?.(diagnostics ?? { outcome: 'unavailable' });
+            notification?.error(text, diagnostics);
           }
         })
         .finally(() => {

@@ -32,7 +32,11 @@ const provider = vi.hoisted(() => ({
   calculatePointAlternatives: vi.fn(),
 }));
 vi.mock('./services/routing', () => ({
-  checkRoutingConfiguration: vi.fn().mockResolvedValue(true),
+  routingDiagnostics: vi.fn(() => undefined),
+  checkRoutingConfiguration: vi.fn().mockResolvedValue({
+    available: true,
+    diagnostics: { outcome: 'available' },
+  }),
   routingProvider: provider,
 }));
 vi.mock('./services/gpxImport', () => ({
@@ -152,7 +156,10 @@ beforeEach(async () => {
     clear: () => values.clear(),
   });
   vi.clearAllMocks();
-  vi.mocked(checkRoutingConfiguration).mockResolvedValue(true);
+  vi.mocked(checkRoutingConfiguration).mockResolvedValue({
+    available: true,
+    diagnostics: { outcome: 'available' },
+  });
   vi.mocked(importGpxFile)
     .mockReset()
     .mockImplementation(async (file) => importGpx(await file.text()));
@@ -932,6 +939,7 @@ describe('route export', () => {
 
 describe('offline planner', () => {
   it('checks server routing availability only after an offline start reconnects', async () => {
+    savePreferences({ panelHidden: false, collapsed: false });
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     render(<App />);
     expect(checkRoutingConfiguration).not.toHaveBeenCalled();
@@ -980,7 +988,10 @@ describe('offline planner', () => {
   it('allows coordinate-based manual routes offline and hides online setup errors', async () => {
     await i18n.changeLanguage('en');
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    vi.mocked(checkRoutingConfiguration).mockResolvedValue(false);
+    vi.mocked(checkRoutingConfiguration).mockResolvedValue({
+      available: false,
+      diagnostics: { outcome: 'not-configured' },
+    });
     savePreferences({ panelHidden: true, collapsed: true });
     render(<App />);
     expect(screen.getAllByRole('button', { name: 'Show planner' }).length).toBeGreaterThan(0);
@@ -1141,12 +1152,13 @@ describe('route planner interactions', () => {
     'shows product help and accurate data credits without deployment instructions (%s)',
     async (language) => {
       await i18n.changeLanguage(language);
-      vi.mocked(checkRoutingConfiguration).mockResolvedValue(false);
+      vi.mocked(checkRoutingConfiguration).mockResolvedValue({
+        available: false,
+        diagnostics: { outcome: 'not-configured' },
+      });
       render(<App />);
       expect(
-        await screen.findByText(
-          i18n.t('Configure ORS_API_KEY on the server. GPX and saved routes remain available.'),
-        ),
+        await screen.findByText(i18n.t('Automatic routing is not configured on this server.')),
       ).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: i18n.t('Setup') }));
       const help = screen.getByRole('dialog');
@@ -1218,7 +1230,10 @@ describe('route planner interactions', () => {
     },
   );
   it('draws, moves, reverses and undoes manual segments without Directions or a token', async () => {
-    vi.mocked(checkRoutingConfiguration).mockResolvedValue(false);
+    vi.mocked(checkRoutingConfiguration).mockResolvedValue({
+      available: false,
+      diagnostics: { outcome: 'not-configured' },
+    });
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Manual drawing' }));
     expect(screen.getByRole('button', { name: 'Manual drawing' })).toHaveAttribute(
@@ -1923,6 +1938,7 @@ describe('route planner interactions', () => {
     const error = await screen.findByText(i18n.t('Routing quota reached.'));
     const toast = error.closest<HTMLElement>('[data-sonner-toast]')!;
     expect(toast).toHaveAttribute('data-type', 'error');
+    expect(screen.getByRole('button', { name: 'Retry routing' })).toBeEnabled();
     expectRouteActionDisabled('Export');
     expect(screen.getByTestId('map')).toHaveAttribute('data-segments', '1');
     const status = document.querySelector('.planner-route-status')!;

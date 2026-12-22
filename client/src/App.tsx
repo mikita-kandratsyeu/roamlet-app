@@ -3,6 +3,7 @@ import { Button } from './components/ui/button';
 import { GlobalErrorHandlers } from './components/GlobalErrorHandlers';
 import { Toaster } from './components/ui/sonner';
 import { Notification } from './components/Notification';
+import { RoutingStatusNotice } from './components/RoutingStatusNotice';
 import { toast } from 'sonner';
 import { Input } from './components/ui/input';
 import { Label } from './components/ui/label';
@@ -19,7 +20,15 @@ import { Alert } from './components/ui/alert';
 import { Card } from './components/ui/card';
 import { waypointKind } from './components/waypointStyle';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo, useRef, useState, useTransition, type ComponentProps } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type ComponentProps,
+} from 'react';
 import { useRouteEditor } from './hooks/useRouteEditor';
 import { usePointRouting } from './hooks/usePointRouting';
 import { useRoutingToast } from './hooks/useRoutingToast';
@@ -104,7 +113,12 @@ import {
 import { getBike, listBikes, saveRoute } from './domain/storage';
 import { BikeTypeIcon, bikeTypeLabelKey } from './components/BikeTypeIcon';
 import { Garage } from './components/Garage';
-import { checkRoutingConfiguration, routingProvider } from './services/routing';
+import {
+  checkRoutingConfiguration,
+  routingDiagnostics,
+  routingProvider,
+  type RoutingDiagnostics,
+} from './services/routing';
 import { RouteMap } from './components/RouteMap';
 import './route-editing.css';
 import './components/AiRouteChat.css';
@@ -283,14 +297,33 @@ export default function App() {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [routeRevision, setRouteRevision] = useState(0);
-  const [routingConfigured, setRoutingConfigured] = useState<boolean | null>(null);
-  const [configurationUnavailable, setConfigurationUnavailable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{
     text: string;
     error: boolean;
     kind?: 'routing' | 'map';
+    requestId?: string;
+    status?: number;
+    outcome?: RoutingDiagnostics['outcome'];
   } | null>(null);
+  const [serviceStatus, setServiceStatus] = useState<{
+    diagnostics: RoutingDiagnostics;
+    state: 'configured' | 'not-configured' | 'unavailable' | 'limited';
+  } | null>(null);
+  const [checkingRoutingStatus, setCheckingRoutingStatus] = useState(false);
+  const reportRoutingHealth = useCallback((diagnostics: RoutingDiagnostics) => {
+    setServiceStatus({
+      diagnostics,
+      state:
+        diagnostics.outcome === 'limited'
+          ? 'limited'
+          : diagnostics.outcome === 'not-configured'
+            ? 'not-configured'
+            : diagnostics.outcome === 'available'
+              ? 'configured'
+              : 'unavailable',
+    });
+  }, []);
   const [mapRetryToken, setMapRetryToken] = useState(0);
   const [searchTarget, setSearchTarget] = useState<string | null>(null);
   const [selectedWaypointId, setSelectedWaypointId] = useState<string | null>(null);
@@ -757,10 +790,41 @@ export default function App() {
   useEffect(() => {
     if (!online) setNotice((current) => (current?.kind ? null : current));
   }, [online]);
+  async function recheckRoutingConfiguration() {
+    if (!online || checkingRoutingStatus) return;
+    const controller = new AbortController();
+    setCheckingRoutingStatus(true);
+    try {
+      const { available, diagnostics } = await checkRoutingConfiguration(controller.signal);
+      setServiceStatus({
+        diagnostics,
+        state: !available
+          ? 'not-configured'
+          : diagnostics.outcome === 'unavailable'
+            ? 'unavailable'
+            : 'configured',
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const diagnostics = routingDiagnostics(error) ?? { outcome: 'unavailable' as const };
+      setServiceStatus({ diagnostics, state: 'unavailable' });
+      setNotice({
+        text: errorMessage(error),
+        error: true,
+        kind: 'routing',
+        ...diagnostics,
+      });
+    } finally {
+      setCheckingRoutingStatus(false);
+    }
+  }
 
-  const startRoutingToast = useRoutingToast(() => {
-    if (online && !busy) retryRouting();
-  });
+  const startRoutingToast = useRoutingToast(
+    () => {
+      if (online && !busy) retryRouting();
+    },
+    () => setHelpOpen(true),
+  );
   usePointRouting({
     snapshot: editor.routingSnapshot,
     revision: routeRevision,
@@ -770,19 +834,33 @@ export default function App() {
     setBusy,
     setResult,
     setRouteStale,
+    setRoutingHealth: reportRoutingHealth,
     setNotice,
     onStart: startRoutingToast,
   });
   useEffect(() => {
     if (!online) return;
     const controller = new AbortController();
-    setConfigurationUnavailable(false);
     checkRoutingConfiguration(controller.signal)
-      .then((configured) => {
-        if (!controller.signal.aborted) setRoutingConfigured(configured);
+      .then(({ available, diagnostics }) => {
+        if (!controller.signal.aborted) {
+          setServiceStatus({
+            diagnostics,
+            state: !available
+              ? 'not-configured'
+              : diagnostics.outcome === 'unavailable'
+                ? 'unavailable'
+                : 'configured',
+          });
+        }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setConfigurationUnavailable(true);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setServiceStatus({
+            diagnostics: routingDiagnostics(error) ?? { outcome: 'unavailable' },
+            state: 'unavailable',
+          });
+        }
       });
     return () => controller.abort();
   }, [online]);
@@ -1259,7 +1337,9 @@ export default function App() {
       if (!controller.signal.aborted) {
         const text = errorMessage(error);
         fail(text, 'routing');
-        notification.error(text);
+        const diagnostics = routingDiagnostics(error) ?? { outcome: 'unavailable' as const };
+        reportRoutingHealth(diagnostics);
+        notification.error(text, diagnostics);
       }
     } finally {
       if (!controller.signal.aborted) setBusy(false);
@@ -1293,7 +1373,9 @@ export default function App() {
       if (!controller.signal.aborted) {
         const text = errorMessage(error);
         fail(text, 'routing');
-        notification.error(text);
+        const diagnostics = routingDiagnostics(error) ?? { outcome: 'unavailable' as const };
+        reportRoutingHealth(diagnostics);
+        notification.error(text, diagnostics);
       }
     } finally {
       if (!controller.signal.aborted) setBusy(false);
@@ -2346,27 +2428,16 @@ export default function App() {
               )}
               {online &&
                 planningMode !== 'manual' &&
-                (routingConfigured === false || configurationUnavailable) &&
-                !notice?.error && (
-                  <div className="configuration-note">
-                    <Info size={16} />
-                    <span>
-                      {configurationUnavailable
-                        ? t(
-                            'OpenRouteService configuration could not be checked. GPX and saved routes still work.',
-                          )
-                        : t(
-                            'Configure ORS_API_KEY on the server. GPX and saved routes remain available.',
-                          )}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      className="text-button"
-                      onClick={() => setHelpOpen(true)}
-                    >
-                      {t('Setup')}
-                    </Button>
-                  </div>
+                serviceStatus &&
+                !notice?.error &&
+                !panelHidden && (
+                  <RoutingStatusNotice
+                    state={serviceStatus.state}
+                    diagnostics={serviceStatus.diagnostics}
+                    checking={checkingRoutingStatus}
+                    onSetup={() => setHelpOpen(true)}
+                    onCheck={() => void recheckRoutingConfiguration()}
+                  />
                 )}
               {result && !routeStale && (
                 <Statistics
@@ -3077,6 +3148,23 @@ export default function App() {
               {t(
                 'Travel times are approximate and depend on your pace, stops and conditions. Elevation is shown only when complete height data is available from an imported GPX or a supported automatic route. Heights may be estimates, and missing values are not filled in.',
               )}
+            </p>
+            <p>
+              {t(
+                'Automatic routing uses the server-configured OpenRouteService account. A configured service is not a guarantee of live availability or remaining quota. After a provider limit, wait before retrying and check the account limits in its dashboard; repeated retries may consume more quota.',
+              )}
+            </p>
+            <p>
+              {t(
+                'For deployments with regular public traffic, choose a map tile provider whose service terms and capacity fit expected usage. Public OSM tiles are best-effort, have no SLA and must not be bulk-downloaded. Configure map styles only with sources whose attribution, caching and usage requirements can be met.',
+              )}{' '}
+              <a
+                href="https://operations.osmfoundation.org/policies/tiles/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t('OpenStreetMap tile usage policy')}
+              </a>
             </p>
             <h3>{t('Data & attribution')}</h3>
             <p>

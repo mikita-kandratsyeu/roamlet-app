@@ -834,13 +834,19 @@ describe('OpenRouteServiceRoutingService', () => {
   it('does not expose an address search helper', () => {
     expect(routing).not.toHaveProperty('searchPlaces');
   });
-  it('checks only server availability and preserves cancellation', async () => {
+  it('checks configured status separately from provider health and preserves cancellation', async () => {
     const fetcher = mockJson({ available: true });
-    expect(await routing.checkRoutingConfiguration()).toBe(true);
+    expect(await routing.checkRoutingConfiguration()).toEqual({
+      available: true,
+      diagnostics: expect.objectContaining({ status: 200, outcome: 'available' }),
+    });
     expect(fetcher.mock.calls[0][0]).toBe('/api/routing-config');
     expect(fetcher.mock.calls[0][1]?.cache).toBe('no-store');
     fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ available: false })));
-    expect(await routing.checkRoutingConfiguration()).toBe(false);
+    expect(await routing.checkRoutingConfiguration()).toEqual({
+      available: false,
+      diagnostics: expect.objectContaining({ status: 200, outcome: 'not-configured' }),
+    });
     const controller = new AbortController();
     controller.abort();
     await expect(routing.checkRoutingConfiguration(controller.signal)).rejects.toMatchObject({
@@ -850,6 +856,53 @@ describe('OpenRouteServiceRoutingService', () => {
       new OpenRouteServiceRoutingService().calculateRoute(points, 'cycling', controller.signal),
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('distinguishes missing server configuration from a network failure', async () => {
+    const fetcher = mockJson({ error: { code: 'ROUTING_NOT_CONFIGURED' } }, 503);
+    expect(await routing.checkRoutingConfiguration()).toEqual({
+      available: false,
+      diagnostics: expect.objectContaining({ status: 503, outcome: 'not-configured' }),
+    });
+    fetcher.mockRejectedValueOnce(new TypeError('Network unavailable'));
+    await expect(routing.checkRoutingConfiguration()).rejects.toMatchObject({
+      message: 'Routing configuration could not be checked.',
+    });
+  });
+  it('preserves a valid proxy request ID and status in sanitized routing diagnostics', async () => {
+    const requestId = '54a6f7d7-97b5-42d2-95dd-2fcb49726e31';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json(
+        { error: { code: 'UPSTREAM_RATE_LIMITED', message: 'Do not expose raw errors.' } },
+        { status: 503, headers: { 'X-Request-Id': requestId } },
+      ),
+    );
+    let caught: unknown;
+    try {
+      await new OpenRouteServiceRoutingService().calculateRoute(points, 'cycling');
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({
+      message: expect.stringContaining('quota'),
+      diagnostics: { requestId, status: 503, outcome: 'limited' },
+    });
+    expect((caught as Error).message).not.toContain('Do not expose raw errors');
+  });
+  it('validates request IDs before exposing them to client diagnostics', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json(
+        { error: { code: 'UPSTREAM_RATE_LIMITED' } },
+        { status: 503, headers: { 'X-Request-Id': 'secret injected content' } },
+      ),
+    );
+    let caught: unknown;
+    try {
+      await new OpenRouteServiceRoutingService().calculateRoute(points, 'cycling');
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({ diagnostics: { status: 503, outcome: 'limited' } });
+    expect(routing.routingDiagnostics(caught)).not.toHaveProperty('requestId');
   });
   it.each([{}, { available: 'true' }, null])(
     'rejects invalid server availability %s',

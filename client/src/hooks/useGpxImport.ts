@@ -11,11 +11,13 @@ export function useGpxImport(snapshot: EditorSnapshot) {
   const [importing, setImporting] = useState(false);
   const [preparingManualRoute, setPreparingManualRoute] = useState(false);
   const cancelImport = useCallback(() => {
+    if (!request.current) return;
     request.current?.abort();
     request.current = null;
     setImporting(false);
   }, []);
   const cancelManualRoutePreparation = useCallback(() => {
+    if (!pointPreparation.current) return;
     pointPreparation.current?.abort();
     pointPreparation.current = null;
     setPreparingManualRoute(false);

@@ -31,6 +31,16 @@ function initial(): EditorSnapshot {
   };
   return snapshot;
 }
+const calculated: RoutingResult = {
+  segments: [
+    [
+      [11.4, 47.26, 600],
+      [11.41, 47.27, 620],
+    ],
+  ],
+  stats: { distance: 1200, duration: 120, ascent: 20, descent: 0 },
+  elevationSource: 'openrouteservice',
+};
 function useHarness(snapshot: EditorSnapshot, online: boolean, revision = 0) {
   const editor = useRouteEditor(snapshot);
   const once = useRef(true);
@@ -59,16 +69,43 @@ function useHarness(snapshot: EditorSnapshot, online: boolean, revision = 0) {
   });
   return { editor, busy, notice, request };
 }
-const calculated: RoutingResult = {
-  segments: [
-    [
-      [11.4, 47.26, 600],
-      [11.41, 47.27, 620],
-    ],
-  ],
-  stats: { distance: 1200, duration: 120, ascent: 20, descent: 0 },
-  elevationSource: 'openrouteservice',
-};
+it('does not restart the debounce when routing-health state changes', async () => {
+  const calculate = vi.spyOn(routingProvider, 'calculateRoute').mockResolvedValue(calculated);
+  const snapshot = initial();
+  const setRoutingHealth = vi.fn();
+  const { rerender } = renderHook(
+    ({ health }) => {
+      const editor = useRouteEditor(snapshot);
+      const allowed = useRef(true);
+      const request = useRef<AbortController | null>(null);
+      const [, setBusy] = useState(false);
+      const [, setNotice] = useState<{
+        text: string;
+        error: boolean;
+        kind?: 'routing' | 'map';
+      } | null>(null);
+      usePointRouting({
+        snapshot: editor.routingSnapshot,
+        revision: 0,
+        online: true,
+        allowed,
+        request,
+        setBusy,
+        setResult: editor.setResult,
+        setRouteStale: editor.setRouteStale,
+        setRoutingHealth: health,
+        setNotice,
+      });
+    },
+    { initialProps: { health: setRoutingHealth } },
+  );
+  await runDebounce();
+  expect(calculate).toHaveBeenCalledOnce();
+  rerender({ health: setRoutingHealth });
+  await runDebounce();
+  expect(calculate).toHaveBeenCalledOnce();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
@@ -207,7 +244,7 @@ describe('retaining ready geometry while stale routing is pending', () => {
     await runDebounce();
     expect(result.current.editor.result).toBe(snapshot.result);
     expect(result.current.notice?.text).toBe('Routing quota reached.');
-    expect(notification.error).toHaveBeenCalledWith('Routing quota reached.');
+    expect(notification.error).toHaveBeenCalledWith('Routing quota reached.', undefined);
     expect(notification.success).not.toHaveBeenCalled();
     expect(result.current.busy).toBe(false);
     expect(result.current.editor.routeStale).toBe(true);

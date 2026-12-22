@@ -31,8 +31,59 @@ export const profiles: Record<Activity, string> = {
   hiking: 'foot-hiking',
 };
 
-class NoRouteError extends Error {}
-export async function checkRoutingConfiguration(signal?: AbortSignal): Promise<boolean> {
+class NoRouteError extends Error {
+  constructor(
+    message: string,
+    readonly diagnostics?: RoutingDiagnostics,
+  ) {
+    super(message);
+  }
+}
+export interface RoutingDiagnostics {
+  requestId?: string;
+  status?: number;
+  outcome?: 'available' | 'unavailable' | 'limited' | 'not-configured';
+}
+
+export class RoutingRequestError extends Error {
+  constructor(
+    message: string,
+    readonly diagnostics: RoutingDiagnostics,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+  }
+}
+
+export function routingDiagnostics(error: unknown): RoutingDiagnostics | undefined {
+  if (error instanceof RoutingRequestError || error instanceof NoRouteError)
+    return error.diagnostics;
+  return undefined;
+}
+
+function responseDiagnostics(
+  response: Response,
+  outcome: RoutingDiagnostics['outcome'] = response.status === 429
+    ? 'limited'
+    : response.status >= 200 && response.status < 300
+      ? 'available'
+      : 'unavailable',
+): RoutingDiagnostics {
+  const requestId = response.headers.get('X-Request-Id');
+  return {
+    ...(requestId &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
+      ? { requestId }
+      : {}),
+    status: response.status,
+    outcome,
+  };
+}
+
+export async function checkRoutingConfiguration(signal?: AbortSignal): Promise<{
+  available: boolean;
+  diagnostics: RoutingDiagnostics;
+}> {
   if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -44,16 +95,57 @@ export async function checkRoutingConfiguration(signal?: AbortSignal): Promise<b
       cache: 'no-store',
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error('Routing configuration could not be checked.');
-    const data: unknown = await response.json();
+    const diagnostics = responseDiagnostics(response);
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null);
+      const error = body && typeof body === 'object' && 'error' in body ? body.error : undefined;
+      if (error && typeof error === 'object' && 'code' in error) {
+        if (error.code === 'ROUTING_NOT_CONFIGURED')
+          return {
+            available: false,
+            diagnostics: { ...diagnostics, outcome: 'not-configured' },
+          };
+      }
+      throw new RoutingRequestError('Routing configuration could not be checked.', diagnostics);
+    }
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch (error) {
+      throw new RoutingRequestError('Routing configuration could not be checked.', diagnostics, {
+        cause: error,
+      });
+    }
     if (
       !data ||
       typeof data !== 'object' ||
       !('available' in data) ||
       typeof data.available !== 'boolean'
     )
-      throw new Error('Routing configuration could not be checked.');
-    return data.available;
+      throw new RoutingRequestError('Routing configuration could not be checked.', diagnostics);
+    return {
+      available: data.available,
+      diagnostics: {
+        ...diagnostics,
+        outcome: data.available ? 'available' : 'not-configured',
+      },
+    };
+  } catch (error) {
+    if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
+    if (controller.signal.aborted)
+      throw new RoutingRequestError(
+        'Routing configuration could not be checked.',
+        {
+          outcome: 'unavailable',
+        },
+        { cause: error },
+      );
+    if (error instanceof RoutingRequestError) throw error;
+    throw new RoutingRequestError(
+      'Routing configuration could not be checked.',
+      { outcome: 'unavailable' },
+      { cause: error },
+    );
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
@@ -96,49 +188,70 @@ export async function requestJson(
       },
       signal: controller.signal,
     });
+    const diagnostics = responseDiagnostics(response);
     if (!response.ok) {
       if (response.status === 401 || response.status === 403)
-        throw new Error('The routing request was rejected. Reload the app and try again.');
+        throw new RoutingRequestError(
+          'The routing request was rejected. Reload the app and try again.',
+          diagnostics,
+        );
       if (response.status === 429)
-        throw new Error(
+        throw new RoutingRequestError(
           'Routing quota reached. Wait a moment or check your provider account limits.',
+          diagnostics,
         );
     }
     if (response.status === 504)
-      throw new Error('The service took too long to respond. Please try again.');
+      throw new RoutingRequestError(
+        'The service took too long to respond. Please try again.',
+        diagnostics,
+      );
     const data: unknown = await response.json().catch(() => {
-      throw new Error(
+      throw new RoutingRequestError(
         response.ok
           ? 'The service returned an invalid response.'
           : 'The routing service is unavailable. Try again later; your saved routes are safe.',
+        diagnostics,
       );
     });
     const error = data && typeof data === 'object' && 'error' in data ? data.error : undefined;
     if (error && typeof error === 'object' && 'code' in error) {
       if (error.code === 'UPSTREAM_RATE_LIMITED')
-        throw new Error(
+        throw new RoutingRequestError(
           'Routing quota reached. Wait a moment or check your provider account limits.',
+          { ...diagnostics, outcome: 'limited' },
         );
       if (error.code === 'ROUTING_NOT_CONFIGURED')
-        throw new Error(
+        throw new RoutingRequestError(
           'Configure ORS_API_KEY on the server. GPX and saved routes remain available.',
+          { ...diagnostics, outcome: 'not-configured' },
         );
       if (error.code === 2009 || error.code === 2010)
-        throw new NoRouteError('No route was returned. Try a different location.');
+        throw new NoRouteError('No route was returned. Try a different location.', {
+          ...diagnostics,
+          outcome: 'available',
+        });
       if (error.code === 2004)
-        throw new Error(
+        throw new RoutingRequestError(
           'The routing request exceeds the service limits. Try fewer points or a shorter route.',
+          { ...diagnostics, outcome: 'limited' },
         );
     }
     if (!response.ok || error)
-      throw new Error(
+      throw new RoutingRequestError(
         'The routing service is unavailable. Try again later; your saved routes are safe.',
+        diagnostics,
       );
     return data;
   } catch (error) {
     if (signal?.aborted) throw new DOMException('Request cancelled', 'AbortError');
     if (controller.signal.aborted)
-      throw new Error('The service took too long to respond. Please try again.', { cause: error });
+      throw new RoutingRequestError(
+        'The service took too long to respond. Please try again.',
+        {},
+        { cause: error },
+      );
+    if (error instanceof RoutingRequestError || error instanceof NoRouteError) throw error;
     if (error instanceof TypeError)
       throw new Error(
         'Cannot reach the service. Check your internet connection and provider URL.',

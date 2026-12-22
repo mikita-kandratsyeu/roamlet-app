@@ -112,6 +112,29 @@ it('cancels processing after an editor change or explicit cancellation', async (
   });
 });
 
+it('keeps an import alive when the hook rerenders with the same editor snapshot', async () => {
+  const snapshot = initialEditor();
+  const pending = pendingImport();
+  const { result, rerender } = renderHook(({ value }) => useGpxImport(value), {
+    initialProps: { value: snapshot },
+  });
+  let imported!: ReturnType<typeof result.current.importFile>;
+  act(() => {
+    imported = result.current.importFile(file);
+  });
+  const signal = vi.mocked(importGpxFile).mock.calls[0][1]!;
+
+  rerender({ value: snapshot });
+  expect(signal.aborted).toBe(false);
+  expect(result.current.importing).toBe(true);
+
+  await act(async () => {
+    pending.resolve(route);
+    expect((await imported)?.route).toBe(route);
+  });
+  expect(result.current.importing).toBe(false);
+});
+
 it('propagates a current failure and permits retry', async () => {
   const snapshot = initialEditor();
   vi.mocked(importGpxFile)
