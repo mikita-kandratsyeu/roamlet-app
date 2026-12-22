@@ -260,7 +260,7 @@ test('wide dialogs use the mobile viewport through the planner mobile breakpoint
         <div class="dialog-body">Dialog content</div>
       </section>`);
 
-    for (const width of [390, 560, 588, 700, 701]) {
+    for (const width of [390, 560, 588, 700, 701, 877, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       let bounds = await page.locator('.roamlet-dialog').evaluate((dialog) => {
         const rect = dialog.getBoundingClientRect();
