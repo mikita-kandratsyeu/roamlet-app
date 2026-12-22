@@ -660,7 +660,7 @@ export function RouteBookExport({
             <span className="roadbook-wordmark">Roamlet</span>
             <p>
               {t(
-                'Printed with Roamlet. Check the sheet before you rely on it. Times are estimates.',
+                'Printed with Roamlet. Check the sheet before you rely on it.',
               )}
             </p>
           </footer>
