@@ -945,6 +945,7 @@ describe('offline planner', () => {
     expect(checkRoutingConfiguration).not.toHaveBeenCalled();
     setOnline(true);
     await waitFor(() => expect(checkRoutingConfiguration).toHaveBeenCalledOnce());
+    await waitFor(() => expect(document.querySelector('.configuration-note')).toBeNull());
     expect(provider.calculateRoute).not.toHaveBeenCalled();
   });
 

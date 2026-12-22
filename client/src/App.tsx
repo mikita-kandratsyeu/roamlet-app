@@ -2429,6 +2429,7 @@ export default function App() {
               {online &&
                 planningMode !== 'manual' &&
                 serviceStatus &&
+                serviceStatus.state !== 'configured' &&
                 !notice?.error &&
                 !panelHidden && (
                   <RoutingStatusNotice
