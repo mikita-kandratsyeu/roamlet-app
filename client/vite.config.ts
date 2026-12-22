@@ -38,7 +38,9 @@ export default defineConfig({
           };
           const worker = readFileSync(new URL('./public/sw.js', import.meta.url), 'utf8');
           const legal = ['privacy.html', 'terms.html', 'legal.css', 'privacy.docx', 'terms.docx']
-            .map((name) => readFileSync(new URL(`./public/legal/${name}`, import.meta.url), 'base64'))
+            .map((name) =>
+              readFileSync(new URL(`./public/legal/${name}`, import.meta.url), 'base64'),
+            )
             .join('|');
           const assets = Object.entries(bundle)
             .sort(([a], [b]) => a.localeCompare(b))
@@ -67,7 +69,7 @@ export default defineConfig({
   ],
   worker: {
     format: 'es',
-    rollupOptions: { output: { inlineDynamicImports: true } },
+    rolldownOptions: { output: { codeSplitting: false } },
   },
   build: { manifest: 'assets/manifest.json', chunkSizeWarningLimit: 4096 },
   resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
