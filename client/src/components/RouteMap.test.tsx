@@ -477,6 +477,59 @@ it('enables OpenCycleMap only with a configured key and persists the selected pr
   expect(loadPreferences().style).toBe('cycle');
 });
 
+it.each([
+  ['Standard', BRIGHT_MAP_STYLE, '/osm-standard.json', 'standard'],
+  ['Light', '/osm-standard.json', BRIGHT_MAP_STYLE, 'bright'],
+  ['OpenCycleMap', '/osm-standard.json', null, 'cycle'],
+] as const)(
+  'switches to %s when clicking its icon or button surface',
+  async (label, initialStyle, mapStyle, preference) => {
+    vi.stubEnv('VITE_THUNDERFOREST_API_KEY', '0123456789abcdef0123456789abcdef');
+    savePreferences({ style: initialStyle === BRIGHT_MAP_STYLE ? 'bright' : 'standard' });
+    render(<RouteMap {...props} />);
+    act(() => mocks.handlers.get('load')?.());
+
+    const button = screen.getByRole('radio', { name: label });
+    const user = userEvent.setup();
+    await user.click(button.querySelector('svg')!);
+
+    expect(button).toHaveAttribute('data-state', 'on');
+    if (label === 'OpenCycleMap') {
+      expect(mocks.setStyle).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          sources: expect.objectContaining({ thunderforest: expect.anything() }),
+        }),
+      );
+    } else {
+      expect(mocks.setStyle).toHaveBeenLastCalledWith(mapStyle);
+    }
+    expect(loadPreferences().style).toBe(preference);
+
+    const other = screen.getByRole('radio', {
+      name: label === 'Standard' ? 'Light' : 'Standard',
+    });
+    await user.click(other);
+    await user.click(button);
+    expect(button).toHaveAttribute('data-state', 'on');
+    expect(loadPreferences().style).toBe(preference);
+  },
+);
+
+it('switches map styles with the radio group keyboard controls', async () => {
+  vi.stubEnv('VITE_THUNDERFOREST_API_KEY', '0123456789abcdef0123456789abcdef');
+  render(<RouteMap {...props} />);
+  act(() => mocks.handlers.get('load')?.());
+  const standard = screen.getByRole('radio', { name: 'Standard' });
+  const user = userEvent.setup();
+  standard.focus();
+  await user.keyboard('{ArrowRight}');
+  await user.click(screen.getByRole('radio', { name: 'Light' }));
+
+  expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('data-state', 'on');
+  expect(mocks.setStyle).toHaveBeenLastCalledWith(BRIGHT_MAP_STYLE);
+  expect(loadPreferences().style).toBe('bright');
+});
+
 it('shows the OpenCycleMap legend in map tools only while that basemap is selected', async () => {
   const user = userEvent.setup();
   render(<RouteMap {...props} />);

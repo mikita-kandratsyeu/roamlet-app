@@ -14,6 +14,14 @@
   top: var(--map-style-top, var(--space));
 }
 
+.workspace .map-bottom-toolbar {
+  pointer-events: none;
+}
+
+.workspace .map-bottom-toolbar :is(button, a, input, [role='button']) {
+  pointer-events: auto;
+}
+
 .workspace .map-control-surface > :is(.map-style-option, .map-control) {
   width: 44px;
   height: 44px;
