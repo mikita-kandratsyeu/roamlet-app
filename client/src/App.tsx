@@ -3191,6 +3191,14 @@ export default function App() {
               <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">
                 OpenMapTiles
               </a>
+              {' · '}
+              <a
+                href="https://www.thunderforest.com/maps/opencyclemap/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Thunderforest OpenCycleMap
+              </a>
               {'. '}
               {t('Custom maps may use other providers; their credits appear on the map.')}
             </p>

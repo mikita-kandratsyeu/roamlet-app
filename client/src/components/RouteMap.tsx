@@ -11,7 +11,16 @@ import { OfflineRoutePreview } from './OfflineRoutePreview';
 import { createPortal } from 'react-dom';
 import { StopIcon } from './StopIcon';
 import { stopLabels } from '../domain/waypointStop';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import * as maplibregl from 'maplibre-gl';
 import type { Coordinate, Waypoint } from '../domain/types';
 import { initialMapView } from '../domain/mapView';
@@ -42,6 +51,8 @@ import {
   MAP_STYLE_CONFIGURATION_MESSAGE,
   DEFAULT_MAP_STYLE,
   BRIGHT_MAP_STYLE,
+  CYCLE_MAP_STYLE,
+  hasThunderforestApiKey,
 } from '../domain/mapTiles';
 import {
   LocateFixed,
@@ -54,6 +65,7 @@ import {
   Redo2,
   Plus,
   Minus,
+  Bike,
   X,
   LoaderCircle,
   RefreshCw,
@@ -177,14 +189,29 @@ export function RouteMap(props: Props) {
   const [mapAttempt, setMapAttempt] = useState(0);
   const [configurationError, setConfigurationError] = useState(false);
   const configuredStyle = import.meta.env.VITE_MAP_STYLE?.trim() || DEFAULT_MAP_STYLE;
+  const thunderforestApiKey = import.meta.env.VITE_THUNDERFOREST_API_KEY;
+  const thunderforestEnvironment = useMemo(
+    () => ({ VITE_THUNDERFOREST_API_KEY: thunderforestApiKey }),
+    [thunderforestApiKey],
+  );
+  const resolveMapStyle = useCallback(
+    (selection: string) =>
+      mapTiles(
+        { VITE_MAP_STYLE: configuredStyle, VITE_THUNDERFOREST_API_KEY: thunderforestApiKey },
+        selection,
+      ).style,
+    [configuredStyle, thunderforestApiKey],
+  );
   const standardStyle = configuredStyle === BRIGHT_MAP_STYLE ? DEFAULT_MAP_STYLE : configuredStyle;
   const styleUrl = useCallback(
     (symbol: MapStyle) =>
-      symbol === 'bright'
-        ? BRIGHT_MAP_STYLE
-        : symbol === 'custom'
-          ? configuredStyle
-          : standardStyle,
+      symbol === 'cycle'
+        ? CYCLE_MAP_STYLE
+        : symbol === 'bright'
+          ? BRIGHT_MAP_STYLE
+          : symbol === 'custom'
+            ? configuredStyle
+            : standardStyle,
     [configuredStyle, standardStyle],
   );
   const [preferenceWarning, setPreferenceWarning] = useState('');
@@ -198,7 +225,9 @@ export function RouteMap(props: Props) {
       /* Defaults remain usable without storage. */
     }
     const missing =
-      saved && preferences.style === 'custom' && configuredStyle === DEFAULT_MAP_STYLE;
+      saved &&
+      ((preferences.style === 'custom' && configuredStyle === DEFAULT_MAP_STYLE) ||
+        (preferences.style === 'cycle' && !hasThunderforestApiKey(thunderforestEnvironment)));
     initialStyle.current = {
       url: missing ? DEFAULT_MAP_STYLE : saved ? styleUrl(preferences.style) : configuredStyle,
       saved,
@@ -329,23 +358,40 @@ export function RouteMap(props: Props) {
   }, [ready, online, props.plannerHidden, t]);
   function changeStyle(next: string) {
     if (!next || next === style) return;
+    const nextMapStyle = resolveMapStyle(next);
     activeStyle.current = next;
     setStyle(next);
     setReady(false);
     setMapError('');
     setPreferenceWarning('');
     fallbackUsed.current = true;
-    const symbol: MapStyle = next === BRIGHT_MAP_STYLE ? 'bright' : 'standard';
+    const symbol: MapStyle =
+      next === CYCLE_MAP_STYLE ? 'cycle' : next === BRIGHT_MAP_STYLE ? 'bright' : 'standard';
     savePreferences({ style: symbol });
-    map.current?.setStyle(next);
+    map.current?.setStyle(nextMapStyle);
   }
-  const styles = [
+  const styles: {
+    value: string;
+    label: string;
+    icon: typeof MapIcon;
+    disabled?: ComponentProps<typeof ToggleGroupItem>['disabled'];
+    title?: string;
+  }[] = [
     {
       value: style === DEFAULT_MAP_STYLE ? DEFAULT_MAP_STYLE : standardStyle,
       label: t('Standard map'),
       icon: MapIcon,
     },
     { value: BRIGHT_MAP_STYLE, label: t('Light map'), icon: Sun },
+    {
+      value: CYCLE_MAP_STYLE,
+      label: t('OpenCycleMap'),
+      icon: Bike,
+      disabled: !hasThunderforestApiKey(thunderforestEnvironment),
+      title: hasThunderforestApiKey(thunderforestEnvironment)
+        ? t('OpenCycleMap by Thunderforest')
+        : t('Configure VITE_THUNDERFOREST_API_KEY to enable OpenCycleMap.'),
+    },
   ];
   useEffect(() => {
     latest.current = props;
@@ -369,7 +415,7 @@ export function RouteMap(props: Props) {
     if (!online || !container.current) return;
     let tiles: ReturnType<typeof mapTiles>;
     try {
-      tiles = mapTiles({ VITE_MAP_STYLE: activeStyle.current });
+      tiles = { style: resolveMapStyle(activeStyle.current) };
       if (initialStyle.current!.missing) setPreferenceWarning(savedStyleWarning);
     } catch (error) {
       if (initialStyle.current!.saved) {
@@ -429,7 +475,12 @@ export function RouteMap(props: Props) {
       lastCamera.current = JSON.stringify(camera);
       const saved = savePreferences({
         camera,
-        style: activeStyle.current === BRIGHT_MAP_STYLE ? 'bright' : 'standard',
+        style:
+          activeStyle.current === CYCLE_MAP_STYLE
+            ? 'cycle'
+            : activeStyle.current === BRIGHT_MAP_STYLE
+              ? 'bright'
+              : 'standard',
       });
       if (!saved && !storageWarningShown) {
         storageWarningShown = true;
@@ -472,7 +523,10 @@ export function RouteMap(props: Props) {
         setMapError('');
       }
       const preferences = loadPreferences();
-      const next = styleUrl(preferences.style);
+      const next =
+        preferences.style === 'cycle' && !hasThunderforestApiKey(thunderforestEnvironment)
+          ? DEFAULT_MAP_STYLE
+          : styleUrl(preferences.style);
       if (
         (!detail || detail.reset || detail.patch?.style !== undefined) &&
         next !== activeStyle.current
@@ -480,7 +534,7 @@ export function RouteMap(props: Props) {
         activeStyle.current = next;
         setStyle(next);
         setReady(false);
-        instance.setStyle(next);
+        instance.setStyle(resolveMapStyle(next));
       }
       const flatCamera = { ...preferences.camera, pitch: 0 };
       const camera = JSON.stringify(flatCamera);
@@ -904,7 +958,7 @@ export function RouteMap(props: Props) {
       instance.remove();
       map.current = null;
     };
-  }, [mapAttempt, styleUrl, online]);
+  }, [mapAttempt, styleUrl, online, resolveMapStyle, thunderforestEnvironment]);
   useEffect(() => {
     if (!ready || !map.current) return;
     const colors = routeLineColors(resolvedTheme, look);
@@ -1509,7 +1563,7 @@ export function RouteMap(props: Props) {
                 onClick={() => {
                   setMapError('');
                   setReady(false);
-                  if (map.current) map.current.setStyle(activeStyle.current);
+                  if (map.current) map.current.setStyle(resolveMapStyle(activeStyle.current));
                   else {
                     setLoading(true);
                     setMapAttempt((attempt) => attempt + 1);
@@ -1552,7 +1606,8 @@ export function RouteMap(props: Props) {
               value={item.value}
               className="map-style-option"
               aria-label={item.label}
-              title={item.label}
+              title={item.title ?? item.label}
+              disabled={item.disabled}
             >
               <item.icon size={20} aria-hidden="true" />
             </ToggleGroupItem>

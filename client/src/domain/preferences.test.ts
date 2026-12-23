@@ -58,6 +58,11 @@ it('saves validated patches in a versioned envelope without redundant legacy sto
   expect(storage.size).toBe(1);
   expect(changed).toHaveBeenCalledTimes(2);
 });
+it('accepts the symbolic OpenCycleMap preference without storing a provider URL or key', () => {
+  expect(savePreferences({ style: 'cycle' })).toBe(true);
+  expect(loadPreferences().style).toBe('cycle');
+  expect(storage.get(PREFERENCES_KEY)).not.toContain('thunderforest');
+});
 it('restores social export settings, migrates old preferences and resets without storing route data', () => {
   storage.set(PREFERENCES_KEY, JSON.stringify({ version: 1, preferences: { targetKm: 42 } }));
   expect(loadPreferences().socialExport).toEqual(DEFAULT_PREFERENCES.socialExport);

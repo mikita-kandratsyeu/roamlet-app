@@ -1,11 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { BRIGHT_MAP_STYLE, DEFAULT_MAP_STYLE, exportBasemapStyle, mapTiles } from './mapTiles';
+import {
+  BRIGHT_MAP_STYLE,
+  CYCLE_MAP_STYLE,
+  DEFAULT_MAP_STYLE,
+  exportBasemapStyle,
+  mapTiles,
+} from './mapTiles';
 import standardStyle from '../../public/osm-standard.json';
 
 describe('MapLibre map configuration', () => {
   it('uses the Light basemap style for export previews', () => {
     expect(exportBasemapStyle({})).toBe(BRIGHT_MAP_STYLE);
     expect(exportBasemapStyle({ VITE_MAP_STYLE: DEFAULT_MAP_STYLE })).toBe(BRIGHT_MAP_STYLE);
+  });
+
+  it('creates an attributed OpenCycleMap raster style only with a valid public key', () => {
+    expect(() => mapTiles({}, CYCLE_MAP_STYLE)).toThrow('VITE_THUNDERFOREST_API_KEY');
+    const result = mapTiles(
+      { VITE_THUNDERFOREST_API_KEY: '0123456789abcdef0123456789ABCDEF' },
+      CYCLE_MAP_STYLE,
+    );
+    expect(result.style).toMatchObject({
+      version: 8,
+      sources: {
+        thunderforest: {
+          type: 'raster',
+          tiles: [
+            'https://api.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=0123456789abcdef0123456789ABCDEF',
+          ],
+          tileSize: 256,
+          minzoom: 0,
+          maxzoom: 22,
+          attribution: expect.stringContaining('Thunderforest'),
+        },
+      },
+      layers: [{ id: 'thunderforest-cycle', type: 'raster', source: 'thunderforest' }],
+    });
+    expect(result.style).toMatchObject({
+      sources: {
+        thunderforest: {
+          attribution: expect.stringContaining('OpenStreetMap contributors'),
+        },
+      },
+    });
   });
 
   it('uses the local OpenStreetMap raster style without credentials by default', () => {

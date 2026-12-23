@@ -439,11 +439,13 @@ it('orders icon-only Standard before Light and keeps accessible map and sun labe
   expect(screen.getAllByRole('radio').map((item) => item.getAttribute('aria-label'))).toEqual([
     'Standard',
     'Light',
+    'OpenCycleMap',
   ]);
-  expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual(['', '']);
+  expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual(['', '', '']);
   for (const [label, iconClass] of [
     ['Standard', 'lucide-map'],
     ['Light', 'lucide-sun'],
+    ['OpenCycleMap', 'lucide-bike'],
   ]) {
     const icon = screen.getByRole('radio', { name: label }).querySelector('svg');
     expect(icon).toHaveClass(iconClass);
@@ -451,6 +453,36 @@ it('orders icon-only Standard before Light and keeps accessible map and sun labe
     expect(icon).toHaveAttribute('width', '20');
     expect(icon).toHaveAttribute('height', '20');
   }
+});
+
+it('enables OpenCycleMap only with a configured key and persists the selected provider', () => {
+  vi.stubEnv('VITE_THUNDERFOREST_API_KEY', '0123456789abcdef0123456789abcdef');
+  render(<RouteMap {...props} />);
+  const cycle = screen.getByRole('radio', { name: 'OpenCycleMap' });
+  expect(cycle).toBeEnabled();
+  act(() => mocks.handlers.get('load')?.());
+  fireEvent.click(cycle);
+  expect(mocks.setStyle).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      sources: {
+        thunderforest: expect.objectContaining({
+          tiles: [
+            'https://api.thunderforest.com/cycle/{z}/{x}/{y}.png?apikey=0123456789abcdef0123456789abcdef',
+          ],
+          attribution: expect.stringContaining('OpenStreetMap contributors'),
+        }),
+      },
+    }),
+  );
+  expect(loadPreferences().style).toBe('cycle');
+});
+
+it('disables OpenCycleMap without a Thunderforest key while keeping other map styles usable', () => {
+  vi.stubEnv('VITE_THUNDERFOREST_API_KEY', '');
+  render(<RouteMap {...props} />);
+  expect(screen.getByRole('radio', { name: 'OpenCycleMap' })).toBeDisabled();
+  expect(screen.getByRole('radio', { name: 'Standard' })).toBeEnabled();
+  expect(screen.getByRole('radio', { name: 'Light' })).toBeEnabled();
 });
 
 it.each(['standard', 'custom'] as const)(
@@ -463,8 +495,9 @@ it.each(['standard', 'custom'] as const)(
     expect(screen.getAllByRole('radio').map((item) => item.getAttribute('aria-label'))).toEqual([
       'Standard',
       'Light',
+      'OpenCycleMap',
     ]);
-    expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual(['', '']);
+    expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual(['', '', '']);
     expect(screen.getByRole('radio', { name: 'Standard' })).toHaveAttribute('data-state', 'on');
     expect(screen.getByRole('radio', { name: 'Standard' }).querySelector('svg')).toHaveClass(
       'lucide-map',
@@ -481,7 +514,7 @@ it.each(['standard', 'custom'] as const)(
 it('keeps both options distinct when the configured provider is Bright', () => {
   vi.stubEnv('VITE_MAP_STYLE', BRIGHT_MAP_STYLE);
   render(<RouteMap {...props} />);
-  expect(screen.getAllByRole('radio')).toHaveLength(2);
+  expect(screen.getAllByRole('radio')).toHaveLength(3);
   expect(screen.getByRole('radio', { name: 'Standard' })).toHaveAttribute('data-state', 'off');
   expect(screen.getByRole('radio', { name: 'Light' })).toHaveAttribute('data-state', 'on');
 });
@@ -865,8 +898,9 @@ it('switches map controls and existing warnings without recreating or refitting 
   expect(screen.getAllByRole('radio').map((item) => item.getAttribute('aria-label'))).toEqual([
     'Стандартная',
     'Светлая',
+    'OpenCycleMap',
   ]);
-  expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual(['', '']);
+  expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual(['', '', '']);
   expect(screen.getByRole('button', { name: 'Моё местоположение' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Показать весь маршрут' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Приблизить' })).toHaveAttribute('title', 'Приблизить');

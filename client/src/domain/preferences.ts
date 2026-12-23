@@ -22,7 +22,7 @@ import {
   type SocialExportPreferences,
 } from './socialExport';
 
-export type MapStyle = 'standard' | 'bright' | 'custom';
+export type MapStyle = 'standard' | 'bright' | 'cycle' | 'custom';
 export interface Preferences {
   activity: 'cycling' | 'hiking';
   planningMode: 'point' | 'loop' | 'manual';
@@ -146,7 +146,7 @@ function valid(value: Preferences): boolean {
     typeof library.tag === 'string' &&
     distanceFilter(library.minKm) &&
     distanceFilter(library.maxKm) &&
-    ['standard', 'bright', 'custom'].includes(value.style) &&
+    ['standard', 'bright', 'cycle', 'custom'].includes(value.style) &&
     isTheme(value.theme) &&
     isLook(value.look) &&
     ['en', 'ru'].includes(value.language) &&
