@@ -1686,43 +1686,6 @@ export function RouteMap(props: Props) {
                   </Button>
                 </Popover.Close>
               </div>
-              {style === CYCLE_MAP_STYLE && (
-                <section className="map-cycle-legend" aria-label={t('OpenCycleMap legend')}>
-                  <h2>{t('OpenCycleMap legend')}</h2>
-                  <dl>
-                    <div>
-                      <dt>{t('Cycling routes')}</dt>
-                      <dd>{t('Signed and numbered routes, where mapped.')}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('Cycling places')}</dt>
-                      <dd>
-                        {t(
-                          'Bike parking, shops and repair stands, cafes, drinking water and accommodation.',
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{t('Surface and terrain')}</dt>
-                      <dd>
-                        {t('Path surfaces, contours and elevation shading, where available.')}
-                      </dd>
-                    </div>
-                  </dl>
-                  <p>
-                    {t(
-                      'Map details depend on local data and zoom. Map symbols are not selectable.',
-                    )}
-                  </p>
-                  <a
-                    href="https://www.thunderforest.com/maps/opencyclemap/"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {t('About OpenCycleMap ↗')}
-                  </a>
-                </section>
-              )}
               {compactControls && navigationControls}
               {compactControls && editingControls}
               <section className="map-slope-tools" aria-label={t('Terrain shading')}>

@@ -530,29 +530,7 @@ it('switches map styles with the radio group keyboard controls', async () => {
   expect(loadPreferences().style).toBe('bright');
 });
 
-it('shows the OpenCycleMap legend in map tools only while that basemap is selected', async () => {
-  const user = userEvent.setup();
-  render(<RouteMap {...props} />);
-  await user.click(screen.getByRole('button', { name: 'More map tools' }));
-  expect(screen.queryByRole('region', { name: 'OpenCycleMap legend' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Close map tools' }));
 
-  vi.stubEnv('VITE_THUNDERFOREST_API_KEY', '0123456789abcdef0123456789abcdef');
-  cleanup();
-  render(<RouteMap {...props} />);
-  act(() => mocks.handlers.get('load')?.());
-  await user.click(screen.getByRole('radio', { name: 'OpenCycleMap' }));
-  await user.click(screen.getByRole('button', { name: 'More map tools' }));
-
-  const legend = screen.getByRole('region', { name: 'OpenCycleMap legend' });
-  expect(legend).toHaveTextContent('Signed and numbered routes, where mapped.');
-  expect(legend).toHaveTextContent('Bike parking, shops and repair stands');
-  expect(legend).toHaveTextContent('Map symbols are not selectable.');
-  expect(within(legend).getByRole('link', { name: 'About OpenCycleMap ↗' })).toHaveAttribute(
-    'href',
-    'https://www.thunderforest.com/maps/opencyclemap/',
-  );
-});
 
 it('disables OpenCycleMap without a Thunderforest key while keeping other map styles usable', () => {
   vi.stubEnv('VITE_THUNDERFOREST_API_KEY', '');
