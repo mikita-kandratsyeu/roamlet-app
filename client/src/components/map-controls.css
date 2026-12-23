@@ -154,6 +154,48 @@
   min-width: 44px;
   min-height: 44px;
 }
+.map-cycle-legend {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+}
+.map-cycle-legend h2 {
+  margin: 0 0 8px;
+  font-size: var(--font-size-control, 14px);
+  font-weight: 600;
+}
+.map-cycle-legend dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.map-cycle-legend dl > div {
+  display: grid;
+  gap: 2px;
+}
+.map-cycle-legend dt {
+  font-size: var(--font-size-small, 12px);
+  font-weight: 600;
+}
+.map-cycle-legend dd,
+.map-cycle-legend > p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-small, 12px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.map-cycle-legend > p {
+  margin-top: 8px;
+}
+.map-tools-panel .map-cycle-legend > a {
+  display: inline-flex;
+  width: auto;
+  min-height: 44px;
+  padding: 8px 0 0;
+  color: var(--primary);
+}
 .map-tools-panel button.map-control,
 .map-tools-panel > a {
   display: flex;
