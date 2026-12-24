@@ -473,8 +473,42 @@ it('enables OpenCycleMap only with a configured key and persists the selected pr
         }),
       },
     }),
+    { diff: false },
   );
   expect(loadPreferences().style).toBe('cycle');
+});
+
+it('restores route layers when switching to OpenCycleMap', () => {
+  vi.stubEnv('VITE_THUNDERFOREST_API_KEY', '0123456789abcdef0123456789abcdef');
+  const segments: [number, number][][] = [
+    [
+      [11, 47],
+      [12, 48],
+    ],
+  ];
+  render(<RouteMap {...props} segments={segments} />);
+  act(() => mocks.handlers.get('load')?.());
+  mocks.layer.mockClear();
+  mocks.setStyle.mockImplementationOnce((_style, options) => {
+    if (options?.diff === false) {
+      mocks.sourceInstalled = false;
+      mocks.accuracyInstalled = false;
+      mocks.extraData.clear();
+    }
+  });
+
+  fireEvent.click(screen.getByRole('radio', { name: 'OpenCycleMap' }));
+
+  expect(mocks.setStyle.mock.lastCall).toEqual([expect.anything(), { diff: false }]);
+  act(() => mocks.handlers.get('style.load')?.());
+  expect(mocks.layer).toHaveBeenCalledWith(expect.objectContaining({ id: 'route-line' }));
+  expect(mocks.data).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      features: [
+        expect.objectContaining({ geometry: { type: 'LineString', coordinates: segments[0] } }),
+      ],
+    }),
+  );
 });
 
 it.each([
@@ -499,6 +533,7 @@ it.each([
         expect.objectContaining({
           sources: expect.objectContaining({ thunderforest: expect.anything() }),
         }),
+        { diff: false },
       );
     } else {
       expect(mocks.setStyle).toHaveBeenLastCalledWith(mapStyle);
@@ -529,8 +564,6 @@ it('switches map styles with the radio group keyboard controls', async () => {
   expect(mocks.setStyle).toHaveBeenLastCalledWith(BRIGHT_MAP_STYLE);
   expect(loadPreferences().style).toBe('bright');
 });
-
-
 
 it('disables OpenCycleMap without a Thunderforest key while keeping other map styles usable', () => {
   vi.stubEnv('VITE_THUNDERFOREST_API_KEY', '');

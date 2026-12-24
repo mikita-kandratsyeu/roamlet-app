@@ -368,7 +368,8 @@ export function RouteMap(props: Props) {
     const symbol: MapStyle =
       next === CYCLE_MAP_STYLE ? 'cycle' : next === BRIGHT_MAP_STYLE ? 'bright' : 'standard';
     savePreferences({ style: symbol });
-    map.current?.setStyle(nextMapStyle);
+    if (next === CYCLE_MAP_STYLE) map.current?.setStyle(nextMapStyle, { diff: false });
+    else map.current?.setStyle(nextMapStyle);
   }
   const styles: {
     value: string;
@@ -534,7 +535,9 @@ export function RouteMap(props: Props) {
         activeStyle.current = next;
         setStyle(next);
         setReady(false);
-        instance.setStyle(resolveMapStyle(next));
+        const nextStyle = resolveMapStyle(next);
+        if (next === CYCLE_MAP_STYLE) instance.setStyle(nextStyle, { diff: false });
+        else instance.setStyle(nextStyle);
       }
       const flatCamera = { ...preferences.camera, pitch: 0 };
       const camera = JSON.stringify(flatCamera);
@@ -1563,8 +1566,12 @@ export function RouteMap(props: Props) {
                 onClick={() => {
                   setMapError('');
                   setReady(false);
-                  if (map.current) map.current.setStyle(resolveMapStyle(activeStyle.current));
-                  else {
+                  if (map.current) {
+                    const activeMapStyle = resolveMapStyle(activeStyle.current);
+                    if (activeStyle.current === CYCLE_MAP_STYLE)
+                      map.current.setStyle(activeMapStyle, { diff: false });
+                    else map.current.setStyle(activeMapStyle);
+                  } else {
                     setLoading(true);
                     setMapAttempt((attempt) => attempt + 1);
                   }
